@@ -211,7 +211,7 @@ describe('CragManagePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add crag' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Add crag' });
-    fireEvent.change(within(dialog).getByLabelText('Id'), { target: { value: 'crag-manage' } });
+    fireEvent.change(within(dialog).getByLabelText('Id'), { target: { value: 'admin' } });
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Manage' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 

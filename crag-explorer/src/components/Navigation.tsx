@@ -23,20 +23,27 @@ const Navigation: React.FC = () => {
 
   const authorsTab: NavTab = { path: `/authors`, label: 'Authors' };
 
+  // The overview is the crag's main page, so its path is the crag root.
   const dropdownTabs: NavTab[] = [
-    { path: `/overview`, label: 'Overview' },
+    { path: '', label: 'Overview' },
     { path: `/description`, label: 'Description' },
     ...(showAuthors ? [authorsTab] : []),
   ];
 
   const allTabs: NavTab[] = [
-    { path: `/overview`, label: 'Overview' },
+    { path: '', label: 'Overview' },
     { path: `/routes`, label: 'Routes' },
     { path: `/map`, label: 'Map' },
     { path: `/download`, label: 'Download' },
     { path: `/description`, label: 'Description' },
     ...(showAuthors ? [authorsTab] : []),
   ];
+
+  // Ignore a trailing slash so /id/ still marks the Overview tab active.
+  const stripTrailingSlash = (path: string) =>
+    path.length > 1 ? path.replace(/\/+$/, '') : path;
+  const isActive = (tabPath: string) =>
+    stripTrailingSlash(location.pathname) === stripTrailingSlash(getUrl(tabPath));
 
   const closeDropdown = () => {
     setIsDropdownOpen(false);
@@ -50,7 +57,7 @@ const Navigation: React.FC = () => {
           <Link
             key={tab.path}
             to={getUrl(tab.path)}
-            className={`tab-button ${location.pathname === getUrl(tab.path) ? 'active' : ''}`}
+            className={`tab-button ${isActive(tab.path) ? 'active' : ''}`}
             onClick={closeDropdown}
           >
             {tab.label}
@@ -69,7 +76,7 @@ const Navigation: React.FC = () => {
                 <Link
                   key={tab.path}
                   to={getUrl(tab.path)}
-                  className={`dropdown-item ${location.pathname === getUrl(tab.path) ? 'active' : ''}`}
+                  className={`dropdown-item ${isActive(tab.path) ? 'active' : ''}`}
                   onClick={closeDropdown}
                 >
                   {tab.label}
@@ -86,7 +93,7 @@ const Navigation: React.FC = () => {
           <Link
             key={tab.path}
             to={getUrl(tab.path)}
-            className={`tab-button ${location.pathname === getUrl(tab.path) ? 'active' : ''}`}
+            className={`tab-button ${isActive(tab.path) ? 'active' : ''}`}
           >
             {tab.label}
           </Link>

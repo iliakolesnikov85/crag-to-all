@@ -6,7 +6,7 @@ import {
   DEFAULT_CRAG_COUNTRY,
   validateCragCountry,
   validateCragExternalId,
-  validateCragId,
+  validateNewCragId,
   validateCragName,
 } from '@crag-to-all/shared-crag';
 import type { CragCreateInput, CragSettingsPatch } from '../../api/client';
@@ -113,7 +113,7 @@ const CragManageModal: React.FC<CragManageModalProps> = ({
       });
       return;
     }
-    const idResult = validateCragId(id);
+    const idResult = validateNewCragId(id);
     const nameResult = validateCragName(name);
     const countryResult = validateCragCountry(country);
     const externalResult = source === 'external' ? validateCragExternalId(externalId) : undefined;

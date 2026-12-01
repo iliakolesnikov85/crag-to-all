@@ -1,4 +1,5 @@
 import { execSync } from 'child_process';
+import { writeFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -37,18 +38,13 @@ async function main() {
     log('⚡ Running Vite build...', 'blue');
     execSync('npx vite build', { stdio: 'inherit' });
     log('✅ Vite build complete', 'green');
-    
-    // Step 3: Generate sitemap
-    log('🗺️  Generating sitemap...', 'blue');
-    const { main: sitemapMain } = await import('./sitemap-generator.js');
-    const sitemapResult = sitemapMain();
-    
-    if (sitemapResult) {
-      log('✅ Sitemap generation complete', 'green');
-    } else {
-      log('❌ Sitemap generation failed', 'red');
-      process.exit(1);
-    }
+
+    // The SEO patch script writes the full sitemap after each deploy. This
+    // homepage-only one keeps /sitemap.xml valid until then, or if that step fails.
+    const { renderSitemap } = await import('@crag-to-all/shared-crag');
+    const origin = process.env.SITE_ORIGIN?.trim() || 'https://crags-for-all.web.app';
+    writeFileSync(path.resolve(__dirname, '../dist/sitemap.xml'), renderSitemap(origin, []));
+    log('🗺️ Wrote fallback sitemap.xml', 'green');
 
     log('🎉 Build process completed successfully!', 'green');
     

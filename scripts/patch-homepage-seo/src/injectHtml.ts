@@ -1,5 +1,3 @@
-import { renderHeadTags, type HomepageSeo } from '@crag-to-all/shared-crag';
-
 /**
  * The tags this script writes, and the ones earlier versions wrote: a hash
  * comment, canonical and URL tags, and geo tags. A page patched by an older
@@ -31,10 +29,11 @@ function insertAfterCharset(html: string, tags: readonly string[]): string {
 }
 
 /**
- * Inserts the homepage tags after the charset meta, replacing any older copy.
+ * Inserts a page's head tags after the charset meta, replacing every managed
+ * tag the shell already has, so the homepage shell can become any page.
  * Running it on its own output returns that output, so a caller can compare
  * the result with the live file to see whether anything changed.
  */
-export function injectHomepageSeo(html: string, seo: HomepageSeo): string {
-  return insertAfterCharset(stripManagedTags(html), renderHeadTags(seo));
+export function injectHeadTags(html: string, tags: readonly string[]): string {
+  return insertAfterCharset(stripManagedTags(html), tags);
 }

@@ -5,7 +5,13 @@ const CRAG_NAME_MAX_LENGTH = 200;
 const CRAG_EXTERNAL_ID_MAX_LENGTH = 128;
 const CRAG_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const RESERVED_CRAG_IDS = new Set(['crag-manage']);
+/**
+ * A crag's page is `/{id}`, so an id cannot be an app route (`about`,
+ * `admin`, which holds every superadmin page) or a folder the build serves
+ * (`assets`, plus the folders under `crag-explorer/public`: `flags`,
+ * `images`). Add a folder here when one is added to `public`.
+ */
+const RESERVED_CRAG_IDS = new Set(['about', 'admin', 'assets', 'flags', 'images']);
 
 const CRAG_ID_REQUIRED_MESSAGE = 'id is required';
 const CRAG_ID_INVALID_MESSAGE = 'id must be a lowercase slug (letters, digits, hyphens)';
@@ -23,14 +29,30 @@ type CragFieldCheck =
   | { ok: true; value: string }
   | { ok: false; error: string };
 
+function isReservedCragId(id: string): boolean {
+  return RESERVED_CRAG_IDS.has(id);
+}
+
+/** The id's shape only. Use it to read or edit a crag that already exists. */
 function validateCragId(value: string): CragFieldCheck {
   const id = value.trim();
   if (!id) return { ok: false, error: CRAG_ID_REQUIRED_MESSAGE };
-  if (RESERVED_CRAG_IDS.has(id)) return { ok: false, error: CRAG_ID_RESERVED_MESSAGE };
   if (id.length > CRAG_ID_MAX_LENGTH || !CRAG_ID_PATTERN.test(id)) {
     return { ok: false, error: CRAG_ID_INVALID_MESSAGE };
   }
   return { ok: true, value: id };
+}
+
+/**
+ * The id's shape, and not reserved. Use it only when creating a crag, so a
+ * crag that already has a reserved id stays readable and editable.
+ */
+function validateNewCragId(value: string): CragFieldCheck {
+  const check = validateCragId(value);
+  if (check.ok && isReservedCragId(check.value)) {
+    return { ok: false, error: CRAG_ID_RESERVED_MESSAGE };
+  }
+  return check;
 }
 
 function validateCragName(value: string): CragFieldCheck {
@@ -69,4 +91,11 @@ export {
 
 export type { CragFieldCheck };
 
-export { validateCragCountry, validateCragExternalId, validateCragId, validateCragName };
+export {
+  isReservedCragId,
+  validateCragCountry,
+  validateCragExternalId,
+  validateCragId,
+  validateCragName,
+  validateNewCragId,
+};

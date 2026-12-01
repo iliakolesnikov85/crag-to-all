@@ -28,7 +28,8 @@ export const MANAGED_HEAD_SELECTOR = [
   'script[type="application/ld+json"]',
 ].join(', ');
 
-function escapeHtml(value: string): string {
+/** Escapes text for an HTML attribute or an XML text node. */
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

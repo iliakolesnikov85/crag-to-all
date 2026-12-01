@@ -1,7 +1,8 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { headContent, insertPatchedHead } from '../test/helpers';
+import { cragPageHead, renderHeadTags } from '@crag-to-all/shared-crag';
+import { headContent, insertPatchedHead, managedHeadTags } from '../test/helpers';
 import { CRAG_DATA_PROTOCOL, type Crag, type CragData } from '../types';
 import SeoDynamic from './SeoDynamic';
 
@@ -89,7 +90,7 @@ describe('SeoDynamic', () => {
 
   it('describes the crag on a page that is not a sector or route', () => {
     render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SeoDynamic crag={crag} cragData={cragData} />
       </MemoryRouter>,
     );
@@ -147,11 +148,11 @@ describe('SeoDynamic', () => {
     expect(canonical()).toBeUndefined();
 
     const { unmount } = render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SeoDynamic crag={crag} cragData={cragData} />
       </MemoryRouter>,
     );
-    expect(canonical()).toBe(`${window.location.origin}/roshka/overview`);
+    expect(canonical()).toBe(`${window.location.origin}/roshka`);
     expect(document.head.querySelectorAll('link[rel="canonical"]')).toHaveLength(1);
     unmount();
 
@@ -167,12 +168,12 @@ describe('SeoDynamic', () => {
   it('names the configured site in the canonical link, not the visited host', () => {
     vi.stubEnv('VITE_SITE_URL', 'https://crags-for-all.web.app/');
     render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SeoDynamic crag={crag} cragData={cragData} />
       </MemoryRouter>,
     );
 
-    expect(canonical()).toBe('https://crags-for-all.web.app/roshka/overview');
+    expect(canonical()).toBe('https://crags-for-all.web.app/roshka');
   });
 
   it('replaces the patched homepage tags with the crag keywords and place', () => {
@@ -185,7 +186,7 @@ describe('SeoDynamic', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SeoDynamic crag={crag} cragData={cragData} />
       </MemoryRouter>,
     );
@@ -200,15 +201,25 @@ describe('SeoDynamic', () => {
     expect(blocks[0]).toMatchObject({
       '@type': 'TouristAttraction',
       name: 'Roshka',
-      url: `${window.location.origin}/roshka/overview`,
+      url: `${window.location.origin}/roshka`,
     });
     expect(document.head.querySelectorAll('title')).toHaveLength(1);
     expect(document.head.querySelectorAll('meta[property="og:image"]')).toHaveLength(1);
   });
 
+  it('writes on the crag page the same tags the patch script pre-renders for it', () => {
+    render(
+      <MemoryRouter initialEntries={['/roshka']}>
+        <SeoDynamic crag={crag} cragData={cragData} />
+      </MemoryRouter>,
+    );
+
+    expect(managedHeadTags()).toEqual(renderHeadTags(cragPageHead(crag, window.location.origin)));
+  });
+
   it('writes no URL tag the shell does not have', () => {
     render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SeoDynamic crag={crag} cragData={cragData} />
       </MemoryRouter>,
     );

@@ -164,7 +164,7 @@ jobs:
 
       - name: Refresh route stats
         # This deploy may change how stats are counted, and crags saved before
-        # the nightly job ran have none. Save them now, so the homepage patch
+        # the nightly job ran have none. Save them now, so the SEO page patch
         # below reads current totals. It runs after Hosting so a Mongo failure
         # cannot leave the new API live with the old explorer.
         # MONGOMS_DISABLE_POSTINSTALL skips the MongoDB binary download from
@@ -178,7 +178,7 @@ jobs:
           npm ci
           npx tsx scripts/refresh-route-stats.ts
 
-      - name: Patch homepage SEO
+      - name: Patch SEO pages
         # Runs even when the refresh failed, so the new build's generic
         # index.html is still replaced, using the stats saved last time. The
         # job still fails, so the refresh failure is visible.

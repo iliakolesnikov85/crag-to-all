@@ -1,8 +1,17 @@
-import { buildHomepageSeo, type Crag } from '@crag-to-all/shared-crag';
+import {
+  buildHomepageSeo,
+  renderHeadTags,
+  type Crag,
+  type HomepageSeo,
+} from '@crag-to-all/shared-crag';
 import { describe, expect, it } from 'vitest';
-import { injectHomepageSeo } from './injectHtml';
+import { injectHeadTags } from './injectHtml';
 
 const ORIGIN = 'https://crags-for-all.web.app';
+
+function inject(html: string, seo: HomepageSeo): string {
+  return injectHeadTags(html, renderHeadTags(seo));
+}
 
 const SHELL = `<!DOCTYPE html>
 <html lang="en">
@@ -52,10 +61,10 @@ const ROSHKA = crag({
   routeStats: { routeCount: 8, typeCounts: { Boulder: 8 } },
 });
 
-describe('injectHomepageSeo', () => {
+describe('injectHeadTags', () => {
   it('replaces managed tags and leaves the app bundle links', () => {
     const seo = buildHomepageSeo([ROSHKA], ORIGIN);
-    const html = injectHomepageSeo(SHELL, seo);
+    const html = inject(SHELL, seo);
 
     expect(html).toContain('/assets/index-abc123.js');
     expect(html).toContain('/assets/index-abc123.css');
@@ -69,7 +78,7 @@ describe('injectHomepageSeo', () => {
   });
 
   it('writes no tag that names one URL for every path', () => {
-    const html = injectHomepageSeo(SHELL, buildHomepageSeo([ROSHKA], ORIGIN));
+    const html = inject(SHELL, buildHomepageSeo([ROSHKA], ORIGIN));
 
     expect(html).not.toContain('rel="canonical"');
     expect(html).not.toContain('og:url');
@@ -78,23 +87,23 @@ describe('injectHomepageSeo', () => {
 
   it('returns its own output unchanged when run again', () => {
     const seo = buildHomepageSeo([ROSHKA], ORIGIN);
-    const once = injectHomepageSeo(SHELL, seo);
+    const once = inject(SHELL, seo);
 
-    expect(injectHomepageSeo(once, seo)).toBe(once);
+    expect(inject(once, seo)).toBe(once);
   });
 
   it('returns its own output unchanged for a file with Windows line endings', () => {
     const seo = buildHomepageSeo([ROSHKA], ORIGIN);
     const crlfShell = SHELL.replace(/\n/g, '\r\n');
-    const once = injectHomepageSeo(crlfShell, seo);
+    const once = inject(crlfShell, seo);
 
-    expect(injectHomepageSeo(once, seo)).toBe(once);
+    expect(inject(once, seo)).toBe(once);
     expect(once).not.toMatch(/(?<!\r)\n/);
   });
 
   it('changes the page when the catalog changes', () => {
-    const once = injectHomepageSeo(SHELL, buildHomepageSeo([ROSHKA], ORIGIN));
-    const next = injectHomepageSeo(once, buildHomepageSeo([
+    const once = inject(SHELL, buildHomepageSeo([ROSHKA], ORIGIN));
+    const next = inject(once, buildHomepageSeo([
       ROSHKA,
       crag({ id: 'font', cragName: 'Font', country: 'FR' }),
     ], ORIGIN));
@@ -110,7 +119,7 @@ describe('injectHomepageSeo', () => {
       '<meta charset="UTF-8" />',
       `<meta charset="UTF-8" />\n    ${LEGACY_BLOCK}`,
     );
-    const html = injectHomepageSeo(legacy, buildHomepageSeo([ROSHKA], ORIGIN));
+    const html = inject(legacy, buildHomepageSeo([ROSHKA], ORIGIN));
 
     expect(html).not.toContain('homepage-seo:');
     expect(html).not.toContain('Old title');
@@ -126,7 +135,7 @@ describe('injectHomepageSeo', () => {
   });
 
   it('throws when the page has no head to patch', () => {
-    expect(() => injectHomepageSeo('<html><body>plain</body></html>', buildHomepageSeo([], ORIGIN)))
+    expect(() => inject('<html><body>plain</body></html>', buildHomepageSeo([], ORIGIN)))
       .toThrow('Homepage shell has no head to patch');
   });
 });

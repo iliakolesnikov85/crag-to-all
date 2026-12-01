@@ -11,6 +11,7 @@ import {
   validateCragExternalId,
   validateCragId,
   validateCragName,
+  validateNewCragId,
   type CragFieldCheck,
   type Route,
 } from '@crag-to-all/shared-crag';
@@ -67,7 +68,7 @@ const cragIdSchema = z
   });
 
 /** Create body `id`. Unlike a URL cragId, this is not lowercased for the caller. */
-const createCragIdSchema = cragString(validateCragId);
+const createCragIdSchema = cragString(validateNewCragId);
 
 const sectorIdSchema = z.string().trim().min(1, 'sectorId is required');
 

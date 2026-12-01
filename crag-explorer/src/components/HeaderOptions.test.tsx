@@ -76,7 +76,7 @@ describe('HeaderOptions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Manage Crags' }));
 
-    expect(screen.getByTestId('location')).toHaveTextContent('/crag-manage');
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/crag-manage');
   });
 
   it('hides the menu when signed out', () => {

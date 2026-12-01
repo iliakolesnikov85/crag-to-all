@@ -1,18 +1,39 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
+import { mapLimit } from './mapLimit';
 
 const HOSTING_API = 'https://firebasehosting.googleapis.com/v1beta1';
-const INDEX_PATH = '/index.html';
-const INDEX_EXCLUDE = '^/index\\.html$';
 const CLONE_POLLS = 30;
 const CLONE_POLL_MS = 1000;
+/** Files per populateFiles call. The firebase CLI sends batches of this size. */
+const POPULATE_BATCH = 1000;
+/** Most file uploads in flight at once. */
+const UPLOAD_CONCURRENCY = 8;
 
-interface PublishIndexHtmlInput {
+interface HostedFile {
+  /** Its path in the Hosting version, such as `/roshka/index.html`. */
+  path: string;
+  content: string;
+}
+
+interface PublishFilesInput {
   siteId: string;
-  html: string;
+  files: readonly HostedFile[];
+  /**
+   * Path regexes the clone of the live version leaves out. Every path in
+   * `files` should match one, and a live file that matches one but is not in
+   * `files` is dropped.
+   */
+  exclude: readonly string[];
   fetchImpl?: typeof fetch;
   getAccessToken: () => Promise<string>;
   wait?: (ms: number) => Promise<void>;
+}
+
+interface GzippedFile {
+  path: string;
+  body: Uint8Array<ArrayBuffer>;
+  hash: string;
 }
 
 interface HostingCall {
@@ -39,12 +60,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function gzipHash(html: string): { body: Uint8Array<ArrayBuffer>; hash: string } {
-  const gzipped = gzipSync(Buffer.from(html, 'utf8'));
+function gzipFile({ path, content }: HostedFile): GzippedFile {
+  const gzipped = gzipSync(Buffer.from(content, 'utf8'));
   const body = new Uint8Array(gzipped.byteLength);
   body.set(gzipped);
   const hash = createHash('sha256').update(body).digest('hex');
-  return { body, hash };
+  return { path, body, hash };
+}
+
+function batches<T>(items: readonly T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    result.push(items.slice(start, start + size));
+  }
+  return result;
 }
 
 function operationUrl(name: string): string {
@@ -146,7 +175,11 @@ async function requestJson(
   return readJson(response, label);
 }
 
-async function clonedVersion(call: HostingCall, sourceVersion: string): Promise<string> {
+async function clonedVersion(
+  call: HostingCall,
+  sourceVersion: string,
+  exclude: readonly string[],
+): Promise<string> {
   let operation = asOperation(await requestJson(
     call,
     'POST',
@@ -155,7 +188,7 @@ async function clonedVersion(call: HostingCall, sourceVersion: string): Promise<
     {
       sourceVersion,
       finalize: false,
-      exclude: { regexes: [INDEX_EXCLUDE] },
+      exclude: { regexes: exclude },
     },
   ));
   for (let attempt = 0; attempt < CLONE_POLLS; attempt += 1) {
@@ -173,8 +206,55 @@ async function clonedVersion(call: HostingCall, sourceVersion: string): Promise<
   throw new Error('Hosting clone did not finish');
 }
 
-/** Uploads index.html onto a clone of the live version and releases that clone. */
-export async function publishIndexHtml(input: PublishIndexHtmlInput): Promise<void> {
+async function uploadFile(call: HostingCall, uploadUrl: string, file: GzippedFile): Promise<void> {
+  const upload = await hostingRequest(
+    call,
+    'POST',
+    `${uploadUrl}/${file.hash}`,
+    file.body,
+    'application/octet-stream',
+  );
+  if (!upload.ok) {
+    const detail = await upload.text();
+    throw new Error(`File upload returned ${upload.status}: ${detail.slice(0, 500)}`);
+  }
+}
+
+/** Lists the files on the version, and uploads each one Hosting does not have yet. */
+async function populateFiles(
+  call: HostingCall,
+  versionName: string,
+  files: readonly GzippedFile[],
+): Promise<void> {
+  const byHash = new Map(files.map((file) => [file.hash, file]));
+  const uploaded = new Set<string>();
+  for (const batch of batches(files, POPULATE_BATCH)) {
+    const plan = uploadPlan(await requestJson(
+      call,
+      'POST',
+      `${HOSTING_API}/${versionName}:populateFiles`,
+      'populateFiles',
+      { files: Object.fromEntries(batch.map((file) => [file.path, file.hash])) },
+    ));
+    const unknown = plan.hashes.filter((hash) => !byHash.has(hash));
+    if (unknown.length > 0) {
+      throw new Error(`Hosting asked for an unexpected file hash: ${unknown.join(', ')}`);
+    }
+    const pending = [...new Set(plan.hashes)].filter((hash) => !uploaded.has(hash));
+    await mapLimit(pending, UPLOAD_CONCURRENCY, async (hash) => {
+      const file = byHash.get(hash);
+      if (!file) return;
+      await uploadFile(call, plan.uploadUrl, file);
+      uploaded.add(hash);
+    });
+  }
+}
+
+/**
+ * Puts the files onto a clone of the live version, without the paths that
+ * `exclude` names, and releases that clone.
+ */
+export async function publishFiles(input: PublishFilesInput): Promise<void> {
   const call: HostingCall = {
     siteId: input.siteId,
     fetchImpl: input.fetchImpl ?? fetch,
@@ -187,31 +267,8 @@ export async function publishIndexHtml(input: PublishIndexHtmlInput): Promise<vo
     `${HOSTING_API}/sites/${call.siteId}/channels/live`,
     'Live channel',
   );
-  const versionName = await clonedVersion(call, liveVersionName(channel));
-  const gzipped = gzipHash(input.html);
-  const populated = uploadPlan(await requestJson(
-    call,
-    'POST',
-    `${HOSTING_API}/${versionName}:populateFiles`,
-    'populateFiles',
-    { files: { [INDEX_PATH]: gzipped.hash } },
-  ));
-  if (populated.hashes.length > 0 && !populated.hashes.includes(gzipped.hash)) {
-    throw new Error(`Hosting asked for an unexpected file hash: ${populated.hashes.join(', ')}`);
-  }
-  if (populated.hashes.includes(gzipped.hash)) {
-    const upload = await hostingRequest(
-      call,
-      'POST',
-      `${populated.uploadUrl}/${gzipped.hash}`,
-      gzipped.body,
-      'application/octet-stream',
-    );
-    if (!upload.ok) {
-      const detail = await upload.text();
-      throw new Error(`File upload returned ${upload.status}: ${detail.slice(0, 500)}`);
-    }
-  }
+  const versionName = await clonedVersion(call, liveVersionName(channel), input.exclude);
+  await populateFiles(call, versionName, input.files.map(gzipFile));
   await requestJson(
     call,
     'PATCH',
@@ -228,4 +285,4 @@ export async function publishIndexHtml(input: PublishIndexHtmlInput): Promise<vo
   );
 }
 
-export type { PublishIndexHtmlInput };
+export type { HostedFile, PublishFilesInput };

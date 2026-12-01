@@ -1,7 +1,12 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router';
 import { MdCloudOff } from 'react-icons/md';
-import { buildHomepageSeo, countryByCode, HOMEPAGE_GENERIC_HEADING } from '@crag-to-all/shared-crag';
+import {
+  buildHomepageSeo,
+  countryByCode,
+  cragPagePath,
+  HOMEPAGE_GENERIC_HEADING,
+} from '@crag-to-all/shared-crag';
 import { Crag } from '../types';
 import './Homepage.scss';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
@@ -126,8 +131,8 @@ const Homepage: React.FC<HomepageProps> = ({ crags }) => {
               );
               const showBadge = isMobile && (online || isDownloaded);
               const blurb = crag.description?.trim() || '';
-              const overviewPath = `/${crag.id}/overview`;
-              const downloadPath = `/${crag.id}/download`;
+              const overviewPath = cragPagePath(crag.id);
+              const downloadPath = `${overviewPath}/download`;
               const badgeTo =
                 badgeState === 'update' || badgeState === 'not-saved'
                   ? downloadPath

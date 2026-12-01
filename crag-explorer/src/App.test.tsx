@@ -20,6 +20,11 @@ vi.mock('./components/MapWidget', () => ({
   default: () => null,
 }));
 
+// The overview's chart needs ResizeObserver, which jsdom does not have.
+vi.mock('./components/GradeHistogram', () => ({
+  default: () => null,
+}));
+
 /** Moves the rendered app to another path, as an in-app link would. */
 let navigateApp: NavigateFunction = () => {};
 
@@ -184,7 +189,7 @@ describe('App load', () => {
       return Promise.reject(new Error(`unexpected fetch: ${url}`));
     });
 
-    renderApp(`/${SAMPLE_CRAG_ID}/overview`);
+    renderApp(`/${SAMPLE_CRAG_ID}`);
 
     expect(
       await screen.findByText(/Error: Failed to load crag data/),
@@ -244,7 +249,7 @@ describe('App load', () => {
     setAuthPending();
     vi.mocked(fetch).mockImplementation(() => Promise.resolve(jsonResponse([])));
 
-    renderApp('/crag-manage');
+    renderApp('/admin/crag-manage');
 
     expect(screen.getByText('Loading crags list...')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Page Not Found' })).not.toBeInTheDocument();
@@ -261,7 +266,7 @@ describe('App load', () => {
   it('opens crag management from an empty catalog for a superadmin', async () => {
     signInTestUser();
     vi.mocked(fetch).mockImplementation(() => Promise.resolve(jsonResponse([])));
-    renderApp('/crag-manage');
+    renderApp('/admin/crag-manage');
 
     expect(await screen.findByRole('button', { name: 'Add crag' })).toBeInTheDocument();
     expect(screen.getByText('No crags yet.')).toBeInTheDocument();
@@ -282,10 +287,45 @@ describe('App load', () => {
 
   it('hides crag management from visitors who are not superadmins', async () => {
     mockIndexOk();
-    renderApp('/crag-manage');
+    renderApp('/admin/crag-manage');
 
     expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add crag' })).not.toBeInTheDocument();
+  });
+});
+
+describe('App crag routes', () => {
+  function mockCragOk(): void {
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse(sampleCrags));
+      if (url === getCragApiUrl(SAMPLE_CRAG_ID)) return Promise.resolve(jsonResponse(sampleCragData));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+  }
+
+  async function expectOverviewAtCragPath(): Promise<void> {
+    await vi.waitFor(() => {
+      const overviewLink = screen.getByRole('link', { name: 'Overview' });
+      expect(overviewLink).toHaveAttribute('href', `/${SAMPLE_CRAG_ID}`);
+      expect(overviewLink).toHaveClass('active');
+      expect(canonicalHref()).toBe(`${window.location.origin}/${SAMPLE_CRAG_ID}`);
+    });
+    expect(document.title).toBe('Test Crag Climbing Guide');
+  }
+
+  it('shows the overview at the crag path', async () => {
+    mockCragOk();
+    renderApp(`/${SAMPLE_CRAG_ID}`);
+
+    await expectOverviewAtCragPath();
+  });
+
+  it('sends the old overview path to the crag path', async () => {
+    mockCragOk();
+    renderApp(`/${SAMPLE_CRAG_ID}/overview`);
+
+    await expectOverviewAtCragPath();
   });
 });
 
@@ -371,7 +411,7 @@ describe('App head tags', () => {
     expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to Overview' })).toHaveAttribute(
       'href',
-      `/${SAMPLE_CRAG_ID}/overview`,
+      `/${SAMPLE_CRAG_ID}`,
     );
     expect(document.title).toBe('Page Not Found - Crag Explorer');
     expect(headContent('meta[name="keywords"]')).toBeUndefined();

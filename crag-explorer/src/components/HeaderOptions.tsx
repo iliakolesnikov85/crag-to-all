@@ -41,7 +41,7 @@ function HeaderOptions() {
         items={[
           { label: 'Profile Settings', onSelect: () => setProfileOpen(true) },
           ...(account.superadmin === true
-            ? [{ label: 'Manage Crags', onSelect: () => navigate('/crag-manage') }]
+            ? [{ label: 'Manage Crags', onSelect: () => navigate('/admin/crag-manage') }]
             : []),
           { label: 'Sign out', onSelect: () => void signOut(), separatorBefore: true },
         ]}

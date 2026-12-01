@@ -56,10 +56,10 @@ describe('Homepage offline disable', () => {
 
     expect(
       await screen.findByRole('link', { name: /Test Crag/ }),
-    ).toHaveAttribute('href', `/${SAMPLE_CRAG_ID}/overview`);
+    ).toHaveAttribute('href', `/${SAMPLE_CRAG_ID}`);
     expect(screen.getByRole('link', { name: /Other Crag/ })).toHaveAttribute(
       'href',
-      '/other-crag/overview',
+      '/other-crag',
     );
     expect(screen.queryByText(/You are offline/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Sandstone bouldering/)).toBeInTheDocument();
@@ -282,7 +282,7 @@ describe('Homepage head tags', () => {
   it('leaves one copy of each tag after going to a crag page and back', () => {
     renderHome().unmount();
     render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SeoDynamic crag={georgia} />
       </MemoryRouter>,
     ).unmount();

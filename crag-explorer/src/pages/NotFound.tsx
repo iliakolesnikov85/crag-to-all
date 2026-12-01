@@ -17,7 +17,7 @@ const NotFound: React.FC = () => {
         <div className="not-found-actions">
           <Button
             as={Link}
-            to={hasCrag ? getUrl('/overview') : '/'}
+            to={hasCrag ? getUrl('') : '/'}
             variant="primary"
             size="lg"
           >

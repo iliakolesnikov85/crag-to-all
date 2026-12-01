@@ -23,20 +23,20 @@ function NavigateProbe() {
 
 function renderPage(build: () => PageHead) {
   return render(
-    <MemoryRouter initialEntries={['/roshka/overview']}>
+    <MemoryRouter initialEntries={['/roshka']}>
       <Page build={build} />
     </MemoryRouter>,
   );
 }
 
-/** Opens /roshka/overview, whose head builds, then lets the test move to /about. */
+/** Opens /roshka, whose head builds, then lets the test move to /about. */
 function renderAfterCragPage(about: React.ReactNode) {
   render(
-    <MemoryRouter initialEntries={['/roshka/overview']}>
+    <MemoryRouter initialEntries={['/roshka']}>
       <NavigateProbe />
       <Routes>
         <Route
-          path="/roshka/overview"
+          path="/roshka"
           element={(
             <Page
               build={() => ({
@@ -115,25 +115,25 @@ describe('usePageHead', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('Roshka Climbing Guide');
     expect(document.title).toBe('Roshka Climbing Guide');
     expect(headContent('meta[name="description"]')).toBe('Granite.');
-    expect(canonicalHref()).toBe(`${window.location.origin}/roshka/overview`);
+    expect(canonicalHref()).toBe(`${window.location.origin}/roshka`);
   });
 
   it('builds the head again only when a dependency changes', () => {
     const build = vi.fn(() => ({ title: 'Roshka Climbing Guide', description: 'Granite.' }));
     const { rerender } = render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <Page build={build} deps={['roshka']} />
       </MemoryRouter>,
     );
     rerender(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <Page build={build} deps={['roshka']} />
       </MemoryRouter>,
     );
     expect(build).toHaveBeenCalledTimes(1);
 
     rerender(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <Page build={build} deps={['kazbegi']} />
       </MemoryRouter>,
     );
@@ -193,7 +193,7 @@ describe('useSiteHead', () => {
 
   it('keeps the patched shell\'s tags on the first page of a visit', () => {
     render(
-      <MemoryRouter initialEntries={['/roshka/overview']}>
+      <MemoryRouter initialEntries={['/roshka']}>
         <SitePage />
       </MemoryRouter>,
     );
@@ -243,8 +243,8 @@ describe('usePageHead with noindex', () => {
   });
 
   it('drops the canonical the last page set', () => {
-    renderPages([['/roshka/overview', cragPage], ['/no-such-crag', notFoundPage]]);
-    expect(canonicalHref()).toBe(`${window.location.origin}/roshka/overview`);
+    renderPages([['/roshka', cragPage], ['/no-such-crag', notFoundPage]]);
+    expect(canonicalHref()).toBe(`${window.location.origin}/roshka`);
 
     goTo('/no-such-crag');
 
@@ -255,14 +255,14 @@ describe('usePageHead with noindex', () => {
 
   it('drops its noindex tag, and keeps the shell\'s robots tag, when the next page sets a canonical', () => {
     document.head.insertAdjacentHTML('beforeend', '<meta name="robots" content="noindex, nofollow">');
-    renderPages([['/no-such-crag', notFoundPage], ['/roshka/overview', cragPage]]);
+    renderPages([['/no-such-crag', notFoundPage], ['/roshka', cragPage]]);
     expect(robotsContents()).toEqual(['noindex, nofollow', 'noindex']);
 
-    goTo('/roshka/overview');
+    goTo('/roshka');
 
     expect(document.title).toBe('Roshka Climbing Guide');
     expect(robotsContents()).toEqual(['noindex, nofollow']);
-    expect(canonicalHref()).toBe(`${window.location.origin}/roshka/overview`);
+    expect(canonicalHref()).toBe(`${window.location.origin}/roshka`);
   });
 
   it('lets a later page with no head write the site head over it', () => {

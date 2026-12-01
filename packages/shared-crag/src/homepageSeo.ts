@@ -3,10 +3,12 @@ import type { PageHeadTags } from './headTags';
 import {
   DESCRIPTION_MAX,
   SITE_NAME,
+  buildCragSeo,
   cragDiscipline,
   cragKeywords,
   dominantType,
   trimToWord,
+  type PageSeoText,
 } from './pageSeo';
 import { gradeSpanText } from './routeStats';
 import type { Crag, CragRouteStats, RouteType } from './types';
@@ -37,8 +39,14 @@ export function siteImageUrl(origin: string): string {
   return `${normalizeOrigin(origin)}${IMAGE_PATH}`;
 }
 
-function isPublicCrag(crag: Crag): boolean {
+/** A crag with no published flag counts as published. */
+export function isPublishedCrag(crag: Pick<Crag, 'published'>): boolean {
   return crag.published !== false;
+}
+
+/** The path of a crag's main page, such as `/roshka`. */
+export function cragPagePath(id: string): string {
+  return `/${encodeURIComponent(id)}`;
 }
 
 /**
@@ -133,7 +141,7 @@ function attraction(crag: Crag, origin: string): Record<string, unknown> {
     '@type': 'TouristAttraction',
     name: crag.cragName,
     description: crag.description?.trim() || fallback,
-    url: `${origin}/${encodeURIComponent(crag.id)}/overview`,
+    url: `${origin}${cragPagePath(crag.id)}`,
     amenityFeature: amenities,
   };
   if (country) {
@@ -160,6 +168,26 @@ function attraction(crag: Crag, origin: string): Record<string, unknown> {
  */
 export function cragJsonLd(crag: Crag, origin: string): Record<string, unknown> {
   return { '@context': 'https://schema.org', ...attraction(crag, normalizeOrigin(origin)) };
+}
+
+/**
+ * The head of a page of one crag. The app writes it for each crag page, and
+ * the patch script writes it into the crag's pre-rendered page, so both carry
+ * the same tags. `text` defaults to the crag's own title and description; a
+ * sector or route page passes its own.
+ */
+export function cragPageHead(
+  crag: Crag,
+  origin: string,
+  text: PageSeoText = buildCragSeo(crag),
+): PageHeadTags {
+  return {
+    title: text.title,
+    description: text.description,
+    keywords: cragKeywords(crag),
+    image: siteImageUrl(origin),
+    jsonLd: [cragJsonLd(crag, origin)],
+  };
 }
 
 function buildJsonLd(
@@ -197,7 +225,7 @@ function buildJsonLd(
 
 /** Homepage title, description, heading, keywords, and JSON-LD for the published crags. */
 export function buildHomepageSeo(crags: readonly Crag[], origin: string): HomepageSeo {
-  const published = crags.filter(isPublicCrag);
+  const published = crags.filter(isPublishedCrag);
   const siteOrigin = normalizeOrigin(origin);
   const country = singleCountry(published);
   const phrase = sitePhrase(published.map((crag) => dominantType(crag.routeStats)));

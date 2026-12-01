@@ -1,6 +1,6 @@
 import { GoogleAuth } from 'google-auth-library';
-import { publishIndexHtml } from './hosting';
-import { patchHomepageSeo } from './patch';
+import { publishFiles } from './hosting';
+import { patchSeoPages } from './patch';
 
 const SITE_ID = 'crags-for-all';
 const DEFAULT_ORIGIN = 'https://crags-for-all.web.app';
@@ -29,22 +29,26 @@ async function main(): Promise<void> {
   const siteOrigin = process.env.SITE_ORIGIN?.trim() || DEFAULT_ORIGIN;
 
   try {
-    const result = await patchHomepageSeo({
+    const result = await patchSeoPages({
       siteOrigin,
       apiBaseUrl,
-      publish: (html) => publishIndexHtml({
+      publish: (files, exclude) => publishFiles({
         siteId: SITE_ID,
-        html,
+        files,
+        exclude,
         getAccessToken: accessToken,
       }),
     });
+    for (const id of result.skippedIds) {
+      console.warn(`Crag "${id}" got no page: its id is not a lowercase slug, or it is reserved.`);
+    }
     if (result.published) {
-      console.log('Published homepage SEO.');
+      console.log(`Published the homepage, the sitemap, and ${result.cragPages} crag page(s).`);
       return;
     }
-    console.log('Homepage SEO is unchanged. Skipped the upload.');
+    console.log(`SEO pages are unchanged (${result.cragPages} crag page(s)). Skipped the upload.`);
   } catch (error) {
-    console.error('Homepage SEO patch failed:', error);
+    console.error('SEO page patch failed:', error);
     process.exitCode = 1;
   }
 }

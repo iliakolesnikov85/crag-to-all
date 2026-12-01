@@ -3,8 +3,7 @@ import {
   buildCragSeo,
   buildRouteSeo,
   buildSectorSeo,
-  cragJsonLd,
-  cragKeywords,
+  cragPageHead,
   type PageSeoText,
 } from '@crag-to-all/shared-crag';
 import { usePageHead } from '../hooks/usePageHead';
@@ -46,13 +45,16 @@ function pageText(
   return buildCragSeo(crag);
 }
 
-/** Every page of a crag carries the crag's keywords and its JSON-LD place. */
+/**
+ * Every page of a crag carries the crag's keywords and its JSON-LD place. On
+ * the crag's main page the head equals the pre-rendered file the patch script
+ * writes, because both come from `cragPageHead`.
+ */
 const SeoDynamic: React.FC<SeoDynamicProps> = ({ crag, cragData, currentRoute, currentSector }) => {
-  usePageHead(() => ({
-    ...pageText(crag, cragData, currentSector, currentRoute),
-    keywords: cragKeywords(crag),
-    jsonLd: [cragJsonLd(crag, siteOrigin())],
-  }), [crag, cragData, currentSector, currentRoute]);
+  usePageHead(
+    () => cragPageHead(crag, siteOrigin(), pageText(crag, cragData, currentSector, currentRoute)),
+    [crag, cragData, currentSector, currentRoute],
+  );
   return null;
 };
 

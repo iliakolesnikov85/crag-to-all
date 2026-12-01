@@ -48,16 +48,26 @@ describe('validate', () => {
     }
   });
 
-  it('rejects the reserved crag id', () => {
-    try {
-      parseCreateCrag({ id: 'crag-manage', name: 'Manage' });
-      throw new Error('expected parseCreateCrag to throw');
-    } catch (error) {
-      expect(error).toBeInstanceOf(HttpError);
-      expect((error as HttpError).status).toBe(400);
-      expect((error as HttpError).message).toBe('id: id is reserved');
-    }
-  });
+  it.each(['admin', 'about', 'assets', 'flags', 'images'])(
+    'rejects the reserved crag id %s, which a crag page at /{id} would hide',
+    (id) => {
+      try {
+        parseCreateCrag({ id, name: 'Reserved' });
+        throw new Error('expected parseCreateCrag to throw');
+      } catch (error) {
+        expect(error).toBeInstanceOf(HttpError);
+        expect((error as HttpError).status).toBe(400);
+        expect((error as HttpError).message).toBe('id: id is reserved');
+      }
+    },
+  );
+
+  it.each(['admin', 'about', 'assets', 'flags', 'images'])(
+    'still accepts the reserved id %s on an existing crag route',
+    (id) => {
+      expect(parseCragId(id)).toBe(id);
+    },
+  );
 
   it('rejects opentopoTilePack on a crag patch', () => {
     const bodies = [

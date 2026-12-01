@@ -2,6 +2,7 @@
   "hosting": {
     "site": "crags-for-all",
     "public": "crag-explorer/dist",
+    "trailingSlash": false,
     "ignore": [
       "firebase.json",
       "**/.*",
@@ -55,6 +56,15 @@
       },
       {
         "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=0, must-revalidate"
+          }
+        ]
+      },
+      {
+        "regex": "^/[a-z0-9]+(?:-[a-z0-9]+)*$",
         "headers": [
           {
             "key": "Cache-Control",

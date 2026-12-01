@@ -1,13 +1,14 @@
 import React from 'react';
 import {
   BrowserRouter as Router,
+  Navigate,
   Routes,
   Route,
   matchPath,
   useLocation,
   useMatch,
 } from 'react-router';
-import { SITE_NAME } from '@crag-to-all/shared-crag';
+import { SITE_NAME, cragPagePath } from '@crag-to-all/shared-crag';
 import './App.scss';
 import { IndexHttpError } from './api/client';
 import { useCragQuery } from './api/useCragQuery';
@@ -44,9 +45,10 @@ import { usePageHead, useSiteHead } from './hooks/usePageHead';
 function cragContextValue(crag: Crag): CragContextType {
   return {
     crag,
+    // `getUrl('')` is the crag's main page, `/roshka`, with no trailing slash.
     getUrl: (url: string) => {
       const path = url.startsWith('/') ? url : `/${url}`;
-      return `/${crag.id}${path}`;
+      return path === '/' ? cragPagePath(crag.id) : `${cragPagePath(crag.id)}${path}`;
     },
   };
 }
@@ -83,7 +85,7 @@ interface CragPage {
 /** Every page of a crag. Any other path under a crag is not found. */
 const CRAG_PAGES: readonly CragPage[] = [
   {
-    path: '/overview',
+    path: '/',
     render: (cragData) => <OverviewPage description={cragData.description} sectors={cragData.sectors} />,
   },
   { path: '/routes', render: (cragData) => <RoutesPage sectors={cragData.sectors} /> },
@@ -105,14 +107,20 @@ function isCragPage(pathname: string): boolean {
   return CRAG_PAGES.some(({ path }) => matchPath(`/:cragId${path}`, pathname));
 }
 
+/** The overview used to live here. Old links, bookmarks, and shortcuts still land on it. */
+const OLD_OVERVIEW_PATH = '/:cragId/overview';
+
 const AppContent: React.FC = () => {
-  const { crag } = useCrag();
+  const { crag, getUrl } = useCrag();
   const { pathname } = useLocation();
   // The page routes sit below this component, so read their params from the URL.
   const pageMatch = useMatch('/:cragId/sector/:sectorName/:routeName?');
   const cragQuery = useCragQuery(crag.id || null);
   const filterContext = useFilterState();
 
+  if (crag.id && matchPath(OLD_OVERVIEW_PATH, pathname)) {
+    return <Navigate to={getUrl('')} replace />;
+  }
   // Checked before loading, so the crag's head is never written for a bad path.
   if (!crag.id || !isCragPage(pathname)) return <PageNotFound />;
 
@@ -182,7 +190,7 @@ export const AppRoutes: React.FC = () => {
   ) : (
     <Routes>
       <Route path="/about" element={<AboutPage />} />
-      <Route path="/crag-manage" element={<CragManagePage />} />
+      <Route path="/admin/crag-manage" element={<CragManagePage />} />
       {hasCatalog ? (
         <>
           <Route path="/" element={<Homepage crags={crags} />} />

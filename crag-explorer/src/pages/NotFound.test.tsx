@@ -26,7 +26,7 @@ describe('NotFound', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Go to Overview' }),
-    ).toHaveAttribute('href', '/test-crag/overview');
+    ).toHaveAttribute('href', '/test-crag');
   });
 
   it('links to the crag list when no crag is in the url', () => {

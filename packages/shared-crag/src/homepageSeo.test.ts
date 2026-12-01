@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildHomepageSeo, cragJsonLd, siteImageUrl } from './homepageSeo';
+import {
+  buildHomepageSeo,
+  cragJsonLd,
+  cragPageHead,
+  cragPagePath,
+  isPublishedCrag,
+  siteImageUrl,
+} from './homepageSeo';
+import { buildCragSeo } from './pageSeo';
 import type { Crag } from './types';
 
 const ORIGIN = 'https://crags-for-all.web.app';
@@ -106,7 +114,7 @@ describe('buildHomepageSeo', () => {
       amenityFeature: Array<{ name: string; value: string }>;
       additionalProperty: Array<{ name: string; value: number }>;
     };
-    expect(roshka.url).toBe(`${ORIGIN}/roshka/overview`);
+    expect(roshka.url).toBe(`${ORIGIN}/roshka`);
     expect(roshka.description).toBe('Granite in the Caucasus.');
     expect(roshka.address.addressCountry).toBe('GE');
     expect(roshka.geo).toEqual({
@@ -318,7 +326,7 @@ describe('cragJsonLd', () => {
 
     expect(block['@context']).toBe('https://schema.org');
     expect(block['@type']).toBe('TouristAttraction');
-    expect(block.url).toBe(`${ORIGIN}/roshka/overview`);
+    expect(block.url).toBe(`${ORIGIN}/roshka`);
     expect(block.geo).toEqual({ '@type': 'GeoCoordinates', latitude: 42.55, longitude: 44.87 });
     expect(amenities).toEqual([
       'Climbing Type: Bouldering',
@@ -334,5 +342,51 @@ describe('cragJsonLd', () => {
 describe('siteImageUrl', () => {
   it('names the preview image on the site origin', () => {
     expect(siteImageUrl(`${ORIGIN}/`)).toBe(`${ORIGIN}/header-bg.png`);
+  });
+});
+
+describe('cragPagePath', () => {
+  it('puts the crag page at the crag id', () => {
+    expect(cragPagePath('roshka')).toBe('/roshka');
+    expect(cragPagePath('a b')).toBe('/a%20b');
+  });
+});
+
+describe('isPublishedCrag', () => {
+  it('counts a crag with no published flag as published', () => {
+    expect(isPublishedCrag({})).toBe(true);
+    expect(isPublishedCrag({ published: true })).toBe(true);
+    expect(isPublishedCrag({ published: false })).toBe(false);
+  });
+});
+
+describe('cragPageHead', () => {
+  const roshka = crag({
+    id: 'roshka',
+    cragName: 'Roshka',
+    country: 'GE',
+    routeStats: { routeCount: 3, typeCounts: { Boulder: 3 } },
+  });
+
+  it('uses the crag text, keywords, image, and JSON-LD place by default', () => {
+    const head = cragPageHead(roshka, `${ORIGIN}/`);
+    const text = buildCragSeo(roshka);
+
+    expect(head).toEqual({
+      title: text.title,
+      description: text.description,
+      keywords: ['Roshka bouldering', 'Roshka climbing', 'Roshka guidebook'],
+      image: `${ORIGIN}/header-bg.png`,
+      jsonLd: [cragJsonLd(roshka, ORIGIN)],
+    });
+  });
+
+  it('keeps the crag keywords and place for a page with its own text', () => {
+    const head = cragPageHead(roshka, ORIGIN, { title: 'Sector', description: 'A sector.' });
+
+    expect(head.title).toBe('Sector');
+    expect(head.description).toBe('A sector.');
+    expect(head.keywords).toEqual(cragPageHead(roshka, ORIGIN).keywords);
+    expect(head.jsonLd).toEqual(cragPageHead(roshka, ORIGIN).jsonLd);
   });
 });

@@ -2,6 +2,7 @@ export * from './types';
 export * from './routeStats';
 export * from './homepageSeo';
 export * from './headTags';
+export * from './sitemap';
 export {
   SITE_NAME,
   buildCragSeo,
