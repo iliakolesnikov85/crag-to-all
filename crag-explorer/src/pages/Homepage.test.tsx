@@ -1,10 +1,16 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildHomepageSeo } from '@crag-to-all/shared-crag';
+import { buildHomepageSeo, renderHeadTags } from '@crag-to-all/shared-crag';
+import SeoDynamic from '../components/SeoDynamic';
 import { AppOnlineProvider } from '../context/AppOnlineContext';
 import { SAMPLE_CRAG_ID } from '../test/fixtures/cragData';
-import { headContent, insertPatchedHead, setNavigatorOnLine } from '../test/helpers';
+import {
+  headContent,
+  insertPatchedHead,
+  managedHeadTags,
+  setNavigatorOnLine,
+} from '../test/helpers';
 import type { Crag } from '../types';
 import {
   putOfflineManifest,
@@ -233,5 +239,57 @@ describe('Homepage head tags', () => {
     const links = document.head.querySelectorAll('link[rel="canonical"]');
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', `${window.location.origin}/`);
+  });
+
+  const georgia: Crag = {
+    ...roshka,
+    description: 'Granite in the Caucasus.',
+    routeStats: {
+      routeCount: 12,
+      typeCounts: { Boulder: 12 },
+      gradeRanges: [{ type: 'Boulder', min: '5+', max: '8A+' }],
+      latitude: 42.55,
+      longitude: 44.87,
+      season: 'June to October',
+      altitude: '2500m',
+    },
+  };
+
+  function renderHome() {
+    return render(
+      <AppOnlineProvider>
+        <MemoryRouter>
+          <Homepage crags={[georgia]} />
+        </MemoryRouter>
+      </AppOnlineProvider>,
+    );
+  }
+
+  it('writes the same head tags the patch script writes into the shell', () => {
+    renderHome();
+
+    const patched = renderHeadTags(buildHomepageSeo([georgia], window.location.origin));
+    expect(managedHeadTags()).toEqual(patched);
+    expect(headContent('meta[name="keywords"]')).toBe(
+      'Roshka bouldering, Roshka climbing, Roshka guidebook',
+    );
+    const list = document.head.querySelectorAll('script[type="application/ld+json"]')[1];
+    expect(list.textContent).toContain('"latitude":42.55');
+    expect(list.textContent).toContain('"value":"June to October"');
+    expect(list.textContent).toContain('"value":"2500m"');
+  });
+
+  it('leaves one copy of each tag after going to a crag page and back', () => {
+    renderHome().unmount();
+    render(
+      <MemoryRouter initialEntries={['/roshka/overview']}>
+        <SeoDynamic crag={georgia} />
+      </MemoryRouter>,
+    ).unmount();
+    renderHome();
+
+    expect(managedHeadTags()).toEqual(
+      renderHeadTags(buildHomepageSeo([georgia], window.location.origin)),
+    );
   });
 });

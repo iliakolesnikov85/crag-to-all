@@ -34,7 +34,8 @@ export interface CragDocument {
   externalId?: string;
   /**
    * Homepage totals folded from this crag's sectors.
-   * Absent until the daily refresh job has saved them.
+   * Absent until the refresh job (nightly, and on each deploy) or a pipeline
+   * import has saved them.
    */
   routeStats?: CragRouteStats;
   version: number;

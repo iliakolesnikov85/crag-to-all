@@ -1,29 +1,32 @@
-import type { HomepageSeo } from './homepageSeo';
 import { SITE_NAME } from './pageSeo';
 
-interface MetaKey {
-  attribute: 'name' | 'property';
-  key: string;
-}
-
-const DESCRIPTION: MetaKey = { attribute: 'name', key: 'description' };
-const OG_TITLE: MetaKey = { attribute: 'property', key: 'og:title' };
-const OG_DESCRIPTION: MetaKey = { attribute: 'property', key: 'og:description' };
-
-function metaSelector({ attribute, key }: MetaKey): string {
-  return `meta[${attribute}="${key}"]`;
+/** The values behind the head tags of any page. */
+export interface PageHeadTags {
+  title: string;
+  description: string;
+  /**
+   * Search phrases. A comma inside a phrase becomes a space, because the tag
+   * separates phrases with commas. A phrase that is the same as an earlier one
+   * after that change is left out. An empty list writes no keywords tag.
+   */
+  keywords: readonly string[];
+  /** Absolute URL of the social preview image. */
+  image: string;
+  jsonLd: readonly Record<string, unknown>[];
 }
 
 /**
- * Tags a page change rewrites after the first load. The title tag itself is
- * set through `document.title`. Tags that name the homepage alone, such as
- * `og:image`, stay as written.
+ * Matches every tag `renderHeadTags` writes. The app removes these before it
+ * writes the tags of the next page, so no page keeps tags from another.
  */
-export const HEAD_TITLE_SELECTORS: readonly string[] = [metaSelector(OG_TITLE)];
-export const HEAD_DESCRIPTION_SELECTORS: readonly string[] = [
-  metaSelector(DESCRIPTION),
-  metaSelector(OG_DESCRIPTION),
-];
+export const MANAGED_HEAD_SELECTOR = [
+  'title',
+  'meta[name="description"]',
+  'meta[name="keywords"]',
+  'meta[property^="og:"]',
+  'meta[name^="twitter:"]',
+  'script[type="application/ld+json"]',
+].join(', ');
 
 function escapeHtml(value: string): string {
   return value
@@ -33,28 +36,42 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function meta({ attribute, key }: MetaKey, content: string): string {
+function meta(attribute: 'name' | 'property', key: string, content: string): string {
   return `<meta ${attribute}="${key}" content="${escapeHtml(content)}">`;
 }
 
 /**
- * The head tags for the shell page, one string per tag. They leave out the
- * canonical and URL tags: the shell is served for every path, so a fixed URL
- * would name the homepage on all of them. The app sets the canonical itself.
+ * One phrase for the keywords tag. Its commas become spaces, so a crag named
+ * "Roshka, Upper Wall" stays one phrase and is not read as "Roshka" and
+ * "Upper Wall".
  */
-export function renderHomepageHeadTags(seo: HomepageSeo): string[] {
+function keywordPhrase(phrase: string): string {
+  return phrase.replace(/\s*,[\s,]*/g, ' ').trim();
+}
+
+/**
+ * The head tags of a page, one string per tag. The patch script writes the
+ * homepage's tags into the shell, and the app writes the same tags for each
+ * page it shows. They leave out the canonical and URL tags: the shell is
+ * served for every path, so a fixed URL would name the homepage on all of
+ * them. The app sets the canonical itself.
+ */
+export function renderHeadTags(head: PageHeadTags): string[] {
+  // Dedupe after the commas go: "A, B climbing" and "A B climbing" are one phrase.
+  const keywords = [...new Set(head.keywords.map(keywordPhrase))].filter((phrase) => phrase.length > 0);
   const tags = [
-    `<title>${escapeHtml(seo.title)}</title>`,
-    meta(DESCRIPTION, seo.description),
-    meta({ attribute: 'property', key: 'og:type' }, 'website'),
-    meta(OG_TITLE, seo.title),
-    meta(OG_DESCRIPTION, seo.description),
-    meta({ attribute: 'property', key: 'og:site_name' }, SITE_NAME),
-    meta({ attribute: 'property', key: 'og:locale' }, 'en_US'),
-    meta({ attribute: 'property', key: 'og:image' }, seo.image),
-    meta({ attribute: 'name', key: 'twitter:card' }, 'summary_large_image'),
+    `<title>${escapeHtml(head.title)}</title>`,
+    meta('name', 'description', head.description),
+    ...(keywords.length > 0 ? [meta('name', 'keywords', keywords.join(', '))] : []),
+    meta('property', 'og:type', 'website'),
+    meta('property', 'og:title', head.title),
+    meta('property', 'og:description', head.description),
+    meta('property', 'og:site_name', SITE_NAME),
+    meta('property', 'og:locale', 'en_US'),
+    meta('property', 'og:image', head.image),
+    meta('name', 'twitter:card', 'summary_large_image'),
   ];
-  for (const block of seo.jsonLd) {
+  for (const block of head.jsonLd) {
     // `<` as an escape keeps a crag name from closing the script early.
     const json = JSON.stringify(block).replace(/</g, '\\u003c');
     tags.push(`<script type="application/ld+json">${json}</script>`);

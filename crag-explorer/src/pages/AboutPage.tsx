@@ -47,7 +47,7 @@ function getSocialIcon(member: TeamMember): React.ReactNode {
 }
 
 const AboutPage: React.FC = () => {
-  usePageHead(PAGE_HEAD);
+  usePageHead(() => PAGE_HEAD, []);
   const [shuffledTeam, setShuffledTeam] = useState<TeamMember[]>(TEAM_MEMBERS);
 
   useEffect(() => {

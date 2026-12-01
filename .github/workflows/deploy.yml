@@ -122,6 +122,13 @@ jobs:
         with:
           node-version: 24
 
+      - name: Build shared packages
+        # dist/ is gitignored. The stats refresh and the patch script read both
+        # packages from dist/.
+        run: |
+          npm run build-shared-crag
+          npm run build-shared-firebase
+
       - name: Install dependencies for crag-explorer
         working-directory: crag-explorer
         run: npm ci
@@ -148,13 +155,34 @@ jobs:
           npm run build
 
       - name: Deploy to Firebase Hosting
+        id: hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: crag-to-all
           channelId: live
 
+      - name: Refresh route stats
+        # This deploy may change how stats are counted, and crags saved before
+        # the nightly job ran have none. Save them now, so the homepage patch
+        # below reads current totals. It runs after Hosting so a Mongo failure
+        # cannot leave the new API live with the old explorer.
+        # MONGOMS_DISABLE_POSTINSTALL skips the MongoDB binary download from
+        # mongodb-memory-server, which only the tests need.
+        working-directory: crag-api
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: "1"
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ secrets.MONGODB_DB }}
+        run: |
+          npm ci
+          npx tsx scripts/refresh-route-stats.ts
+
       - name: Patch homepage SEO
+        # Runs even when the refresh failed, so the new build's generic
+        # index.html is still replaced, using the stats saved last time. The
+        # job still fails, so the refresh failure is visible.
+        if: ${{ !cancelled() && steps.hosting.outcome == 'success' }}
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
@@ -171,6 +199,5 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-deployer.json"
           export API_BASE_URL="$VITE_API_BASE_URL"
           export SITE_ORIGIN="https://crags-for-all.web.app"
-          npm run build-shared-crag
           npm ci --prefix scripts/patch-homepage-seo
           npm run patch --prefix scripts/patch-homepage-seo

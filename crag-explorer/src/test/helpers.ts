@@ -1,4 +1,4 @@
-import { renderHomepageHeadTags } from '@crag-to-all/shared-crag';
+import { MANAGED_HEAD_SELECTOR, renderHeadTags, type PageHeadTags } from '@crag-to-all/shared-crag';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
@@ -38,21 +38,34 @@ export function okResponse(body: BodyInit = '', init: ResponseInit = {}): Respon
 interface PatchedHeadValues {
   title: string;
   description: string;
+  keywords?: PageHeadTags['keywords'];
+  jsonLd?: PageHeadTags['jsonLd'];
 }
 
 /**
- * Adds the head tags the deploy script writes into the live index.html, built
- * by the same renderer. Returns a cleanup that restores the head.
+ * Makes the head look like the live index.html: the tags the deploy script
+ * writes, built by the same renderer, and no canonical link or app noindex
+ * tag. Tags an earlier test left behind go first. Returns a cleanup that
+ * restores the head.
  */
-export function insertPatchedHead({ title, description }: PatchedHeadValues): () => void {
+export function insertPatchedHead({
+  title,
+  description,
+  keywords = [],
+  jsonLd = [],
+}: PatchedHeadValues): () => void {
   const originalHead = document.head.innerHTML;
   const originalTitle = document.title;
-  const tags = renderHomepageHeadTags({
+  const leftOver = `${MANAGED_HEAD_SELECTOR}, link[rel="canonical"], meta[name="robots"][data-page-noindex]`;
+  for (const element of document.head.querySelectorAll(leftOver)) {
+    element.remove();
+  }
+  const tags = renderHeadTags({
     title,
     description,
-    heading: title,
     image: 'http://localhost/header-bg.png',
-    jsonLd: [],
+    keywords,
+    jsonLd,
   });
   document.head.insertAdjacentHTML('beforeend', tags.join(' '));
   document.title = title;
@@ -64,6 +77,11 @@ export function insertPatchedHead({ title, description }: PatchedHeadValues): ()
 
 export function headContent(selector: string): string | null | undefined {
   return document.head.querySelector(selector)?.getAttribute('content');
+}
+
+/** The head tags the app and the patch script both write, as markup, in head order. */
+export function managedHeadTags(): string[] {
+  return [...document.head.querySelectorAll(MANAGED_HEAD_SELECTOR)].map((element) => element.outerHTML);
 }
 
 export function setNavigatorOnLine(value: boolean): void {

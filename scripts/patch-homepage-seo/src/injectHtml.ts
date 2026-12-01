@@ -1,4 +1,4 @@
-import { renderHomepageHeadTags, type HomepageSeo } from '@crag-to-all/shared-crag';
+import { renderHeadTags, type HomepageSeo } from '@crag-to-all/shared-crag';
 
 /**
  * The tags this script writes, and the ones earlier versions wrote: a hash
@@ -8,7 +8,7 @@ import { renderHomepageHeadTags, type HomepageSeo } from '@crag-to-all/shared-cr
 const MANAGED_TAG_SOURCES = [
   '<!--\\s*homepage-seo:[a-f0-9]+\\s*-->',
   '<title\\b[^>]*>[\\s\\S]*?<\\/title>',
-  '<meta\\b[^>]*(?:name|property)\\s*=\\s*["\'](?:description|og:[^"\']+|twitter:[^"\']+|geo\\.[^"\']+)["\'][^>]*>',
+  '<meta\\b[^>]*(?:name|property)\\s*=\\s*["\'](?:description|keywords|og:[^"\']+|twitter:[^"\']+|geo\\.[^"\']+)["\'][^>]*>',
   '<link\\b[^>]*rel\\s*=\\s*["\']canonical["\'][^>]*>',
   '<script\\b[^>]*type\\s*=\\s*["\']application\\/ld\\+json["\'][^>]*>[\\s\\S]*?<\\/script>',
 ];
@@ -36,5 +36,5 @@ function insertAfterCharset(html: string, tags: readonly string[]): string {
  * the result with the live file to see whether anything changed.
  */
 export function injectHomepageSeo(html: string, seo: HomepageSeo): string {
-  return insertAfterCharset(stripManagedTags(html), renderHomepageHeadTags(seo));
+  return insertAfterCharset(stripManagedTags(html), renderHeadTags(seo));
 }

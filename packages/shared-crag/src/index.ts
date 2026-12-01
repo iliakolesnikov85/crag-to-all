@@ -7,6 +7,7 @@ export {
   buildCragSeo,
   buildRouteSeo,
   buildSectorSeo,
+  cragKeywords,
   type PageSeoText,
 } from './pageSeo';
 export * from './documents';

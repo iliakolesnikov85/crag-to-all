@@ -1,29 +1,57 @@
 import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCragApiUrl, getCragsApiUrl } from './api/client';
 import { AppRoutes } from './App';
 import { setAuthAccount, setAuthPending } from './auth/session';
 import { signInTestUser } from './test/authAccount';
 import { AppOnlineProvider } from './context/AppOnlineContext';
 import { SAMPLE_CRAG_ID, sampleCragData, sampleCrags } from './test/fixtures/cragData';
-import { jsonResponse, requestUrl, withQueryClient } from './test/helpers';
+import {
+  headContent,
+  insertPatchedHead,
+  jsonResponse,
+  requestUrl,
+  withQueryClient,
+} from './test/helpers';
 import { getOfflineCragIndex, putOfflineCragIndex } from './utils/offline';
 
 vi.mock('./components/MapWidget', () => ({
   default: () => null,
 }));
 
+/** Moves the rendered app to another path, as an in-app link would. */
+let navigateApp: NavigateFunction = () => {};
+
+function NavigateProbe() {
+  navigateApp = useNavigate();
+  return null;
+}
+
 function renderApp(path = '/') {
   return render(
     withQueryClient(
       <AppOnlineProvider>
         <MemoryRouter initialEntries={[path]}>
+          <NavigateProbe />
           <AppRoutes />
         </MemoryRouter>
       </AppOnlineProvider>,
     ),
   );
+}
+
+function canonicalHref(): string | null | undefined {
+  return document.head.querySelector('link[rel="canonical"]')?.getAttribute('href');
+}
+
+function robotsContents(): (string | null)[] {
+  return [...document.head.querySelectorAll('meta[name="robots"]')].map((meta) => meta.getAttribute('content'));
+}
+
+function jsonLdTypes(): unknown[] {
+  return [...document.head.querySelectorAll('script[type="application/ld+json"]')]
+    .map((script) => (JSON.parse(script.textContent ?? '{}') as { '@type'?: unknown })['@type']);
 }
 
 function mockIndexOk(): void {
@@ -35,6 +63,11 @@ function mockIndexOk(): void {
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
 }
+
+// Restores console spies even when a test fails before its last line.
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('App load', () => {
   it('writes the crag index to IndexedDB on a successful fetch', async () => {
@@ -70,7 +103,7 @@ describe('App load', () => {
   });
 
   it('uses the cached index and marks the network limited when fetch fails', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     await putOfflineCragIndex(sampleCrags);
     vi.mocked(fetch).mockRejectedValue(new Error('index down'));
 
@@ -78,11 +111,10 @@ describe('App load', () => {
 
     expect(await screen.findByText('Test Crag')).toBeInTheDocument();
     expect(await screen.findByText(/you are offline/i)).toBeInTheDocument();
-    warn.mockRestore();
   });
 
   it('stays online when the crag index returns 401', async () => {
-    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     await putOfflineCragIndex(sampleCrags);
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ error: 'unauthorized' }, 401));
 
@@ -94,7 +126,6 @@ describe('App load', () => {
     expect(screen.queryByText(/you are offline/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('status', { name: /you're offline/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Test Crag')).not.toBeInTheDocument();
-    errorLog.mockRestore();
   });
 
   it('shows a message when the index is empty', async () => {
@@ -159,7 +190,6 @@ describe('App load', () => {
       await screen.findByText(/Error: Failed to load crag data/),
     ).toBeInTheDocument();
     expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
   });
 
   it('aborts the index fetch on unmount before writing IndexedDB', async () => {
@@ -256,5 +286,116 @@ describe('App load', () => {
 
     expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add crag' })).not.toBeInTheDocument();
+  });
+});
+
+describe('App head tags', () => {
+  let restoreHead: () => void;
+
+  beforeEach(() => {
+    restoreHead = insertPatchedHead({
+      title: 'Crag Explorer',
+      description: 'Free climbing guidebooks.',
+    });
+  });
+
+  afterEach(() => {
+    restoreHead();
+  });
+
+  it('drops the last crag\'s head tags when the next path names no crag', async () => {
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse(sampleCrags));
+      if (url === getCragApiUrl(SAMPLE_CRAG_ID)) return Promise.resolve(jsonResponse(sampleCragData));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    renderApp(`/${SAMPLE_CRAG_ID}/routes`);
+
+    await vi.waitFor(() => {
+      expect(document.title).toBe('Test Crag Climbing Guide');
+    });
+    expect(headContent('meta[name="keywords"]')).toContain('Test Crag');
+    expect(jsonLdTypes()).toEqual(['TouristAttraction']);
+
+    act(() => {
+      void navigateApp('/no-such-crag');
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
+    expect(document.title).toBe('Page Not Found - Crag Explorer');
+    expect(headContent('meta[name="description"]')).toBe("The page you're looking for doesn't exist.");
+    expect(headContent('meta[name="keywords"]')).toBeUndefined();
+    expect(jsonLdTypes()).toEqual([]);
+    expect(canonicalHref()).toBeUndefined();
+    expect(robotsContents()).toEqual(['noindex']);
+  });
+
+  it('drops the last page\'s head tags when the catalog has no crags', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse([]));
+    renderApp('/about');
+
+    expect(await screen.findByRole('heading', { name: 'About Roshka Team' })).toBeInTheDocument();
+    expect(document.title).toBe('About the team - Crag Explorer');
+
+    act(() => {
+      void navigateApp('/');
+    });
+
+    expect(await screen.findByText(/No crags available/)).toBeInTheDocument();
+    expect(document.title).toBe('Crag Explorer');
+    expect(headContent('meta[name="description"]')).toBe(
+      'Free climbing guidebooks. Topos, GPS, grades and seasons.',
+    );
+    expect(jsonLdTypes()).toEqual([]);
+    expect(canonicalHref()).toBe(`${window.location.origin}/`);
+  });
+
+  it('writes the not-found head for a path under a crag that is no page of it', async () => {
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse(sampleCrags));
+      if (url === getCragApiUrl(SAMPLE_CRAG_ID)) return Promise.resolve(jsonResponse(sampleCragData));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    renderApp(`/${SAMPLE_CRAG_ID}/routes`);
+
+    await vi.waitFor(() => {
+      expect(document.title).toBe('Test Crag Climbing Guide');
+    });
+
+    act(() => {
+      void navigateApp(`/${SAMPLE_CRAG_ID}/typo`);
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Overview' })).toHaveAttribute(
+      'href',
+      `/${SAMPLE_CRAG_ID}/overview`,
+    );
+    expect(document.title).toBe('Page Not Found - Crag Explorer');
+    expect(headContent('meta[name="keywords"]')).toBeUndefined();
+    expect(jsonLdTypes()).toEqual([]);
+    expect(canonicalHref()).toBeUndefined();
+    expect(robotsContents()).toEqual(['noindex']);
+  });
+
+  it('keeps the patched shell\'s tags when the catalog fails on the first page', async () => {
+    restoreHead();
+    restoreHead = insertPatchedHead({
+      title: 'Climbing in Georgia - Free Bouldering Guides | Test Crag',
+      description: 'Free climbing guidebooks: Test Crag.',
+      jsonLd: [{ '@type': 'WebSite' }, { '@type': 'ItemList' }],
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ error: 'unavailable' }, 503));
+
+    renderApp('/');
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(document.title).toBe('Climbing in Georgia - Free Bouldering Guides | Test Crag');
+    expect(headContent('meta[name="description"]')).toBe('Free climbing guidebooks: Test Crag.');
+    expect(jsonLdTypes()).toEqual(['WebSite', 'ItemList']);
+    expect(canonicalHref()).toBeUndefined();
   });
 });

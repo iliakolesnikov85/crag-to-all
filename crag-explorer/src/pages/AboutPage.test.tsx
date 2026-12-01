@@ -39,6 +39,8 @@ describe('AboutPage', () => {
     const restoreHead = insertPatchedHead({
       title: 'A Sector - Roshka Climbing Guide',
       description: 'A sector at Roshka.',
+      keywords: ['Roshka bouldering'],
+      jsonLd: [{ '@type': 'TouristAttraction' }],
     });
     try {
       renderAbout();
@@ -46,6 +48,11 @@ describe('AboutPage', () => {
       expect(document.title).toBe('About the team - Crag Explorer');
       expect(headContent('meta[name="description"]')).toContain('bouldering');
       expect(headContent('meta[property="og:title"]')).toBe(document.title);
+      expect(document.head.querySelector('meta[name="keywords"]')).toBeNull();
+      expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+      expect(headContent('meta[property="og:image"]')).toBe(
+        `${window.location.origin}/header-bg.png`,
+      );
     } finally {
       restoreHead();
     }

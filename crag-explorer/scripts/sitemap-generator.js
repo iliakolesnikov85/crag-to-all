@@ -17,11 +17,13 @@ function log(message, color = 'white') {
   console.log(`${colors[color]}${message}${colors.reset}`);
 }
 
-// Only the homepage is treated as an SEO landing page. The per-crag SPA
-// sub-routes (overview/routes/map/description/download) all serve the same
-// client-rendered shell whose canonical points back to the homepage, so
-// listing them here would contradict that canonical and just produce
-// "Duplicate, Google chose a different canonical" noise in Search Console.
+// Only the homepage is listed. The site is still noindex, and every path is
+// served the same patched index.html. That file carries the homepage title,
+// description, and JSON-LD, and has no canonical. The app writes a canonical
+// and page tags for each path, but only after it runs. A crawler that does
+// not run JavaScript sees the homepage tags on every crag page, so listing
+// crag URLs would offer it duplicates of the homepage. Revisit this once crag
+// pages are served with their own tags and the noindex is lifted.
 function renderUrl({ loc, lastmod, changefreq, priority }) {
   return `  <url>
     <loc>${loc}</loc>

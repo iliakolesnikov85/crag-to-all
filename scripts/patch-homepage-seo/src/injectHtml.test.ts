@@ -30,6 +30,7 @@ const LEGACY_BLOCK = [
   `<!-- homepage-seo:${'a'.repeat(64)} -->`,
   '<title>Old title</title>',
   '<meta name="description" content="Old description">',
+  '<meta name="keywords" content="Old keywords">',
   '<meta property="og:url" content="https://crags-for-all.web.app/">',
   '<meta property="og:site_name" content="Climbing in Georgia">',
   '<meta name="twitter:url" content="https://crags-for-all.web.app/">',
@@ -113,6 +114,8 @@ describe('injectHomepageSeo', () => {
 
     expect(html).not.toContain('homepage-seo:');
     expect(html).not.toContain('Old title');
+    expect(html).not.toContain('Old keywords');
+    expect(html.match(/name="keywords"/g)).toHaveLength(1);
     expect(html).not.toContain('geo.');
     expect(html).not.toContain('rel="canonical"');
     expect(html).not.toContain('twitter:url');

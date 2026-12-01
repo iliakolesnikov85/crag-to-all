@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router';
 import { MdCloudOff } from 'react-icons/md';
-import { buildHomepageSeo, countryByCode } from '@crag-to-all/shared-crag';
+import { buildHomepageSeo, countryByCode, HOMEPAGE_GENERIC_HEADING } from '@crag-to-all/shared-crag';
 import { Crag } from '../types';
 import './Homepage.scss';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
@@ -93,16 +93,12 @@ const Homepage: React.FC<HomepageProps> = ({ crags }) => {
     () => groupCragsByCountry(crags, window.location.hostname),
     [crags],
   );
-  const seo = useMemo(
-    () => buildHomepageSeo(crags, siteOrigin()),
-    [crags],
-  );
-  usePageHead(seo);
+  const seo = usePageHead(() => buildHomepageSeo(crags, siteOrigin()), [crags]);
 
   return (
     <div className="page crag-selector">
       <div className="crag-selector-header">
-        <h1 className="crag-selector-header__title">{seo.heading}</h1>
+        <h1 className="crag-selector-header__title">{seo?.heading ?? HOMEPAGE_GENERIC_HEADING}</h1>
       </div>
 
       {groups.map((group) => (

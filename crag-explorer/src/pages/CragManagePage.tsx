@@ -40,7 +40,7 @@ const PAGE_HEAD = {
 };
 
 const CragManagePage: React.FC = () => {
-  usePageHead(PAGE_HEAD);
+  usePageHead(() => PAGE_HEAD, []);
   const account = useAuthSession();
   const cragsQuery = useCragsQuery();
   const queryClient = useQueryClient();

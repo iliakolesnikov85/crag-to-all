@@ -28,7 +28,10 @@ jobs:
         run: npm run build-shared-firebase
 
       - name: Install dependencies for crag-api
+        # Skip the MongoDB binary download; only the tests need it.
         working-directory: crag-api
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: "1"
         run: npm ci
 
       - name: Refresh route stats

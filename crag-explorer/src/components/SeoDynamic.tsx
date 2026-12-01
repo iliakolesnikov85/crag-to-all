@@ -3,10 +3,13 @@ import {
   buildCragSeo,
   buildRouteSeo,
   buildSectorSeo,
+  cragJsonLd,
+  cragKeywords,
   type PageSeoText,
 } from '@crag-to-all/shared-crag';
 import { usePageHead } from '../hooks/usePageHead';
 import type { Crag, CragData } from '../types';
+import { siteOrigin } from '../utils/siteUrl';
 
 interface SeoDynamicProps {
   /** The catalog entry. It names every page of the crag before its data loads. */
@@ -43,8 +46,13 @@ function pageText(
   return buildCragSeo(crag);
 }
 
+/** Every page of a crag carries the crag's keywords and its JSON-LD place. */
 const SeoDynamic: React.FC<SeoDynamicProps> = ({ crag, cragData, currentRoute, currentSector }) => {
-  usePageHead(pageText(crag, cragData, currentSector, currentRoute));
+  usePageHead(() => ({
+    ...pageText(crag, cragData, currentSector, currentRoute),
+    keywords: cragKeywords(crag),
+    jsonLd: [cragJsonLd(crag, siteOrigin())],
+  }), [crag, cragData, currentSector, currentRoute]);
   return null;
 };
 

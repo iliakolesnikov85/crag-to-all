@@ -1,21 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import {
-  HEAD_DESCRIPTION_SELECTORS,
-  HEAD_TITLE_SELECTORS,
-  renderHomepageHeadTags,
-} from './headTags';
-import type { HomepageSeo } from './homepageSeo';
+import { renderHeadTags, type PageHeadTags } from './headTags';
 
-const seo: HomepageSeo = {
+const head: PageHeadTags = {
   title: 'Free Bouldering Guidebooks | Roshka & "Cave"',
   description: 'Free climbing guidebooks: Roshka <b>',
-  heading: 'Climbing in Georgia',
   image: 'https://crags-for-all.web.app/header-bg.png',
+  keywords: ['Roshka bouldering', 'Roshka climbing', 'Roshka guidebook'],
   jsonLd: [{ '@type': 'WebSite', name: 'Crag Explorer </script>' }],
 };
 
-describe('renderHomepageHeadTags', () => {
-  const html = renderHomepageHeadTags(seo).join('\n');
+describe('renderHeadTags', () => {
+  const html = renderHeadTags(head).join('\n');
 
   it('writes the title, description, and preview tags with a fixed site name', () => {
     expect(html).toContain('<title>Free Bouldering Guidebooks | Roshka &amp; &quot;Cave&quot;</title>');
@@ -23,6 +18,31 @@ describe('renderHomepageHeadTags', () => {
     expect(html).toContain('<meta property="og:image" content="https://crags-for-all.web.app/header-bg.png">');
     expect(html).toContain('<meta property="og:site_name" content="Crag Explorer">');
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
+  });
+
+  it('writes the keywords as one comma-separated tag, and none when there are no keywords', () => {
+    expect(html).toContain(
+      '<meta name="keywords" content="Roshka bouldering, Roshka climbing, Roshka guidebook">',
+    );
+    expect(renderHeadTags({ ...head, keywords: [] }).join('\n')).not.toContain('keywords');
+  });
+
+  it('keeps a crag name with a comma as one keyword phrase', () => {
+    const tags = renderHeadTags({
+      ...head,
+      keywords: ['Roshka, Upper Wall bouldering', 'Roshka ,, Upper Wall guidebook', ' , '],
+    }).join('\n');
+    expect(tags).toContain(
+      '<meta name="keywords" content="Roshka Upper Wall bouldering, Roshka Upper Wall guidebook">',
+    );
+  });
+
+  it('writes a phrase once when two phrases are the same after their commas go', () => {
+    const tags = renderHeadTags({
+      ...head,
+      keywords: ['A, B climbing', 'A, B guidebook', 'A B climbing', 'A B guidebook'],
+    });
+    expect(tags).toContain('<meta name="keywords" content="A B climbing, A B guidebook">');
   });
 
   it('leaves out every tag that would name one URL for all paths', () => {
@@ -36,12 +56,5 @@ describe('renderHomepageHeadTags', () => {
     expect(blocks).toHaveLength(1);
     expect(html).toContain('Crag Explorer \\u003c/script>');
     expect(html.match(/<\/script>/g)).toHaveLength(1);
-  });
-
-  it('writes a tag for every selector the app rewrites', () => {
-    for (const selector of [...HEAD_TITLE_SELECTORS, ...HEAD_DESCRIPTION_SELECTORS]) {
-      const [, attribute, key] = /^meta\[(\w+)="([^"]+)"\]$/.exec(selector) ?? [];
-      expect(html).toContain(`<meta ${attribute}="${key}"`);
-    }
   });
 });

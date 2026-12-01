@@ -1,10 +1,18 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, useMatch } from 'react-router';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  matchPath,
+  useLocation,
+  useMatch,
+} from 'react-router';
+import { SITE_NAME } from '@crag-to-all/shared-crag';
 import './App.scss';
 import { IndexHttpError } from './api/client';
 import { useCragQuery } from './api/useCragQuery';
 import { useCragsQuery } from './api/useCragsQuery';
-import { Crag } from './types';
+import type { Crag, CragData } from './types';
 import {
   OverviewPage,
   RoutesPage,
@@ -31,6 +39,7 @@ import {
   type CragContextType,
 } from './context/CragContext';
 import { FilterContext, useFilterState } from './context/FilterContext';
+import { usePageHead, useSiteHead } from './hooks/usePageHead';
 
 function cragContextValue(crag: Crag): CragContextType {
   return {
@@ -47,14 +56,65 @@ function cragFromPath(pathname: string, crags: Crag[]): Crag | null {
   return crags.find((crag) => crag.id === segment) ?? null;
 }
 
+const NOT_FOUND_HEAD = {
+  title: `Page Not Found - ${SITE_NAME}`,
+  description: "The page you're looking for doesn't exist.",
+  // Hosting answers every path with index.html and status 200, so this is a
+  // soft 404. Noindex keeps it out of search, and no canonical names the bad URL.
+  noindex: true,
+};
+
+/**
+ * NotFound for an id that is not a crag, or a path under a crag that is no
+ * page of it. No SeoDynamic renders here, so this writes the head. Without it
+ * the last page's tags would stay, or the crag's would be written.
+ */
+const PageNotFound: React.FC = () => {
+  usePageHead(() => NOT_FOUND_HEAD, []);
+  return <NotFound />;
+};
+
+interface CragPage {
+  /** Relative to /:cragId. */
+  path: string;
+  render: (cragData: CragData) => React.ReactNode;
+}
+
+/** Every page of a crag. Any other path under a crag is not found. */
+const CRAG_PAGES: readonly CragPage[] = [
+  {
+    path: '/overview',
+    render: (cragData) => <OverviewPage description={cragData.description} sectors={cragData.sectors} />,
+  },
+  { path: '/routes', render: (cragData) => <RoutesPage sectors={cragData.sectors} /> },
+  { path: '/map', render: (cragData) => <MapPage cragData={cragData} /> },
+  {
+    path: '/description',
+    render: (cragData) => (
+      <DescriptionPage description={cragData.description} version={cragData.version} />
+    ),
+  },
+  { path: '/download', render: (cragData) => <DownloadPage cragData={cragData} /> },
+  { path: '/authors', render: () => <AuthorsPage /> },
+  { path: '/sector/:sectorName', render: (cragData) => <SectorPage sectors={cragData.sectors} /> },
+  { path: '/sector/:sectorName/:routeName', render: (cragData) => <RoutePage sectors={cragData.sectors} /> },
+  { path: '/beta-videos/:sectorName/:routeName', render: (cragData) => <BetaVideos sectors={cragData.sectors} /> },
+];
+
+function isCragPage(pathname: string): boolean {
+  return CRAG_PAGES.some(({ path }) => matchPath(`/:cragId${path}`, pathname));
+}
+
 const AppContent: React.FC = () => {
   const { crag } = useCrag();
+  const { pathname } = useLocation();
   // The page routes sit below this component, so read their params from the URL.
   const pageMatch = useMatch('/:cragId/sector/:sectorName/:routeName?');
   const cragQuery = useCragQuery(crag.id || null);
   const filterContext = useFilterState();
 
-  if (!crag.id) return <NotFound />;
+  // Checked before loading, so the crag's head is never written for a bad path.
+  if (!crag.id || !isCragPage(pathname)) return <PageNotFound />;
 
   let main: React.ReactNode;
   if (cragQuery.isPending) {
@@ -70,24 +130,9 @@ const AppContent: React.FC = () => {
     const cragData = cragQuery.data;
     main = (
       <Routes>
-        <Route path="/overview" element={<OverviewPage description={cragData.description} sectors={cragData.sectors} />} />
-        <Route path="/routes" element={<RoutesPage sectors={cragData.sectors} />} />
-        <Route path="/map" element={<MapPage cragData={cragData} />} />
-        <Route
-          path="/description"
-          element={
-            <DescriptionPage
-              description={cragData.description}
-              version={cragData.version}
-            />
-          }
-        />
-        <Route path="/download" element={<DownloadPage cragData={cragData} />} />
-        <Route path="/authors" element={<AuthorsPage />} />
-        <Route path="/sector/:sectorName" element={<SectorPage sectors={cragData.sectors} />} />
-        <Route path="/sector/:sectorName/:routeName" element={<RoutePage sectors={cragData.sectors} />} />
-        <Route path="/beta-videos/:sectorName/:routeName" element={<BetaVideos sectors={cragData.sectors} />} />
-        <Route path="*" element={<NotFound />} />
+        {CRAG_PAGES.map(({ path, render }) => (
+          <Route key={path} path={path} element={render(cragData)} />
+        ))}
       </Routes>
     );
   }
@@ -105,15 +150,23 @@ const AppContent: React.FC = () => {
   );
 };
 
-const CatalogUnavailable: React.FC<{ error: IndexHttpError | null }> = ({ error }) => (
-  <div className="page">
-    {error ? (
-      <p role="alert">{error.message}</p>
-    ) : (
-      <p>No crags available. Connect to the internet or download a crag for offline use first.</p>
-    )}
-  </div>
-);
+/**
+ * The catalog failed to load, or has no crags, or the browser is offline with
+ * none downloaded. On the first page of a visit the patched shell's tags stay;
+ * after another page, the site head replaces that page's tags.
+ */
+const CatalogUnavailable: React.FC<{ error: IndexHttpError | null }> = ({ error }) => {
+  useSiteHead();
+  return (
+    <div className="page">
+      {error ? (
+        <p role="alert">{error.message}</p>
+      ) : (
+        <p>No crags available. Connect to the internet or download a crag for offline use first.</p>
+      )}
+    </div>
+  );
+};
 
 export const AppRoutes: React.FC = () => {
   const { pathname } = useLocation();
@@ -133,7 +186,7 @@ export const AppRoutes: React.FC = () => {
       {hasCatalog ? (
         <>
           <Route path="/" element={<Homepage crags={crags} />} />
-          {/* AppContent shows NotFound when the id is not a crag. */}
+          {/* AppContent shows PageNotFound when the id or the page is not known. */}
           <Route path="/:cragId/*" element={<AppContent />} />
         </>
       ) : (

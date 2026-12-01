@@ -96,7 +96,7 @@ describe('SeoDynamic', () => {
 
     expect(document.title).toBe(CRAG_TITLE);
     expect(headContent('meta[name="description"]')).toBe(
-      'Roshka is a free bouldering guidebook in Georgia. 1 boulder problem. Granite in the Caucasus.',
+      'Free climbing guide for Roshka, Georgia. 1 boulder problem. Granite in the Caucasus.',
     );
   });
 
@@ -173,6 +173,37 @@ describe('SeoDynamic', () => {
     );
 
     expect(canonical()).toBe('https://crags-for-all.web.app/roshka/overview');
+  });
+
+  it('replaces the patched homepage tags with the crag keywords and place', () => {
+    restoreHead();
+    restoreHead = insertPatchedHead({
+      title: 'Climbing in Georgia - Free Bouldering Guides | Roshka, Shulaveri',
+      description: 'Free climbing guidebooks: Roshka, Shulaveri.',
+      keywords: ['Shulaveri bouldering', 'Shulaveri guidebook'],
+      jsonLd: [{ '@type': 'WebSite' }, { '@type': 'ItemList' }],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/roshka/overview']}>
+        <SeoDynamic crag={crag} cragData={cragData} />
+      </MemoryRouter>,
+    );
+
+    expect(document.head.querySelectorAll('meta[name="keywords"]')).toHaveLength(1);
+    expect(headContent('meta[name="keywords"]')).toBe(
+      'Roshka bouldering, Roshka climbing, Roshka guidebook',
+    );
+    const blocks = [...document.head.querySelectorAll('script[type="application/ld+json"]')]
+      .map((script) => JSON.parse(script.textContent ?? '{}') as Record<string, unknown>);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({
+      '@type': 'TouristAttraction',
+      name: 'Roshka',
+      url: `${window.location.origin}/roshka/overview`,
+    });
+    expect(document.head.querySelectorAll('title')).toHaveLength(1);
+    expect(document.head.querySelectorAll('meta[property="og:image"]')).toHaveLength(1);
   });
 
   it('writes no URL tag the shell does not have', () => {

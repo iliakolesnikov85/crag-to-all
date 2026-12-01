@@ -1,8 +1,10 @@
 import { countryByCode } from './countries';
+import type { PageHeadTags } from './headTags';
 import {
   DESCRIPTION_MAX,
   SITE_NAME,
   cragDiscipline,
+  cragKeywords,
   dominantType,
   trimToWord,
 } from './pageSeo';
@@ -10,25 +12,29 @@ import { gradeSpanText } from './routeStats';
 import type { Crag, CragRouteStats, RouteType } from './types';
 
 const TITLE_NAME_LIMIT = 3;
-const GENERIC_HEADING = 'Free climbing guidebooks';
+/** The homepage h1 when the published crags are not all in one country. */
+export const HOMEPAGE_GENERIC_HEADING = 'Free climbing guidebooks';
 const DESCRIPTION_PREFIX = 'Free climbing guidebooks';
 const DESCRIPTION_TAIL = 'Topos, GPS, grades and seasons.';
+/** Describes the site without naming a crag: the homepage with no crags, or a page with no head of its own. */
+export const SITE_DESCRIPTION = `${DESCRIPTION_PREFIX}. ${DESCRIPTION_TAIL}`;
 /** Served from `crag-explorer/public`. */
 const IMAGE_PATH = '/header-bg.png';
 
-export interface HomepageSeo {
-  title: string;
-  description: string;
+/** Keywords hold the search phrases of every published crag, such as "Roshka bouldering". */
+export interface HomepageSeo extends PageHeadTags {
   /** The page's h1, such as "Climbing in Georgia". */
   heading: string;
-  /** Absolute URL of the social preview image. */
-  image: string;
-  jsonLd: readonly Record<string, unknown>[];
 }
 
 function normalizeOrigin(origin: string): string {
   const trimmed = origin.trim().replace(/\/+$/, '');
   return trimmed || 'http://localhost';
+}
+
+/** The social preview image every page uses. */
+export function siteImageUrl(origin: string): string {
+  return `${normalizeOrigin(origin)}${IMAGE_PATH}`;
 }
 
 function isPublicCrag(crag: Crag): boolean {
@@ -84,7 +90,7 @@ function describeList(parts: readonly string[], more: boolean): string {
 
 /** Lists as many crags as fit. A single crag too long to fit is cut. */
 function buildDescription(crags: readonly Crag[]): string {
-  if (crags.length === 0) return `${DESCRIPTION_PREFIX}. ${DESCRIPTION_TAIL}`;
+  if (crags.length === 0) return SITE_DESCRIPTION;
   const parts = crags.map(describeCrag);
   for (let count = parts.length; count >= 1; count -= 1) {
     const text = describeList(parts.slice(0, count), count < parts.length);
@@ -148,6 +154,14 @@ function attraction(crag: Crag, origin: string): Record<string, unknown> {
   return item;
 }
 
+/**
+ * JSON-LD for the pages of one crag: the same place the homepage list holds,
+ * with its location, grades, season, and altitude.
+ */
+export function cragJsonLd(crag: Crag, origin: string): Record<string, unknown> {
+  return { '@context': 'https://schema.org', ...attraction(crag, normalizeOrigin(origin)) };
+}
+
 function buildJsonLd(
   crags: readonly Crag[],
   origin: string,
@@ -181,19 +195,20 @@ function buildJsonLd(
   ];
 }
 
-/** Homepage title, description, heading, and JSON-LD for the published crags. */
+/** Homepage title, description, heading, keywords, and JSON-LD for the published crags. */
 export function buildHomepageSeo(crags: readonly Crag[], origin: string): HomepageSeo {
   const published = crags.filter(isPublicCrag);
   const siteOrigin = normalizeOrigin(origin);
   const country = singleCountry(published);
   const phrase = sitePhrase(published.map((crag) => dominantType(crag.routeStats)));
-  const heading = country ? `Climbing in ${country.name}` : GENERIC_HEADING;
+  const heading = country ? `Climbing in ${country.name}` : HOMEPAGE_GENERIC_HEADING;
   const description = buildDescription(published);
   return {
     title: buildTitle(published, phrase, country?.name),
     description,
     heading,
-    image: `${siteOrigin}${IMAGE_PATH}`,
+    image: siteImageUrl(siteOrigin),
+    keywords: [...new Set(published.flatMap(cragKeywords))],
     jsonLd: buildJsonLd(published, siteOrigin, heading, description),
   };
 }

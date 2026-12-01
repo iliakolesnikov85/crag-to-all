@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHomepageSeo } from './homepageSeo';
+import { buildHomepageSeo, cragJsonLd, siteImageUrl } from './homepageSeo';
 import type { Crag } from './types';
 
 const ORIGIN = 'https://crags-for-all.web.app';
@@ -26,7 +26,38 @@ describe('buildHomepageSeo', () => {
       'Free climbing guidebooks. Topos, GPS, grades and seasons.',
     );
     expect(seo.image).toBe(`${ORIGIN}/header-bg.png`);
+    expect(seo.keywords).toEqual([]);
     expect(seo.jsonLd).toHaveLength(1);
+  });
+
+  it('lists keywords for each published crag from its route types', () => {
+    const seo = buildHomepageSeo([
+      crag({
+        id: 'roshka',
+        cragName: 'Roshka',
+        routeStats: { routeCount: 10, typeCounts: { Sport: 2, Boulder: 8 } },
+      }),
+      crag({ id: 'new', cragName: 'NewCrag' }),
+      crag({ id: 'hidden', cragName: 'Hidden', published: false }),
+    ], ORIGIN);
+
+    expect(seo.keywords).toEqual([
+      'Roshka bouldering',
+      'Roshka sport climbing',
+      'Roshka climbing',
+      'Roshka guidebook',
+      'NewCrag climbing',
+      'NewCrag guidebook',
+    ]);
+  });
+
+  it('lists a keyword once when two crags share a name', () => {
+    const seo = buildHomepageSeo([
+      crag({ id: 'a', cragName: 'Twin' }),
+      crag({ id: 'b', cragName: 'Twin' }),
+    ], ORIGIN);
+
+    expect(seo.keywords).toEqual(['Twin climbing', 'Twin guidebook']);
   });
 
   it('names bouldering in one country and links each crag', () => {
@@ -200,7 +231,7 @@ describe('buildHomepageSeo', () => {
 
     expect(seo.description.length).toBeLessThanOrEqual(160);
     expect(seo.description.startsWith('Free climbing guidebooks: North Wall')).toBe(true);
-    expect(seo.description.endsWith('.')).toBe(true);
+    expect(seo.description.endsWith('…')).toBe(true);
   });
 
   it('keeps the site name the same whatever the catalog holds', () => {
@@ -262,5 +293,46 @@ describe('buildHomepageSeo', () => {
     expect(seo.description).not.toContain('routes');
     expect(item.additionalProperty).toBeUndefined();
     expect(item.geo).toBeUndefined();
+  });
+});
+
+describe('cragJsonLd', () => {
+  it('describes one crag as the same place the homepage lists', () => {
+    const roshka = crag({
+      id: 'roshka',
+      cragName: 'Roshka',
+      country: 'GE',
+      routeStats: {
+        routeCount: 12,
+        typeCounts: { Boulder: 12 },
+        gradeRanges: [{ type: 'Boulder', min: '5+', max: '8A+' }],
+        latitude: 42.55,
+        longitude: 44.87,
+        season: 'June to October',
+        altitude: '2500m',
+      },
+    });
+    const block = cragJsonLd(roshka, `${ORIGIN}/`);
+    const amenities = (block.amenityFeature as Array<{ name: string; value: string }>)
+      .map((entry) => `${entry.name}: ${entry.value}`);
+
+    expect(block['@context']).toBe('https://schema.org');
+    expect(block['@type']).toBe('TouristAttraction');
+    expect(block.url).toBe(`${ORIGIN}/roshka/overview`);
+    expect(block.geo).toEqual({ '@type': 'GeoCoordinates', latitude: 42.55, longitude: 44.87 });
+    expect(amenities).toEqual([
+      'Climbing Type: Bouldering',
+      'Boulder Grade Range: 5+ to 8A+',
+      'Season: June to October',
+      'Altitude: 2500m',
+    ]);
+    const { '@context': _context, ...item } = block;
+    expect(item).toEqual(attraction(buildHomepageSeo([roshka], ORIGIN), 'Roshka'));
+  });
+});
+
+describe('siteImageUrl', () => {
+  it('names the preview image on the site origin', () => {
+    expect(siteImageUrl(`${ORIGIN}/`)).toBe(`${ORIGIN}/header-bg.png`);
   });
 });
