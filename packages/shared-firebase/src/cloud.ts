@@ -1,4 +1,4 @@
-import { MongoClient, type Db, type Filter } from 'mongodb';
+import { BSON, MongoClient, type ClientSession, type Db, type Document, type Filter, type WithId } from 'mongodb';
 
 const LOCAL_MONGO_URI = 'mongodb://127.0.0.1:27017';
 const DEFAULT_MONGO_DB = 'crag-to-all';
@@ -137,8 +137,10 @@ export function applyFirebaseEnv(firebase: FirebaseSettings): void {
   delete process.env.FIREBASE_AUTH_EMULATOR_HOST;
 }
 
-export { MongoClient };
-export type { Db, Filter };
+// Consumers use these instead of their own `mongodb` copy, so sessions and
+// `ObjectId`s match the driver that connectMongo returns.
+export { BSON, MongoClient };
+export type { ClientSession, Db, Document, Filter, WithId };
 
 export async function connectMongo(mongo: MongoSettings): Promise<MongoClient> {
   let client: MongoClient | undefined;

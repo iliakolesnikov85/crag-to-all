@@ -24,7 +24,7 @@ flowchart LR
     frontend["Frontend (React)"]
     api["API (Node.js)"]
     auth[Firebase Auth]
-    storage["Firebase Storage (topo images, map tiles, backups)"]
+    storage["Firebase Storage (topo images, map tiles, MongoDB backups)"]
   end
   subgraph atlas [MongoDB Atlas]
     mongo[(MongoDB)]
@@ -55,7 +55,7 @@ The Frontend is [`crag-explorer`](crag-explorer/) on Firebase Hosting. The API i
 
 MongoDB Atlas is the hosted database for pre-prod and for the daily job. The cluster name is not in this repo. The database name is `crag-to-all`. A laptop uses MongoDB on `127.0.0.1` instead.
 
-Firebase Storage holds topo images, map-tile packs, and backups. Backups are the history copies under `crags/{id}/history`.
+Firebase Storage holds topo images, map-tile packs, and private MongoDB backups under `backups/mongo/`. A backup can restore one crag or the whole database. See [Backups in `crag-api/README.md`](crag-api/README.md#backups).
 
 `deploy.yml` in this repo is the manual pre-prod deploy. `data-update.yml` in the private `crag-to-all-pipeline` repo runs the external topo extractor (`crag-extract`) every day, and on demand. That job logs in to the external topo source, writes external crags to MongoDB, and uploads images, tile packs, and a JSON copy to Storage. The Frontend reads crag documents from the API, so it does not read that JSON copy. The job leaves explorer crags unchanged. It does not upload PDF guides.
 
@@ -119,6 +119,8 @@ npm run build
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) tests `crag-api` and `crag-explorer` on every pull request and on `main`. A manual run on the `pre-prod` environment rolls out `crag-api` to Firebase App Hosting, then deploys `crag-explorer` to Firebase Hosting.
 
 The daily extract is `data-update.yml` in the private `crag-to-all-pipeline` repo. It runs the external topo extractor (`crag-extract`).
+
+[`.github/workflows/backup-mongo.yml`](.github/workflows/backup-mongo.yml) backs up MongoDB to Storage every day, and [`restore-crag.yml`](.github/workflows/restore-crag.yml) restores one crag on demand. See [Backups in `crag-api/README.md`](crag-api/README.md#backups). Scheduled workflows run only from `main`, so the daily backup starts once v2 is there.
 
 ## License
 

@@ -32,6 +32,40 @@ const PNG_1X1 = Buffer.from(
   'base64',
 );
 
+function bindFrom(target: object, prop: string | symbol): unknown {
+  const value: unknown = Reflect.get(target, prop, target);
+  return typeof value === 'function' ? value.bind(target) : value;
+}
+
+/**
+ * Runs `between` once, right after the API reads this user's membership row,
+ * so a test can change the row between the role check and the write.
+ */
+function afterMemberRead(db: Db, userId: string, between: () => Promise<unknown>): Db {
+  const members = db.collection('crag_members');
+  const findOne = members.findOne.bind(members) as (...args: unknown[]) => Promise<unknown>;
+  let pending = true;
+  const racyMembers = new Proxy(members, {
+    get(target, prop) {
+      if (prop !== 'findOne') return bindFrom(target, prop);
+      return async (filter: { userId?: unknown }, ...rest: unknown[]) => {
+        const found = await findOne(filter, ...rest);
+        if (pending && filter.userId === userId) {
+          pending = false;
+          await between();
+        }
+        return found;
+      };
+    },
+  });
+  return new Proxy(db, {
+    get(target, prop) {
+      if (prop !== 'collection') return bindFrom(target, prop);
+      return (name: string) => (name === 'crag_members' ? racyMembers : target.collection(name));
+    },
+  });
+}
+
 describe('crag-api', () => {
   let replSet: MongoMemoryReplSet | undefined;
   let client: MongoClient | undefined;
@@ -1528,6 +1562,32 @@ describe('crag-api', () => {
       { userId: 'other-owner', role: 'owner' },
       { userId: 'owner-user', role: 'owner' },
     ]);
+  });
+
+  it('forbids an owner setting admin on a user promoted to owner during the request', async () => {
+    await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+    await db.collection('crag_members').insertOne({ cragId: 'roshka', userId: 'owner-user', role: 'owner' });
+    // A superadmin promotes the target after this request checked it and found no row.
+    const racyDb = afterMemberRead(db, 'target-user', () =>
+      db.collection('crag_members').insertOne({ cragId: 'roshka', userId: 'target-user', role: 'owner' }),
+    );
+    const ownerApp = createApp(racyDb, {
+      auth: {
+        async verifyIdToken() {
+          return { uid: 'owner-user', email: 'owner@example.com', emailVerified: true, superadmin: false };
+        },
+      },
+    });
+
+    const res = await request(ownerApp)
+      .put('/api/crags/roshka/members/target-user')
+      .set({ Authorization: 'Bearer owner-token' })
+      .send({ role: 'admin' });
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: 'forbidden' });
+
+    const stored = await db.collection('crag_members').find({ cragId: 'roshka', userId: 'target-user' }).toArray();
+    expect(stored.map((member) => member.role)).toEqual(['owner']);
   });
 
   it('lets an admin list members but not change them', async () => {

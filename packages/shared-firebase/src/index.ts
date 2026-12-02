@@ -9,23 +9,25 @@ export type { FirebaseAuthProfile } from './auth';
 export {
   FirebaseStorageService,
   IMAGE_OBJECT_CACHE_CONTROL,
-  formatHistoryDate,
   getFirebaseStorage,
   initializeFirebase,
-  toHistoryStoragePath,
 } from './storage';
 
 export {
   applyFirebaseEnv,
+  BSON,
   connectMongo,
   MongoClient,
   readCloudConfig,
 } from './cloud';
 export type {
+  ClientSession,
   CloudConfig,
   Db,
+  Document,
   Filter,
   FirebaseSettings,
   MongoSettings,
   ReadCloudConfigOptions,
+  WithId,
 } from './cloud';

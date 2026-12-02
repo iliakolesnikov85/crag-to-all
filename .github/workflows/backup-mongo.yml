@@ -1,0 +1,66 @@
+name: Back up MongoDB
+
+# Saves crags, sectors, and crag_members to a private file in Firebase Storage
+# (backups/mongo/<stamp>.json.gz), then deletes backups older than 92 days,
+# always keeping the newest 10. GitHub runs schedules only from the default
+# branch, so the daily run starts once v2 is on main.
+
+on:
+  schedule:
+    # Daily 01:00 Asia/Tbilisi (UTC+4) → 21:00 UTC, an hour before the
+    # extract and the route stats refresh change crags.
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+# Two backups never run at once. This group is not shared with the restore
+# workflow: GitHub cancels a pending run when another run joins its group, so a
+# shared group could cancel the daily backup. A backup can run during a
+# one-crag restore, because it reads one snapshot and that restore writes one
+# crag in one transaction, so the backup gets that crag all before or all after
+# the restore. A full restore (restore-mongo, laptop only) renames three
+# collections one after another, so a backup taken during it can fail or mix
+# restored crags with old sectors. Do not run restore-mongo near 21:00 UTC.
+concurrency:
+  group: mongo-backup
+  cancel-in-progress: false
+
+jobs:
+  backup-mongo:
+    runs-on: ubuntu-latest
+    # MONGODB_URI, MONGODB_DB, and BACKUP_SERVICE_ACCOUNT_KEY are pre-prod
+    # environment secrets. A job without this environment receives them empty.
+    environment: pre-prod
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build shared-crag package
+        run: npm run build-shared-crag
+
+      - name: Build shared-firebase package
+        run: npm run build-shared-firebase
+
+      - name: Install dependencies for crag-api
+        # Skip the MongoDB binary download; only the tests need it.
+        working-directory: crag-api
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: "1"
+        run: npm ci
+
+      - name: Back up MongoDB
+        working-directory: crag-api
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ secrets.MONGODB_DB }}
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.BACKUP_SERVICE_ACCOUNT_KEY }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_KEY" ]; then
+            echo "Set the pre-prod secret BACKUP_SERVICE_ACCOUNT_KEY to a service account JSON with Storage Object Admin on the crag-to-all bucket."
+            exit 1
+          fi
+          npx tsx scripts/mongo-backup.ts backup

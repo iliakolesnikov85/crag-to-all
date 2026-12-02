@@ -1,0 +1,114 @@
+name: Restore one crag
+
+# Manual only. Lists the Mongo backups in Storage, previews a one-crag restore,
+# or restores one crag from backups/mongo/<stamp>.json.gz. Other crags are not
+# changed. GitHub shows the Run button only for workflows on the default
+# branch. Until v2 is on main, run `npm run restore-crag` in crag-api instead.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "list: show the backup files. preview: show what a restore would change. restore: write it."
+        type: choice
+        options:
+          - list
+          - preview
+          - restore
+        default: list
+      crag_id:
+        description: "Crag id, such as roshka. Needed for preview and restore."
+        type: string
+        required: false
+      file:
+        description: "Backup file from a list run, such as backups/mongo/2026-12-01T21-00-00Z.json.gz"
+        type: string
+        required: false
+      confirm:
+        description: "For restore, type the crag id again."
+        type: string
+        required: false
+
+# Restores of the same crag wait for each other. The group uses crag_id as
+# typed, so the run step refuses an id with spaces, which the script would trim
+# to the same crag in another group. list and preview get a group of their own
+# run, so they never wait or cancel anything. No group is shared with the
+# daily backup, which can safely run during a restore (see backup-mongo.yml).
+concurrency:
+  group: ${{ inputs.action == 'restore' && format('restore-crag-{0}', inputs.crag_id) || format('restore-crag-run-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  restore-crag:
+    runs-on: ubuntu-latest
+    # MONGODB_URI, MONGODB_DB, and BACKUP_SERVICE_ACCOUNT_KEY are pre-prod
+    # environment secrets. A job without this environment receives them empty.
+    environment: pre-prod
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build shared-crag package
+        run: npm run build-shared-crag
+
+      - name: Build shared-firebase package
+        run: npm run build-shared-firebase
+
+      - name: Install dependencies for crag-api
+        # Skip the MongoDB binary download; only the tests need it.
+        working-directory: crag-api
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: "1"
+        run: npm ci
+
+      - name: Run ${{ inputs.action }}
+        working-directory: crag-api
+        # Inputs reach the shell as environment variables and are never pasted
+        # into the script. The script also checks the crag id and file name.
+        env:
+          ACTION: ${{ inputs.action }}
+          CRAG_ID: ${{ inputs.crag_id }}
+          FILE: ${{ inputs.file }}
+          CONFIRM: ${{ inputs.confirm }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ secrets.MONGODB_DB }}
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.BACKUP_SERVICE_ACCOUNT_KEY }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_KEY" ]; then
+            echo "Set the pre-prod secret BACKUP_SERVICE_ACCOUNT_KEY to a service account JSON with Storage Object Admin on the crag-to-all bucket."
+            exit 1
+          fi
+          case "$ACTION" in
+            list)
+              npx tsx scripts/mongo-backup.ts list
+              ;;
+            preview|restore)
+              if [ -z "$CRAG_ID" ] || [ -z "$FILE" ]; then
+                echo "Set crag_id and file. Run the list action to see the backup files."
+                exit 1
+              fi
+              case "$CRAG_ID" in
+                *[[:space:]]*)
+                  echo "crag_id must not contain spaces. Nothing was restored."
+                  exit 1
+                  ;;
+              esac
+              if [ "$ACTION" = "preview" ]; then
+                npx tsx scripts/mongo-backup.ts restore-crag --crag "$CRAG_ID" --file "$FILE"
+              elif [ "$CONFIRM" = "$CRAG_ID" ]; then
+                npx tsx scripts/mongo-backup.ts restore-crag --crag "$CRAG_ID" --file "$FILE" --yes
+              else
+                echo "confirm must equal crag_id. Nothing was restored."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "Unknown action: $ACTION"
+              exit 1
+              ;;
+          esac

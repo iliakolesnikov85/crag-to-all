@@ -13,7 +13,6 @@
     "emulator:start": "node scripts/start-emulator.js"
   },
   "dependencies": {
-    "fflate": "^0.8.3",
     "firebase-admin": "^13.5.0",
     "mongodb": "^7.6.0"
   },

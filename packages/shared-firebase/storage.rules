@@ -4,7 +4,13 @@ service firebase.storage {
     // Named segments are strings. `{allPaths=**}` is a Path; Path and string
     // both have size() and [i], so a helper on allPaths does not type-check.
     // History is excluded inside the allow: a separate deny does not override
-    // another matching allow, because Firebase ORs them.
+    // another matching allow, because Firebase ORs them. Nothing writes
+    // crags/{id}/history any more. The exclusion keeps the old files private
+    // until they are deleted.
+    //
+    // backups/** holds the MongoDB backups. It is private only because no
+    // rule here matches it. A new read rule must not cover backups/, and a
+    // backup must never sit at the bucket root, which /{first} makes public.
     match /crags/{cragId}/{file} {
       allow read: if file != 'history';
     }

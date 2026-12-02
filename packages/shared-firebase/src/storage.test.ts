@@ -1,33 +1,47 @@
-import { describe, expect, it } from 'vitest';
-import { toHistoryStoragePath } from './storage';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getFirebaseStorage, initializeFirebase } from './storage';
 
-const historyDate = new Date(2026, 10, 16);
+const bucket = vi.hoisted(() => ({
+  getFiles: vi.fn(),
+  file: vi.fn(),
+}));
 
-describe('toHistoryStoragePath', () => {
-  it('maps a crag-root file onto that day\'s history zip', () => {
-    expect(toHistoryStoragePath('crags/roshka/roshka.json', historyDate)).toBe(
-      'crags/roshka/history/2026-11-16/roshka.json.zip',
-    );
+vi.mock('./admin', () => ({ getAdminApp: () => ({}) }));
+vi.mock('firebase-admin/storage', () => ({ getStorage: () => ({ bucket: () => bucket }) }));
+
+describe('FirebaseStorageService', () => {
+  beforeAll(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    initializeFirebase();
   });
 
-  it('rejects a nested object under the crag', () => {
-    expect(() => toHistoryStoragePath('crags/roshka/topo-images/wall.jpg', historyDate)).toThrow(
-      'Expected a crag-root storage path like "crags/{cragId}/{fileName}", got: crags/roshka/topo-images/wall.jpg',
-    );
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it('rejects a v1 path that is not under crags/', () => {
-    expect(() => toHistoryStoragePath('roshka/roshka.json', historyDate)).toThrow(
-      'Expected a crag-root storage path like "crags/{cragId}/{fileName}", got: roshka/roshka.json',
-    );
+  it('lists file names relative to the prefix and skips folder entries', async () => {
+    bucket.getFiles.mockResolvedValue([[
+      { name: 'backups/mongo/' },
+      { name: 'backups/mongo/2026-11-30T21-00-00Z.json.gz' },
+      { name: 'backups/mongo/2026-12-01T21-00-00Z.json.gz' },
+    ]]);
+
+    expect(await getFirebaseStorage().listFiles('backups/mongo/')).toEqual([
+      '2026-11-30T21-00-00Z.json.gz',
+      '2026-12-01T21-00-00Z.json.gz',
+    ]);
+    expect(bucket.getFiles).toHaveBeenCalledWith({ prefix: 'backups/mongo/' });
   });
 
-  it('rejects an empty crag id or file name', () => {
-    expect(() => toHistoryStoragePath('crags//roshka.json', historyDate)).toThrow(
-      /crags\/\{cragId\}\/\{fileName\}/,
-    );
-    expect(() => toHistoryStoragePath('crags/roshka/', historyDate)).toThrow(
-      /crags\/\{cragId\}\/\{fileName\}/,
-    );
+  it('passes ignoreNotFound to the delete only when asked', async () => {
+    const remove = vi.fn(async (_options: { ignoreNotFound?: boolean }) => {});
+    bucket.file.mockReturnValue({ delete: remove });
+
+    await getFirebaseStorage().deleteFile('backups/mongo/old.json.gz', { ignoreNotFound: true });
+    expect(bucket.file).toHaveBeenLastCalledWith('backups/mongo/old.json.gz');
+    expect(remove).toHaveBeenLastCalledWith({ ignoreNotFound: true });
+
+    await getFirebaseStorage().deleteFile('crags/roshka/wall.jpg');
+    expect(remove).toHaveBeenLastCalledWith({ ignoreNotFound: undefined });
   });
 });

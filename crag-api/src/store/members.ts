@@ -1,6 +1,6 @@
-import type { Db } from '@crag-to-all/shared-firebase';
-import { forbidden, notFound, readOnly } from '../http';
-import type { AuthCaller, CragMemberResponse, CragMemberRole } from '../types';
+import type { Db, Filter } from '@crag-to-all/shared-firebase';
+import { forbidden, isDuplicateKeyError, notFound, readOnly } from '../http';
+import type { AuthCaller, CragMemberDocument, CragMemberResponse, CragMemberRole } from '../types';
 import { canReadCrag } from './access';
 import { cragsCol, membersCol } from './collections';
 
@@ -82,12 +82,17 @@ async function saveMemberRole(
     await membersCol(db).updateOne({ cragId, userId }, { $set: { role } }, { upsert: true });
     return;
   }
-  // An owner row does not match, so a promotion between the check and this write is left in place.
-  await membersCol(db).updateOne(
-    { cragId, userId, role: { $ne: 'owner' } },
-    { $set: { role } },
-    { upsert: true },
-  );
+  // An owner row never matches, so a promotion after the role check is not overwritten.
+  const notOwner: Filter<CragMemberDocument> = { cragId, userId, role: { $ne: 'owner' } };
+  try {
+    await membersCol(db).updateOne(notOwner, { $set: { role } }, { upsert: true });
+  } catch (error) {
+    // The upsert tried to insert because the row did not match: it is an owner now, or another
+    // request just created it.
+    if (!isDuplicateKeyError(error)) throw error;
+    const updated = await membersCol(db).updateOne(notOwner, { $set: { role } });
+    if (updated.matchedCount === 0) throw forbidden();
+  }
 }
 
 /** Every membership for this caller, ordered by crag id. Any signed-in user may read their own rows. */

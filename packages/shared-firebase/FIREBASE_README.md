@@ -102,15 +102,16 @@ To use real Firebase Storage in production:
 Current `storage.rules` strategy:
 
 - Public read is enabled for explorer/public links (JSON, GPX, PDF, images, tiles)
-- `crags/{cragId}/history/**` backups are not publicly readable
+- `backups/**` (the MongoDB backups from `crag-api`) is not publicly readable
+- Old `crags/{cragId}/history/**` zips stay private. Nothing writes them any more
 - Client writes are denied
-- Writes (and history reads) from `crag-extract` and `crag-to-pdf` work via Firebase Admin SDK (rules are bypassed for server credentials)
+- Writes from `crag-api`, `crag-extract`, and `crag-to-pdf` go through the Firebase Admin SDK, which bypasses the rules for server credentials
 
 ## Benefits
 
 - **Scalability**: Firebase Storage can handle large amounts of data
 - **Accessibility**: Data can be accessed from anywhere
-- **Backup**: Automatic backup and redundancy
+- **Redundancy**: Storage keeps redundant copies of each object. That is not a database backup. See [Backups in `crag-api/README.md`](../../crag-api/README.md#backups)
 - **Local Development**: Emulator allows offline development
 - **Cost Control**: Emulator prevents accidental charges during development
 

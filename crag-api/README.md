@@ -56,6 +56,38 @@ Or from the repo root: `npm run dev:api`.
 
 Optional `.env` (see `.env.example`): `PORT`, `MONGODB_URI`, `MONGODB_DB`, `FIREBASE_USE_EMULATOR` (default `true`), `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET_v2` (default `crag-to-all`), `FIREBASE_STORAGE_EMULATOR_HOST` (default `127.0.0.1:9199`), `FIREBASE_AUTH_EMULATOR_HOST` (default `127.0.0.1:9099`). An Atlas `MONGODB_URI` includes the database user and password. Mongo and Firebase settings are read by `@crag-to-all/shared-firebase`.
 
+## Backups
+
+MongoDB backups are private gzip Extended JSON files in Firebase Storage, one per run: `backups/mongo/yyyy-MM-ddTHH-mm-ssZ.json.gz` (UTC). Each holds every document in `crags`, `sectors`, and `crag_members`. Images and map-tile packs are not in the file. A restored crag points at the same Storage paths, so a picture that was deleted from Storage does not come back.
+
+Run the scripts from this folder after both shared packages are built. They do not read `.env`. Set the variables in the shell:
+
+- `MONGODB_URI` and `MONGODB_DB`. The scripts refuse to fall back to localhost.
+- `FIREBASE_SERVICE_ACCOUNT_KEY` (JSON) or `FIREBASE_SERVICE_ACCOUNT_KEY_PATH` (file), for an account with Storage Object Admin on the bucket.
+- Optional `FIREBASE_USE_EMULATOR=true` to use the Storage emulator instead of production Storage.
+
+```bash
+npm run backup-mongo                     # write a backup, then delete expired ones
+npm run list-backups                     # newest first
+npm run restore-crag -- --crag roshka --file backups/mongo/<stamp>.json.gz         # dry run
+npm run restore-crag -- --crag roshka --file backups/mongo/<stamp>.json.gz --yes   # write
+npm run restore-mongo -- --file backups/mongo/<stamp>.json.gz --yes                # whole database
+```
+
+Without `--yes`, a restore prints the counts in the file and in the database, and writes nothing. A restore refuses a file taken from a database other than `MONGODB_DB`, unless you add `--allow-other-db`. Each script refuses an option it does not use, so `restore-mongo -- --crag roshka` stops instead of restoring everything.
+
+- `restore-crag` replaces that crag document, its sectors, and its `crag_members` rows, in one transaction. It brings back a deleted crag. Other crags are not touched. If a backed-up sector id now belongs to another crag, or the crag's `externalId` is taken, the restore stops and changes nothing.
+- `restore-mongo` replaces all three collections and drops crags created after the backup. Use it only from a laptop. It fills `crags_restore`, `sectors_restore`, and `crag_members_restore` with the backup and the live indexes, then renames each one over the live collection and creates the API's indexes, so a restore into an empty database gets them too. If filling fails, nothing live changes. If it stops between renames, run it again. The renames are not one transaction, so do not run it near 21:00 UTC: a daily backup taken between them can fail or mix restored crags with old sectors. If one ran anyway, run `backup-mongo` again after the restore so the newest file is clean. Edits saved while it runs are lost. It refuses a file with no crags.
+- A restore saves every crag and sector document with a new `updatedAt`, and a `version` of at least the restore time in milliseconds. `crag_members` rows have neither field and are restored as they were. No editor can hold a version that high, so an editor with the crag still open gets a version conflict instead of saving over the restore, even when the crag was deleted after the backup.
+- An extracted crag (`source: external`) is replaced again by the next extract run.
+- Backups and restores need a replica set: a backup reads one snapshot (MongoDB 5.0 or later), and `restore-crag` uses a transaction. Atlas is one. A standalone local `mongod` is not.
+
+`backup-mongo` refuses to save a database with no crags, which usually means `MONGODB_DB` is wrong. It also reads the file back before uploading it, and fails without saving if a restore would reject it: for example, a crag or sector whose `version` is not a whole number from 1, or a member row without `cragId` or `userId`. The error names the document's `_id`, so you can fix it in MongoDB and run the backup again. It deletes a backup only when it is more than 92 days old, so every backup is kept for at least three months. It never deletes the newest 10 files, and it deletes nothing if the new upload failed. It tries every expired file, even when one delete fails, and a file that is already gone counts as deleted. If any delete fails, the run fails after saving the new backup.
+
+[`.github/workflows/backup-mongo.yml`](../.github/workflows/backup-mongo.yml) runs `backup-mongo` every day at 21:00 UTC, an hour before the extract, and also on demand. GitHub runs scheduled workflows only from `main`, so the daily run starts once v2 is on `main`. Until then, run it by hand.
+
+[`.github/workflows/restore-crag.yml`](../.github/workflows/restore-crag.yml) runs `list`, `preview`, or `restore` for one crag. For `restore`, `confirm` must equal `crag_id`. It reads the `pre-prod` secrets `MONGODB_URI`, `MONGODB_DB`, and `BACKUP_SERVICE_ACCOUNT_KEY`. GitHub shows its Run button only once the file is on `main`.
+
 ## HTTP
 
 | Method | Path | Auth | Role |
@@ -83,4 +115,4 @@ Optional `.env` (see `.env.example`): `PORT`, `MONGODB_URI`, `MONGODB_DB`, `FIRE
 npm test
 ```
 
-Uses an in-memory MongoDB, a fake Storage adapter, and a fake ID-token verifier that accepts `Bearer test-token`. That caller has `superadmin: true`. A local MongoDB install and the Firebase emulator are not required. The first run downloads a MongoDB binary (cached afterwards). Write calls without a token, and calls with a bad token, expect **401**. A catalog `GET` without a token stays **200**.
+Uses an in-memory MongoDB replica set, fake Storage adapters, and a fake ID-token verifier that accepts `Bearer test-token`. That caller has `superadmin: true`. A local MongoDB install and the Firebase emulator are not required. The first run downloads a MongoDB binary (cached afterwards). Write calls without a token, and calls with a bad token, expect **401**. A catalog `GET` without a token stays **200**.

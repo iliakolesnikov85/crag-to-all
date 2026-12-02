@@ -8,7 +8,11 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "test": "vitest run",
-    "set-superadmin": "tsx scripts/set-superadmin.ts"
+    "set-superadmin": "tsx scripts/set-superadmin.ts",
+    "backup-mongo": "tsx scripts/mongo-backup.ts backup",
+    "list-backups": "tsx scripts/mongo-backup.ts list",
+    "restore-crag": "tsx scripts/mongo-backup.ts restore-crag",
+    "restore-mongo": "tsx scripts/mongo-backup.ts restore-all"
   },
   "engines": {
     "node": ">=24"
