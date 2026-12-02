@@ -12,9 +12,16 @@ import {
   insertPatchedHead,
   jsonResponse,
   requestUrl,
+  setNavigatorOnLine,
   withQueryClient,
 } from './test/helpers';
-import { getOfflineCragIndex, putOfflineCragIndex } from './utils/offline';
+import { CRAG_DATA_PROTOCOL } from './types';
+import {
+  getOfflineCacheName,
+  getOfflineCragIndex,
+  putOfflineCragIndex,
+  putOfflineManifest,
+} from './utils/offline';
 
 vi.mock('./components/MapWidget', () => ({
   default: () => null,
@@ -176,7 +183,7 @@ describe('App load', () => {
     document.title = originalTitle;
   });
 
-  it('shows a load error when offline JSON fails and no pack is saved', async () => {
+  it('shows a load error when the crag JSON fails online and no pack is saved', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(fetch).mockImplementation((input) => {
       const url = requestUrl(input);
@@ -195,6 +202,24 @@ describe('App load', () => {
       await screen.findByText(/Error: Failed to load crag data/),
     ).toBeInTheDocument();
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('shows the download hint when offline with no saved pack', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setNavigatorOnLine(false);
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) {
+        return Promise.resolve(jsonResponse(sampleCrags));
+      }
+      return Promise.reject(new Error(`offline: ${url}`));
+    });
+
+    renderApp(`/${SAMPLE_CRAG_ID}`);
+
+    expect(
+      await screen.findByText(/Error: You are offline. Download this crag/),
+    ).toBeInTheDocument();
   });
 
   it('aborts the index fetch on unmount before writing IndexedDB', async () => {
@@ -291,6 +316,130 @@ describe('App load', () => {
 
     expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add crag' })).not.toBeInTheDocument();
+  });
+});
+
+describe('App network recovery', () => {
+  const FIRST_RETRY_MS = 30_000;
+  const OFFLINE_HINT = /you are offline/i;
+  const SAVED_COPY_NOTICE = /showing the copy saved on this device/i;
+
+  /** Fakes only the timer behind React Query's `refetchInterval`. */
+  function useFakeIntervals(): void {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  }
+
+  async function seedSavedCrag(): Promise<void> {
+    const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+    await cache.put(getCragApiUrl(SAMPLE_CRAG_ID), jsonResponse(sampleCragData));
+    await putOfflineManifest({
+      cragId: SAMPLE_CRAG_ID,
+      cragName: 'Test Crag',
+      imageFiles: [],
+      downloadedAt: 1,
+      lastSyncedAt: 1,
+      protocolVersion: CRAG_DATA_PROTOCOL,
+    });
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('leaves offline mode by itself once the crag list loads again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await putOfflineCragIndex(sampleCrags);
+    let reachable = false;
+    vi.mocked(fetch).mockImplementation(() => (
+      reachable
+        ? Promise.resolve(jsonResponse(sampleCrags))
+        : Promise.reject(new Error('index down'))
+    ));
+    useFakeIntervals();
+
+    renderApp('/');
+    expect(await screen.findByText(OFFLINE_HINT)).toBeInTheDocument();
+
+    reachable = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    });
+
+    await vi.waitFor(() => {
+      expect(screen.queryByText(OFFLINE_HINT)).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Test Crag')).toBeInTheDocument();
+  });
+
+  it('keeps the saved crag list when the server fails with a 5xx', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await putOfflineCragIndex(sampleCrags);
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ error: 'unavailable' }, 503));
+
+    renderApp('/');
+
+    expect(await screen.findByText('Test Crag')).toBeInTheDocument();
+    expect(screen.getByText(OFFLINE_HINT)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says a crag page shows the saved copy and swaps in the server copy on return to the app', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedSavedCrag();
+    let cragReachable = false;
+    let cragRequests = 0;
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse(sampleCrags));
+      if (url === getCragApiUrl(SAMPLE_CRAG_ID)) {
+        cragRequests++;
+        return cragReachable
+          ? Promise.resolve(jsonResponse(sampleCragData))
+          : Promise.reject(new Error('crag down'));
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+
+    renderApp(`/${SAMPLE_CRAG_ID}`);
+    expect(await screen.findByText(SAVED_COPY_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /you're offline/i })).not.toBeInTheDocument();
+
+    cragReachable = true;
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await vi.waitFor(() => {
+      expect(screen.queryByText(SAVED_COPY_NOTICE)).not.toBeInTheDocument();
+    });
+    expect(cragRequests).toBe(2);
+  });
+
+  it('asks the server for a crag again on a timer while it shows the saved copy', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedSavedCrag();
+    let cragReachable = false;
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse(sampleCrags));
+      if (url === getCragApiUrl(SAMPLE_CRAG_ID) && cragReachable) {
+        return Promise.resolve(jsonResponse(sampleCragData));
+      }
+      return Promise.reject(new Error(`unreachable: ${url}`));
+    });
+    useFakeIntervals();
+
+    renderApp(`/${SAMPLE_CRAG_ID}`);
+    expect(await screen.findByText(SAVED_COPY_NOTICE)).toBeInTheDocument();
+
+    cragReachable = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    });
+
+    await vi.waitFor(() => {
+      expect(screen.queryByText(SAVED_COPY_NOTICE)).not.toBeInTheDocument();
+    });
   });
 });
 
@@ -427,7 +576,7 @@ describe('App head tags', () => {
       description: 'Free climbing guidebooks: Test Crag.',
       jsonLd: [{ '@type': 'WebSite' }, { '@type': 'ItemList' }],
     });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ error: 'unavailable' }, 503));
 
     renderApp('/');

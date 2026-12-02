@@ -13,6 +13,8 @@ import type {
 import { getAccessToken } from './auth';
 
 const CRAGS_PATH = '/api/crags';
+/** Pause before the one retry of a read whose connection failed. */
+const CONNECTION_RETRY_DELAY_MS = 1000;
 
 function apiOrigin(): string {
   return (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -122,6 +124,92 @@ async function readSectorResponse(response: Response): Promise<Sector> {
   return body as Sector;
 }
 
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+}
+
+/**
+ * Reads the sign-in token, but gives up when `signal` aborts. Firebase refreshes
+ * an expired token over the network, so on a weak signal the wait can outlast
+ * the caller's timeout before `fetch` even starts.
+ */
+async function readTokenUntilAborted(
+  signal: AbortSignal | null | undefined,
+): Promise<string | null> {
+  if (!signal) return getAccessToken();
+  if (signal.aborted) throw abortReason(signal);
+
+  let onAbort = (): void => undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(abortReason(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([getAccessToken(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Waits `ms`, or rejects with the abort reason as soon as `signal` aborts. */
+function pauseUntilAborted(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortReason(signal));
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      if (signal) reject(abortReason(signal));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * apiFetch for a read, sent once more after a short pause when the connection
+ * fails. fetch rejects with a TypeError then, for example when a phone moves
+ * between Wi-Fi and mobile data mid-request. An abort, a timeout, or an error
+ * status is not retried. Never use it for a write: the server may already have
+ * applied it.
+ */
+async function apiGetWithOneRetry(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await apiFetch(path, init);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    console.warn(`Connection failed for ${path}, retrying once:`, error);
+    await pauseUntilAborted(CONNECTION_RETRY_DELAY_MS, init.signal);
+    return apiFetch(path, init);
+  }
+}
+
+/**
+ * A read that gives up when the sign-in token and the response headers take
+ * longer than `timeoutMs`, the retry after a dropped connection included. The
+ * timer stops once the headers arrive, so a body that downloads slowly but
+ * steadily is never cut off. Replaces `init.signal`.
+ */
+async function apiFetchWithHeadersTimeout(
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException('The server took too long to answer.', 'TimeoutError'));
+  }, timeoutMs);
+  try {
+    return await apiGetWithOneRetry(path, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface CragContentPatch {
   description?: DescriptionSection[];
   markers?: readonly CragMapMarker[];
@@ -176,6 +264,19 @@ export interface CreateSectorInput {
   images?: Array<{ imageFile: string }>;
 }
 
+export interface CragMember {
+  userId: string;
+  role: CragMemberRole;
+  email: string | null;
+  name: string | null;
+}
+
+export interface VerifiedAccount {
+  uid: string;
+  email: string;
+  name: string | null;
+}
+
 /** Resolve an API path. An empty VITE_API_BASE_URL keeps the path relative so the dev proxy can forward it. */
 export function apiUrl(path: string): string {
   const normalized = path.startsWith('/') ? path : `/${path}`;
@@ -205,9 +306,12 @@ export class IndexHttpError extends Error {
   }
 }
 
-/** Shared fetch. Sends Authorization only when a management token is available. */
+/**
+ * Shared fetch. Sends Authorization only when a management token is available.
+ * `init.signal` covers the wait for the token as well as the request.
+ */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = await getAccessToken();
+  const token = await readTokenUntilAborted(init.signal);
   const url = apiUrl(path);
   if (!token) {
     return fetch(url, init);
@@ -217,20 +321,65 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   return fetch(url, { ...init, headers });
 }
 
-export async function listCrags(init?: RequestInit): Promise<Crag[]> {
-  const response = await apiFetch(CRAGS_PATH, init);
+/** Retries once after a dropped connection. */
+export async function listCrags(init: RequestInit = {}): Promise<Crag[]> {
+  const response = await apiGetWithOneRetry(CRAGS_PATH, init);
   if (!response.ok) {
     throw new IndexHttpError(response.status);
   }
   return response.json() as Promise<Crag[]>;
 }
 
-export async function getCrag(cragId: string, init?: RequestInit): Promise<CragData> {
-  const response = await apiFetch(cragDocumentPath(cragId), init);
+/**
+ * Retries once after a dropped connection. `headersTimeoutMs` limits only the
+ * wait for the token and the response headers, that retry included, and
+ * replaces `init.signal`. Reading the body has no time limit.
+ */
+export async function getCrag(
+  cragId: string,
+  init: RequestInit = {},
+  options: { headersTimeoutMs?: number } = {},
+): Promise<CragData> {
+  const path = cragDocumentPath(cragId);
+  const response = options.headersTimeoutMs === undefined
+    ? await apiGetWithOneRetry(path, init)
+    : await apiFetchWithHeadersTimeout(path, init, options.headersTimeoutMs);
   if (!response.ok) {
     throw new Error(`Failed to fetch crag data (${response.status})`);
   }
   return response.json() as Promise<CragData>;
+}
+
+/**
+ * Hash of what an offline pack of this crag shows. Much smaller than the crag.
+ * The retry and `headersTimeoutMs` work as in `getCrag`.
+ */
+export async function getCragContentHash(
+  cragId: string,
+  init: RequestInit = {},
+  options: { headersTimeoutMs?: number } = {},
+): Promise<string> {
+  const path = `${cragDocumentPath(cragId)}/content-hash`;
+  const response = options.headersTimeoutMs === undefined
+    ? await apiGetWithOneRetry(path, init)
+    : await apiFetchWithHeadersTimeout(path, init, options.headersTimeoutMs);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch crag content hash (${response.status})`);
+  }
+  const body = (await response.json()) as { contentHash?: unknown };
+  if (typeof body.contentHash !== 'string') {
+    throw new Error('Crag content hash returned an unexpected response');
+  }
+  return body.contentHash;
+}
+
+/** The crag as a GPX file. Sends the sign-in token, so members can export a hidden crag. */
+export async function getCragGpx(cragId: string): Promise<Blob> {
+  const response = await apiFetch(`${cragDocumentPath(cragId)}/gpx`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch crag GPX (${response.status})`);
+  }
+  return response.blob();
 }
 
 export async function patchCrag(
@@ -403,19 +552,6 @@ export async function createSector(
     );
   }
   return readSectorResponse(response);
-}
-
-export interface CragMember {
-  userId: string;
-  role: CragMemberRole;
-  email: string | null;
-  name: string | null;
-}
-
-export interface VerifiedAccount {
-  uid: string;
-  email: string;
-  name: string | null;
 }
 
 export async function listCragMembers(cragId: string): Promise<CragMember[]> {

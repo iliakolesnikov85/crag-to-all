@@ -29,7 +29,7 @@ import {
   BetaVideos,
   CragManagePage,
 } from './pages';
-import { SeoDynamic, LoadingScreen, AppShell } from './components';
+import { SeoDynamic, LoadingScreen, AppShell, SavedCopyNotice } from './components';
 import { AuthProvider } from './auth/AuthProvider';
 import { AppOnlineProvider } from './context/AppOnlineContext';
 import { ConfirmProvider } from './context/ConfirmContext';
@@ -40,6 +40,7 @@ import {
   type CragContextType,
 } from './context/CragContext';
 import { FilterContext, useFilterState } from './context/FilterContext';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePageHead, useSiteHead } from './hooks/usePageHead';
 
 function cragContextValue(crag: Crag): CragContextType {
@@ -115,7 +116,8 @@ const AppContent: React.FC = () => {
   const { pathname } = useLocation();
   // The page routes sit below this component, so read their params from the URL.
   const pageMatch = useMatch('/:cragId/sector/:sectorName/:routeName?');
-  const cragQuery = useCragQuery(crag.id || null);
+  const { query: cragQuery, fromSavedCopy } = useCragQuery(crag.id || null);
+  const online = useOnlineStatus();
   const filterContext = useFilterState();
 
   if (crag.id && matchPath(OLD_OVERVIEW_PATH, pathname)) {
@@ -137,11 +139,15 @@ const AppContent: React.FC = () => {
   } else {
     const cragData = cragQuery.data;
     main = (
-      <Routes>
-        {CRAG_PAGES.map(({ path, render }) => (
-          <Route key={path} path={path} element={render(cragData)} />
-        ))}
-      </Routes>
+      <>
+        {/* Offline, the header badge already says so. */}
+        {fromSavedCopy && online ? <SavedCopyNotice /> : null}
+        <Routes>
+          {CRAG_PAGES.map(({ path, render }) => (
+            <Route key={path} path={path} element={render(cragData)} />
+          ))}
+        </Routes>
+      </>
     );
   }
 

@@ -13,11 +13,16 @@ function requestUrl(request: RequestInfo | URL): string {
   return request.url;
 }
 
+/** Like a browser's Cache, keys a relative URL by the absolute URL it resolves to. */
+function cacheKey(request: RequestInfo | URL): string {
+  return new URL(requestUrl(request), location.href).href;
+}
+
 class MemoryCache implements Cache {
   #store = new Map<string, Response>();
 
   async match(request: RequestInfo | URL): Promise<Response | undefined> {
-    const cached = this.#store.get(requestUrl(request));
+    const cached = this.#store.get(cacheKey(request));
     return cached ? cached.clone() : undefined;
   }
 
@@ -38,11 +43,11 @@ class MemoryCache implements Cache {
   }
 
   async put(request: RequestInfo | URL, response: Response): Promise<void> {
-    this.#store.set(requestUrl(request), response.clone());
+    this.#store.set(cacheKey(request), response.clone());
   }
 
   async delete(request: RequestInfo | URL): Promise<boolean> {
-    return this.#store.delete(requestUrl(request));
+    return this.#store.delete(cacheKey(request));
   }
 
   async keys(): Promise<ReadonlyArray<Request>> {

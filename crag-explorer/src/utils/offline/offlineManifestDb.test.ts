@@ -18,7 +18,7 @@ function manifest(
     imageFiles: [],
     downloadedAt: 1,
     lastSyncedAt: 2,
-    jsonChecksum: 'abc',
+    contentHash: 'abc',
     ...overrides,
   };
 }
@@ -29,7 +29,7 @@ describe('offlineManifestDb', () => {
       cragId: SAMPLE_CRAG_ID,
       cragName: 'Test Crag',
       imageFiles: ['wall.jpg'],
-      jsonChecksum: 'deadbeef',
+      contentHash: 'deadbeef',
     });
 
     await putOfflineManifest(saved);
@@ -41,7 +41,7 @@ describe('offlineManifestDb', () => {
 
   it('lists every stored manifest', async () => {
     const a = manifest({ cragId: 'alpha' });
-    const b = manifest({ cragId: 'beta', jsonChecksum: 'fff' });
+    const b = manifest({ cragId: 'beta', contentHash: 'fff' });
     await putOfflineManifest(a);
     await putOfflineManifest(b);
 

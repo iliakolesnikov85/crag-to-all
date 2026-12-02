@@ -1,18 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { getCragApiUrl, getCragGpxUrl } from '../../api/client';
-import {
-  SAMPLE_CRAG_ID,
-  SAMPLE_IMAGE_FILE,
-  sampleCragData,
-} from '../../test/fixtures/cragData';
-import { getCragImageUrl } from '../firebaseStorage';
-import {
-  collectCragImageFiles,
-  collectCragOfflineUrls,
-  extractImageFileFromUrl,
-  getOfflineCacheName,
-  isOptionalOfflineUrl,
-} from './offlineAssets';
+import { describe, expect, it } from 'vitest';
+import { SAMPLE_IMAGE_FILE, sampleCragData } from '../../test/fixtures/cragData';
+import { collectCragImageFiles, getOfflineCacheName } from './offlineAssets';
 
 describe('collectCragImageFiles', () => {
   it('returns unique image filenames from sectors and routes', () => {
@@ -20,54 +8,8 @@ describe('collectCragImageFiles', () => {
   });
 });
 
-describe('collectCragOfflineUrls', () => {
-  it('includes JSON, optional GPX, and image URLs', () => {
-    const urls = collectCragOfflineUrls(SAMPLE_CRAG_ID, sampleCragData);
-    expect(urls).toEqual([
-      getCragApiUrl(SAMPLE_CRAG_ID),
-      getCragGpxUrl(SAMPLE_CRAG_ID),
-      getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE),
-    ]);
-  });
-});
-
 describe('getOfflineCacheName', () => {
   it('prefixes the crag id', () => {
     expect(getOfflineCacheName('roshka')).toBe('crag-offline-roshka');
-  });
-});
-
-describe('isOptionalOfflineUrl', () => {
-  it('treats the sectors GPX as optional', () => {
-    expect(isOptionalOfflineUrl(getCragGpxUrl(SAMPLE_CRAG_ID))).toBe(true);
-    expect(isOptionalOfflineUrl(getCragApiUrl(SAMPLE_CRAG_ID))).toBe(false);
-    expect(
-      isOptionalOfflineUrl(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE)),
-    ).toBe(false);
-  });
-});
-
-describe('extractImageFileFromUrl', () => {
-  it('decodes hashed filenames from encoded Firebase image URLs', () => {
-    expect(
-      extractImageFileFromUrl(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE)),
-    ).toBe(SAMPLE_IMAGE_FILE);
-    expect(
-      extractImageFileFromUrl(getCragImageUrl(SAMPLE_CRAG_ID, 'a b.jpg')),
-    ).toBe('a b.jpg');
-  });
-
-  it('parses unencoded /topo-images/ paths and ignores unrelated URLs', () => {
-    expect(
-      extractImageFileFromUrl('https://example.com/topo-images/wall.jpg?alt=media'),
-    ).toBe('wall.jpg');
-    expect(extractImageFileFromUrl(getCragApiUrl(SAMPLE_CRAG_ID))).toBeNull();
-  });
-
-  it('returns null when the encoded filename cannot be decoded', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(extractImageFileFromUrl('https://example.com/topo-images%2F%')).toBeNull();
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
   });
 });

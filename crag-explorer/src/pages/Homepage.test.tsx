@@ -35,7 +35,7 @@ function manifest(
     imageFiles: [],
     downloadedAt: 1,
     lastSyncedAt: 2,
-    jsonChecksum: 'abc',
+    contentHash: 'abc',
     ...overrides,
   };
 }

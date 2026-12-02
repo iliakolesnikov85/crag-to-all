@@ -29,8 +29,12 @@ export interface OfflineCragManifest {
   imageFiles: string[];
   downloadedAt: number;
   lastSyncedAt: number;
-  /** SHA-256 of stable-stringified crag JSON. */
-  jsonChecksum: string;
+  /**
+   * Server `contentHash` of the saved crag JSON. Absent on legacy packs, which
+   * stored a `jsonChecksum` instead, when the API sent none, and when the map
+   * tiles did not finish downloading. A pack without it reads as outdated.
+   */
+  contentHash?: string;
   /** Crag JSON protocol written when this pack was last synced. Absent on legacy packs. */
   protocolVersion?: number;
   /** Cached OpenTopo raster tile pack (from Firebase), absent if never fetched. */

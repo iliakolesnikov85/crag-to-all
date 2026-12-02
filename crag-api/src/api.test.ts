@@ -2024,6 +2024,87 @@ describe('crag-api', () => {
     expect(missingSector.status).toBe(404);
   });
 
+  it('keeps the content hash across write stamps and changes it on content edits', async () => {
+    await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+    const created = await write()
+      .post('/api/crags/roshka/sectors')
+      .send({
+        name: 'Main Wall',
+        geo: { lat: 42.5, lon: 45.2 },
+        routes: [{ name: 'Classic', grade: '6a' }],
+      });
+    expect(created.status).toBe(201);
+    const sectorId = created.body.id as string;
+
+    async function readHash(): Promise<string> {
+      const crag = await write().get('/api/crags/roshka');
+      expect(crag.status).toBe(200);
+      const light = await write().get('/api/crags/roshka/content-hash');
+      expect(light.status).toBe(200);
+      expect(light.body).toEqual({ contentHash: crag.body.contentHash });
+      return crag.body.contentHash as string;
+    }
+
+    const initial = await readHash();
+    expect(initial).toMatch(/^[a-f0-9]{64}$/);
+
+    const hidden = await write()
+      .patch('/api/crags/roshka/settings')
+      .send({ version: 1, published: false });
+    expect(hidden.status).toBe(200);
+    const shown = await write()
+      .patch('/api/crags/roshka/settings')
+      .send({ version: 2, published: true });
+    expect(shown.status).toBe(200);
+    const sameGeo = await write()
+      .patch(`/api/crags/roshka/sectors/${sectorId}`)
+      .send({ version: 1, geo: { lat: 42.5, lon: 45.2 } });
+    expect(sameGeo.status).toBe(200);
+    expect(sameGeo.body.version).toBe(2);
+    expect(await readHash()).toBe(initial);
+
+    const renamed = await write()
+      .patch(`/api/crags/roshka/sectors/${sectorId}`)
+      .send({ version: 2, name: 'North Wall' });
+    expect(renamed.status).toBe(200);
+    const afterRename = await readHash();
+    expect(afterRename).not.toBe(initial);
+
+    const described = await write()
+      .patch('/api/crags/roshka')
+      .send({ version: 3, description: [{ subheader: 'Access', paragraphs: ['Walk in.'] }] });
+    expect(described.status).toBe(200);
+    expect(await readHash()).not.toBe(afterRename);
+  });
+
+  it('hides the content hash of a hidden crag like the crag itself', async () => {
+    const created = await createDraft('Roshka', 'roshka');
+    expect(created.status).toBe(201);
+
+    const anonymous = await request(app).get('/api/crags/roshka/content-hash');
+    expect(anonymous.status).toBe(404);
+    expect(anonymous.body).toEqual({ error: 'not_found', message: 'crag not found' });
+    const stranger = await request(userApp('stranger'))
+      .get('/api/crags/roshka/content-hash')
+      .set('Authorization', 'Bearer stranger-token');
+    expect(stranger.status).toBe(404);
+
+    await db.collection('crag_members').insertOne({
+      cragId: 'roshka',
+      userId: 'owner-user',
+      role: 'owner',
+    });
+    const owner = await request(userApp('owner-user'))
+      .get('/api/crags/roshka/content-hash')
+      .set('Authorization', 'Bearer owner-token');
+    expect(owner.status).toBe(200);
+    expect(owner.body.contentHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const missing = await write().get('/api/crags/missing/content-hash');
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: 'not_found', message: 'crag not found' });
+  });
+
   it('keeps explorer sectors in insert order across delete and GPX', async () => {
     await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
     for (const name of ['Sector 10', 'Cave', 'Sector 2']) {

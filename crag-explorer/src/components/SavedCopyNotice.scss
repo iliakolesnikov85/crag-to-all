@@ -1,0 +1,34 @@
+/* Sits above the page in the flex column of .app-main. The map page fills the rest. */
+.saved-copy-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 1rem 1.5rem 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: #fff8e1;
+  border: 1px solid #ffe69c;
+  color: #664d03;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.saved-copy-notice__icon {
+  display: flex;
+  flex-shrink: 0;
+  padding-top: 0.1rem;
+
+  svg {
+    display: block;
+    width: 1.1em;
+    height: 1.1em;
+  }
+}
+
+@media (max-width: 768px) {
+  .saved-copy-notice {
+    margin: 0.5rem 0.5rem 0;
+    font-size: 0.85rem;
+  }
+}

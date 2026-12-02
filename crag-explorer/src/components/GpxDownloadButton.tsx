@@ -1,30 +1,36 @@
 import React from 'react';
 import { MdLocationOn } from 'react-icons/md';
-import { getCragGpxUrl } from '../api/client';
+import { getCragGpx, getCragGpxUrl } from '../api/client';
 import { useCrag } from '../context/CragContext';
 import { getOfflineCacheName } from '../utils/offline';
 import Button from './Button';
 
-async function fetchGpx(cragId: string): Promise<Response | null> {
-  const url = getCragGpxUrl(cragId);
+/** How long the blob URL outlives the click. FileSaver.js uses the same delay. */
+const REVOKE_DELAY_MS = 40_000;
+
+/** The GPX saved with this crag's offline pack, or null when there is none. */
+async function readOfflineGpx(cragId: string): Promise<Blob | null> {
+  const cacheName = getOfflineCacheName(cragId);
+  // caches.open creates a missing cache. Without a pack, leave none behind.
+  if (!(await caches.has(cacheName))) return null;
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(getCragGpxUrl(cragId));
+  return cached?.ok ? cached.blob() : null;
+}
+
+async function fetchGpx(cragId: string): Promise<Blob | null> {
   try {
-    const response = await fetch(url);
-    if (response.ok) return response;
-    console.warn(
-      `GPX API returned ${response.status} for crag "${cragId}", trying offline pack`,
-    );
+    return await getCragGpx(cragId);
   } catch (error) {
-    console.warn(`GPX API fetch failed for crag "${cragId}", trying offline pack:`, error);
+    console.warn(`GPX API failed for crag "${cragId}", trying offline pack:`, error);
   }
 
   try {
-    const cache = await caches.open(getOfflineCacheName(cragId));
-    const cached = await cache.match(url);
-    if (cached?.ok) return cached;
+    return await readOfflineGpx(cragId);
   } catch (error) {
     console.error(`Failed to read cached GPX for crag "${cragId}":`, error);
+    return null;
   }
-  return null;
 }
 
 const GpxDownloadButton: React.FC = () => {
@@ -34,18 +40,22 @@ const GpxDownloadButton: React.FC = () => {
   const onDownload = async () => {
     if (!cragId) return;
     try {
-      const response = await fetchGpx(cragId);
-      if (!response) {
+      const blob = await fetchGpx(cragId);
+      if (!blob) {
         console.error(`GPX download failed for crag "${cragId}"`);
         return;
       }
-      const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = objectUrl;
       anchor.download = `${cragId}-sectors.gpx`;
+      // Some browsers ignore a click on a detached anchor.
+      document.body.appendChild(anchor);
       anchor.click();
-      URL.revokeObjectURL(objectUrl);
+      anchor.remove();
+      // The download reads the blob after click() returns. Revoking at once
+      // makes iOS Safari save nothing.
+      setTimeout(() => URL.revokeObjectURL(objectUrl), REVOKE_DELAY_MS);
     } catch (error) {
       console.error(`GPX download failed for crag "${cragId}":`, error);
     }

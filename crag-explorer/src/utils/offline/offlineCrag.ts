@@ -1,25 +1,44 @@
-import { CRAG_DATA_PROTOCOL, isCurrentCragDataProtocol } from '@crag-to-all/shared-crag';
-import { getCrag, getCragApiUrl } from '../../api/client';
-import { CragData } from '../../types';
-import { computeCragDataChecksum } from '../cragChecksum';
-import { getCragImageUrl } from '../firebaseStorage';
 import {
-  collectCragImageFiles,
-  collectCragOfflineUrls,
-  extractImageFileFromUrl,
-  getOfflineCacheName,
-  isOptionalOfflineUrl,
-} from './offlineAssets';
+  CRAG_DATA_PROTOCOL,
+  cragDataProtocolStatus,
+  generateGPX,
+} from '@crag-to-all/shared-crag';
+import {
+  getCrag,
+  getCragApiUrl,
+  getCragContentHash,
+  getCragGpxUrl,
+} from '../../api/client';
+import { CragData } from '../../types';
+import { getCragImageUrl } from '../firebaseStorage';
+import { collectCragImageFiles, getOfflineCacheName } from './offlineAssets';
 import {
   deleteOfflineManifest,
   getOfflineManifest,
   putOfflineManifest,
 } from './offlineManifestDb';
+import { isOpenTopoTilePacksEquals } from './offlineOpenTopoHelpers';
 import { syncCragOpenTopoTiles } from './offlineOpenTopoTiles';
 
 const CONCURRENCY = 4;
-const UNSUPPORTED_CRAG_DATA =
-  'Crag data is outdated and must be re-downloaded.';
+/**
+ * With a saved pack, stop waiting for the server to answer on a weak signal:
+ * open the pack instead, or give up the update check so "Checking for
+ * updates…" does not spin. Only the wait for the response headers is timed:
+ * a body that is still downloading is a working load.
+ */
+const NETWORK_TIMEOUT_MS = 7000;
+const LOAD_FAILED = 'Failed to load crag data';
+const FETCH_LATEST_FAILED = 'Failed to fetch latest crag data';
+const APP_UPDATE_NEEDED =
+  'This crag needs a newer version of the app. Reload the page to update it.';
+const PACK_FROM_OLDER_APP =
+  'This crag was saved for offline use by an older version of the app. Connect to the internet and update it on the Download tab.';
+const SERVER_DATA_OUTDATED =
+  'The server sent this crag in an older format, so it cannot be saved for offline use.';
+
+/** The last queued sync or removal of each crag's pack. See `withPackLock`. */
+const packWrites = new Map<string, Promise<void>>();
 
 function enrichCragData(data: CragData): CragData {
   data.sectors.forEach((sector) => {
@@ -30,72 +49,218 @@ function enrichCragData(data: CragData): CragData {
   return data;
 }
 
-async function requireCurrentCragData(cragId: string, raw: unknown): Promise<CragData> {
-  if (!isCurrentCragDataProtocol(raw)) {
-    await removeCragOffline(cragId);
-    throw new Error(UNSUPPORTED_CRAG_DATA);
-  }
-  return enrichCragData(raw);
+/** Asks the browser not to evict saved packs. Not awaited: Firefox may show a prompt. */
+function requestPersistentStorage(): void {
+  if (!navigator.storage?.persist) return;
+  navigator.storage.persist().catch((error: unknown) => {
+    console.warn('Could not request persistent storage:', error);
+  });
 }
 
-async function fetchAndCache(
-  cache: Cache,
-  url: string,
-): Promise<void> {
-  const optional = isOptionalOfflineUrl(url);
-  let response: Response;
-  try {
-    response = await fetch(url, { cache: 'no-store' });
-  } catch (error) {
-    if (optional) {
-      console.warn(`Optional offline fetch failed for ${url}; keeping the previous copy:`, error);
-      return;
-    }
-    throw error;
-  }
+async function fetchAndCache(cache: Cache, url: string): Promise<void> {
+  const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) {
-    if (optional && response.status === 404) {
-      await cache.delete(url);
-      return;
-    }
-    if (optional) {
-      console.warn(
-        `Optional offline fetch returned ${response.status} for ${url}; keeping the previous copy`,
-      );
-      return;
-    }
     throw new Error(`Failed to fetch ${url} (${response.status})`);
   }
-  await cache.put(url, response.clone());
+  await cache.put(url, response);
 }
 
+/**
+ * Fetches every URL with up to `CONCURRENCY` workers. After the first failure
+ * no new URL starts. It waits for the fetches already running, then rethrows,
+ * so nothing writes to the cache after it returns.
+ */
 async function runWithConcurrency(
   urls: string[],
   cache: Cache,
   onProgress: (progress: OfflineProgress) => void,
-  startDone: number,
   total: number,
 ): Promise<void> {
-  let done = startDone;
+  let done = 0;
   let index = 0;
+  let failure: { error: unknown } | undefined;
 
   const worker = async () => {
-    while (index < urls.length) {
-      const i = index++;
-      const url = urls[i];
+    while (!failure && index < urls.length) {
+      const url = urls[index++];
       const label = url.split('/').pop()?.split('?')[0] ?? url;
       onProgress({ done, total, label });
-      await fetchAndCache(cache, url);
+      try {
+        await fetchAndCache(cache, url);
+      } catch (error) {
+        failure ??= { error };
+        return;
+      }
       done++;
       onProgress({ done, total, label });
     }
   };
 
-  const workers = Array.from(
-    { length: Math.min(CONCURRENCY, urls.length) },
-    () => worker(),
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, urls.length) }, () => worker()),
   );
-  await Promise.all(workers);
+  if (failure) throw failure.error;
+}
+
+/**
+ * Deletes saved images the crag no longer uses. Call it only after the new
+ * manifest is saved: a manifest that still lists a deleted image makes the
+ * next sync skip that image. Never throws. A failed delete leaves an orphan
+ * that only takes space, and the manifest no longer lists it, so a later
+ * version that uses it again fetches it again.
+ */
+async function pruneRemovedImages(
+  cache: Cache,
+  cragId: string,
+  previousFiles: readonly string[],
+  currentFiles: readonly string[],
+): Promise<void> {
+  const keep = new Set(currentFiles);
+  try {
+    for (const file of previousFiles) {
+      if (!keep.has(file)) {
+        await cache.delete(getCragImageUrl(cragId, file));
+      }
+    }
+  } catch (error) {
+    console.warn(`Could not delete removed images for crag "${cragId}":`, error);
+  }
+}
+
+/**
+ * Runs `task` once every earlier sync or removal of this crag's pack in this
+ * tab has settled, so two writes never interleave. Otherwise a first download
+ * that fails would delete the cache while another sync still writes to it, and
+ * that sync would then save a manifest listing images that are not stored.
+ */
+function withPackLock(cragId: string, task: () => Promise<void>): Promise<void> {
+  const previous = packWrites.get(cragId) ?? Promise.resolve();
+  const result = previous.then(task);
+  const settled = result.catch(() => undefined);
+  packWrites.set(cragId, settled);
+  void settled.then(() => {
+    if (packWrites.get(cragId) === settled) packWrites.delete(cragId);
+  });
+  return result;
+}
+
+async function syncPack(
+  cragId: string,
+  onProgress: (progress: OfflineProgress) => void,
+): Promise<void> {
+  let raw: CragData;
+  try {
+    raw = await getCrag(cragId, { cache: 'no-store' });
+  } catch (error) {
+    console.error('Failed to fetch latest crag data:', error);
+    throw new Error(FETCH_LATEST_FAILED);
+  }
+  const status = cragDataProtocolStatus(raw);
+  if (status === 'newer') throw new Error(APP_UPDATE_NEEDED);
+  if (status === 'older') throw new Error(SERVER_DATA_OUTDATED);
+
+  // Save exactly what the server sent. enrichCragData changes routes in place.
+  const json = JSON.stringify(raw);
+  const contentHash = raw.contentHash;
+  const cragData = enrichCragData(raw);
+
+  const existing = await getOfflineManifest(cragId);
+  const cacheName = getOfflineCacheName(cragId);
+  const cache = await caches.open(cacheName);
+  const imageFiles = collectCragImageFiles(cragData);
+  const prevFiles = new Set(existing?.imageFiles ?? []);
+
+  // An image name changes whenever its bytes do: uploads are named by content
+  // hash, and the extractor never overwrites a stored file. So a saved name is
+  // still current, and only new names are fetched.
+  const toFetch = imageFiles
+    .filter((file) => !prevFiles.has(file))
+    .map((file) => getCragImageUrl(cragId, file));
+
+  try {
+    const total = toFetch.length;
+    onProgress({
+      done: 0,
+      total,
+      label: existing ? 'Syncing…' : 'Starting…',
+    });
+    if (total > 0) {
+      await runWithConcurrency(toFetch, cache, onProgress, total);
+    }
+
+    // Written only after the images, so a failed image fetch keeps the
+    // previous JSON, which matches the images already saved.
+    await cache.put(
+      getCragApiUrl(cragId),
+      new Response(json, { headers: { 'Content-Type': 'application/json' } }),
+    );
+    await cache.put(
+      getCragGpxUrl(cragId),
+      new Response(
+        generateGPX(cragData.sectors, cragData.trails ?? [], cragData.markers ?? [], cragData.name),
+        { headers: { 'Content-Type': 'application/gpx+xml; charset=utf-8' } },
+      ),
+    );
+
+    // Non-fatal: tile hiccups must not fail the JSON/image sync users depend on.
+    let opentopoTilePack = existing?.opentopoTilePack;
+    try {
+      const result = await syncCragOpenTopoTiles(
+        cragId,
+        cragData,
+        existing?.opentopoTilePack,
+        (tileProgress) => {
+          onProgress({
+            done: total + tileProgress.done,
+            total: total + tileProgress.total,
+            label: tileProgress.label,
+          });
+        },
+      );
+      if (result) opentopoTilePack = result;
+    } catch (error) {
+      console.warn(
+        `OpenTopo tile sync failed for crag "${cragId}", keeping previous copy:`,
+        error,
+      );
+    }
+
+    // The hash covers the tile pack. Saving it with missing or partial tiles
+    // would mark the pack up to date, and the user would never be asked to
+    // retry the tiles. Without it the pack reads as outdated.
+    const remotePack = cragData.opentopoTilePack;
+    const tilesCurrent =
+      !remotePack ||
+      (opentopoTilePack !== undefined && isOpenTopoTilePacksEquals(opentopoTilePack, remotePack));
+
+    const now = Date.now();
+    await putOfflineManifest({
+      cragId,
+      cragName: cragData.name?.trim() || cragId,
+      imageFiles,
+      downloadedAt: existing?.downloadedAt ?? now,
+      lastSyncedAt: now,
+      contentHash: tilesCurrent ? contentHash : undefined,
+      protocolVersion: CRAG_DATA_PROTOCOL,
+      opentopoTilePack,
+    });
+  } catch (error) {
+    // A first download that fails leaves nothing behind. No other write to
+    // this pack runs meanwhile (see withPackLock), so deleting the whole cache
+    // pulls nothing from under another sync. A failed update has deleted no
+    // image yet. The cache may already hold the new JSON, but it still has
+    // every image the old or the new JSON names. One gap: a complete tile
+    // sync has already pruned tiles outside the new bbox, so if the manifest
+    // write then fails, the old manifest's tile pack has holes until the next
+    // update fetches the tiles again.
+    if (!existing) await caches.delete(cacheName);
+    throw error;
+  }
+  if (existing) {
+    await pruneRemovedImages(cache, cragId, existing.imageFiles, imageFiles);
+  }
+  notifyOfflineCragsChanged();
+  requestPersistentStorage();
 }
 
 export interface OfflineProgress {
@@ -104,27 +269,40 @@ export interface OfflineProgress {
   label: string;
 }
 
+export interface LoadedCragData {
+  data: CragData;
+  /**
+   * The server could not be reached, or sent a protocol this app cannot read,
+   * so `data` is the copy saved on this device.
+   */
+  fromSavedCopy: boolean;
+}
+
 export async function isCragOffline(cragId: string): Promise<boolean> {
   const manifest = await getOfflineManifest(cragId);
   return manifest !== undefined;
 }
 
-/** When online: true if saved pack differs from the current crag document. */
+/** When online: true if the saved pack differs from the crag on the server. */
 export async function isOfflineDataOutdated(cragId: string): Promise<boolean> {
   const manifest = await getOfflineManifest(cragId);
   if (!manifest || !navigator.onLine) return false;
 
-  // Legacy packs may lack jsonChecksum or protocolVersion — treat as outdated so they re-sync.
-  if (!manifest.jsonChecksum) return true;
+  // No contentHash: a legacy pack, or one whose map tiles did not finish.
+  // A pack from another protocol needs a re-sync.
+  if (!manifest.contentHash) return true;
   if (manifest.protocolVersion !== CRAG_DATA_PROTOCOL) return true;
 
   try {
-    const remote = await getCrag(cragId, { cache: 'no-store' });
-    const remoteChecksum = await computeCragDataChecksum(remote);
-    return remoteChecksum !== manifest.jsonChecksum;
+    const remote = await getCragContentHash(
+      cragId,
+      { cache: 'no-store' },
+      { headersTimeoutMs: NETWORK_TIMEOUT_MS },
+    );
+    return remote !== manifest.contentHash;
   } catch (error) {
     console.warn(
-      `Could not compare remote checksum for crag "${cragId}", assuming up to date:`,
+      `Could not compare the content hash for crag "${cragId}", assuming up to date:`,
       error,
     );
     return false;
@@ -133,136 +311,70 @@ export async function isOfflineDataOutdated(cragId: string): Promise<boolean> {
 
 /**
  * Download or refresh an offline pack. With no existing manifest this caches
- * everything; otherwise it only fetches changed/optional assets and prunes
- * removed images.
+ * everything; otherwise it only fetches new images and prunes removed ones.
+ * While another sync or removal of this crag runs, it waits for that first.
  */
-export async function syncCragOffline(
+export function syncCragOffline(
   cragId: string,
   onProgress: (progress: OfflineProgress) => void,
 ): Promise<void> {
-  const dataUrl = getCragApiUrl(cragId);
-  let rawData: CragData;
-  try {
-    rawData = await getCrag(cragId, { cache: 'no-store' });
-  } catch (error) {
-    console.error('Failed to fetch latest crag data:', error);
-    throw new Error('Failed to fetch latest crag data');
-  }
-  if (!isCurrentCragDataProtocol(rawData)) {
-    throw new Error(UNSUPPORTED_CRAG_DATA);
-  }
-  const jsonChecksum = await computeCragDataChecksum(rawData);
-  const cragData = enrichCragData(rawData);
+  return withPackLock(cragId, () => syncPack(cragId, onProgress));
+}
 
-  const existing = await getOfflineManifest(cragId);
-  const allUrls = collectCragOfflineUrls(cragId, cragData);
-  const newImageFiles = new Set(collectCragImageFiles(cragData));
-  const cache = await caches.open(getOfflineCacheName(cragId));
-  const prevFiles = new Set(existing?.imageFiles ?? []);
-
-  // Diff by filename only: image filenames are content-hashed, so any
-  // change to an image produces a new filename. First download has an
-  // empty prevFiles set, so every image is fetched.
-  const toFetch: string[] = [];
-  for (const url of allUrls) {
-    if (url === dataUrl || isOptionalOfflineUrl(url)) {
-      toFetch.push(url);
-      continue;
-    }
-    const imageFile = extractImageFileFromUrl(url);
-    if (imageFile && !prevFiles.has(imageFile)) {
-      toFetch.push(url);
-    }
-  }
-
-  const total = toFetch.length;
-  onProgress({
-    done: 0,
-    total,
-    label: existing ? 'Syncing…' : 'Starting…',
+/** Waits for a sync of this crag that is still running, then deletes its pack. */
+export function removeCragOffline(cragId: string): Promise<void> {
+  return withPackLock(cragId, async () => {
+    await caches.delete(getOfflineCacheName(cragId));
+    await deleteOfflineManifest(cragId);
+    notifyOfflineCragsChanged();
   });
-  if (total > 0) {
-    await runWithConcurrency(toFetch, cache, onProgress, 0, total);
-  }
+}
 
-  if (existing) {
-    for (const file of existing.imageFiles) {
-      if (!newImageFiles.has(file)) {
-        await cache.delete(getCragImageUrl(cragId, file));
-      }
-    }
-  }
+/**
+ * Load crag JSON for the app. Falls back to the offline pack when the network
+ * fails, times out, or sends a protocol this app cannot read. Never deletes the
+ * pack: an outdated pack stays until the user updates or removes it.
+ */
+export async function loadCragDataJson(cragId: string): Promise<LoadedCragData> {
+  const manifest = await getOfflineManifest(cragId);
+  // Give up on a slow network only for a pack this app can open. Otherwise the
+  // timeout would turn a slow but working load into an error.
+  const packOpens = manifest?.protocolVersion === CRAG_DATA_PROTOCOL;
+  let failure = LOAD_FAILED;
 
-  // Non-fatal: tile hiccups must not fail the JSON/image sync users depend on.
-  let opentopoTilePack = existing?.opentopoTilePack;
   try {
-    const result = await syncCragOpenTopoTiles(
+    const raw = await getCrag(
       cragId,
-      cragData,
-      existing?.opentopoTilePack,
-      (tileProgress) => {
-        onProgress({
-          done: total + tileProgress.done,
-          total: total + tileProgress.total,
-          label: tileProgress.label,
-        });
-      },
+      { cache: navigator.onLine ? 'no-store' : 'default' },
+      packOpens ? { headersTimeoutMs: NETWORK_TIMEOUT_MS } : {},
     );
-    if (result) opentopoTilePack = result;
-  } catch (error) {
+    const status = cragDataProtocolStatus(raw);
+    if (status === 'current') return { data: enrichCragData(raw), fromSavedCopy: false };
+    if (status === 'newer') failure = APP_UPDATE_NEEDED;
     console.warn(
-      `OpenTopo tile sync failed for crag "${cragId}", keeping previous copy:`,
-      error,
+      `Crag "${cragId}" has protocol ${String(raw.protocolVersion)}, this app reads ${CRAG_DATA_PROTOCOL}; trying offline pack`,
     );
-  }
-
-  const now = Date.now();
-  await putOfflineManifest({
-    cragId,
-    cragName: cragData.name?.trim() || cragId,
-    imageFiles: collectCragImageFiles(cragData),
-    downloadedAt: existing?.downloadedAt ?? now,
-    lastSyncedAt: now,
-    jsonChecksum,
-    protocolVersion: CRAG_DATA_PROTOCOL,
-    opentopoTilePack,
-  });
-  notifyOfflineCragsChanged();
-}
-
-export async function removeCragOffline(cragId: string): Promise<void> {
-  await caches.delete(getOfflineCacheName(cragId));
-  await deleteOfflineManifest(cragId);
-  notifyOfflineCragsChanged();
-}
-
-/** Load crag JSON for the app; falls back to the offline pack cache when needed. */
-export async function loadCragDataJson(cragId: string): Promise<CragData> {
-  const dataUrl = getCragApiUrl(cragId);
-
-  try {
-    const raw = await getCrag(cragId, {
-      cache: navigator.onLine ? 'no-store' : 'default',
-    });
-    return await requireCurrentCragData(cragId, raw);
   } catch (error) {
-    if (error instanceof Error && error.message === UNSUPPORTED_CRAG_DATA) {
-      throw error;
-    }
     console.warn(
       `Network fetch failed for crag "${cragId}", trying offline pack:`,
       error,
     );
   }
 
-  const cache = await caches.open(getOfflineCacheName(cragId));
-  const cached = await cache.match(dataUrl);
-  if (cached?.ok) {
-    const raw = await cached.json();
-    return await requireCurrentCragData(cragId, raw);
-  }
+  // Without a manifest there is no pack. Do not open (and so create) a cache.
+  if (!manifest) throw new Error(failure);
 
-  throw new Error('Failed to load crag data');
+  const cache = await caches.open(getOfflineCacheName(cragId));
+  const cached = await cache.match(getCragApiUrl(cragId));
+  if (!cached?.ok) throw new Error(failure);
+
+  const raw: unknown = await cached.json();
+  const status = cragDataProtocolStatus(raw);
+  // On the next protocol bump, upgrade an older pack here instead of throwing.
+  if (status === 'current') return { data: enrichCragData(raw as CragData), fromSavedCopy: true };
+  // A newer server means only a reload helps: a re-sync would refuse its data.
+  const resyncHelps = status === 'older' && failure !== APP_UPDATE_NEEDED;
+  throw new Error(resyncHelps ? PACK_FROM_OLDER_APP : APP_UPDATE_NEEDED);
 }
 
 /** Sum byte sizes of responses in this crag's offline Cache Storage. */

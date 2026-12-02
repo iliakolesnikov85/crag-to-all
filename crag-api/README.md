@@ -94,7 +94,8 @@ Without `--yes`, a restore prints the counts in the file and in the database, an
 | --- | --- | --- | --- |
 | GET | `/api/crags` | anonymous | Catalog (`{ id, cragId, cragName, source }[]`) |
 | POST | `/api/crags` | bearer | Superadmin only. Create empty `explorer` crag (`{ name, cragId? }`). No owner row. |
-| GET | `/api/crags/:cragId` | anonymous | Assembled `CragData` plus `version` |
+| GET | `/api/crags/:cragId` | anonymous | Assembled `CragData` plus `version` and `contentHash` |
+| GET | `/api/crags/:cragId/content-hash` | anonymous | `{ contentHash }` only, with the same visibility as the crag. The explorer compares it with a saved offline pack. The hash ignores `version` and `updatedAt` (crag and sectors). It covers `opentopoTilePack`, so a new or rebuilt tile pack also marks the saved pack outdated |
 | PATCH | `/api/crags/:cragId` | bearer | Crag-level fields; body must include `version`; stale version → **409** |
 | GET | `/api/me/memberships` | bearer | Caller's rows, loaded at sign-in: `{ memberships: [{ cragId, role }] }` |
 | GET | `/api/crags/:cragId/members` | bearer | Owner or superadmin. `{ userId, role }[]`. Extracted crag → **403** `read_only` |

@@ -1,11 +1,5 @@
-export {
-  collectCragImageFiles,
-  collectCragOfflineUrls,
-  extractImageFileFromUrl,
-  getOfflineCacheName,
-  isOptionalOfflineUrl,
-} from './offlineAssets';
-export type { OfflineProgress } from './offlineCrag';
+export { collectCragImageFiles, getOfflineCacheName } from './offlineAssets';
+export type { LoadedCragData, OfflineProgress } from './offlineCrag';
 export {
   estimateCragOfflineSize,
   estimateStorage,

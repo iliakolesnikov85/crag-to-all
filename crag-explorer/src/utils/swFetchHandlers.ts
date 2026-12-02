@@ -3,33 +3,32 @@ const FIREBASE_STORAGE_HOSTS = new Set([
   'localhost',
 ]);
 
-function isRootPath(pathname: string): boolean {
-  return pathname === '/' || pathname === '';
-}
-
 export function isFirebaseStorageUrl(url: URL): boolean {
   if (!FIREBASE_STORAGE_HOSTS.has(url.hostname)) return false;
   if (url.hostname === 'localhost' && url.port !== '9199') return false;
   return url.pathname.includes('/o/');
 }
 
+/**
+ * Offline: serve the precached shell at the requested path; the app router
+ * renders it. Online: network first, with the shell as the fallback. A
+ * redirect goes back to the browser unchanged, and the browser follows it.
+ */
 export async function handleAppNavigation(
-  url: URL,
+  request: Request,
   deps: {
     online: boolean;
-    fetchNavigation: (href: string) => Promise<Response>;
+    fetchNavigation: (request: Request) => Promise<Response>;
     matchShell: () => Promise<Response | undefined>;
   },
 ): Promise<Response> {
   if (!deps.online) {
-    if (!isRootPath(url.pathname)) {
-      return Response.redirect(`${url.origin}/`, 302);
-    }
-    const shell = await deps.matchShell();
-    return shell ?? Response.error();
+    return (await deps.matchShell()) ?? Response.error();
   }
   try {
-    const response = await deps.fetchNavigation(url.href);
+    const response = await deps.fetchNavigation(request);
+    // Status 0, but not a failure: the browser follows it to the real page.
+    if (response.type === 'opaqueredirect') return response;
     if (response.status !== 0 && response.status < 400) return response;
     console.warn('Navigation response failed, serving precached shell:', response.status);
     const shell = await deps.matchShell();
@@ -56,10 +55,11 @@ export async function findCachedResponse(
 }
 
 /**
- * Offline: serve saved pack only (or fail if missing).
- * Online: network first; on network failure use cache or rethrow if nothing saved.
+ * Cache first. Offline packs hold only topo images, whose names change when
+ * their bytes do, and synthetic tile URLs that exist nowhere else. So a saved
+ * copy is always current, and serving it avoids hanging on a weak signal.
  */
-export async function fetchFirebaseWithOfflineFallback(
+export async function fetchFirebaseCacheFirst(
   request: Request,
   cached: Response | undefined,
   deps: {
@@ -67,21 +67,7 @@ export async function fetchFirebaseWithOfflineFallback(
     fetchFromNetwork: (request: Request) => Promise<Response>;
   },
 ): Promise<Response> {
-  if (!deps.online) {
-    if (cached) return cached;
-    return Response.error();
-  }
-
-  try {
-    const response = await deps.fetchFromNetwork(request);
-    if (!response.ok && cached) return cached;
-    return response;
-  } catch (error) {
-    if (cached) {
-      console.warn('Firebase fetch failed, serving offline cache:', error);
-      return cached;
-    }
-    console.warn('Firebase fetch failed with no offline cache:', error);
-    throw error;
-  }
+  if (cached) return cached;
+  if (!deps.online) return Response.error();
+  return deps.fetchFromNetwork(request);
 }

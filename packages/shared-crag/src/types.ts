@@ -15,7 +15,15 @@ export const ROUTE_TYPES = [
   'DWS',
 ] as const;
 
-/** Bump when the stored crag JSON shape changes incompatibly. */
+/**
+ * Version of the crag JSON shape that crag-api sends and the explorer reads.
+ *
+ * Bump it only when the shape changes incompatibly, and ship a Mongo migration
+ * with the bump so every stored crag matches the new shape. Offline packs saved
+ * on devices keep the old shape. The explorer keeps them and asks for a
+ * re-sync. To keep an old pack readable instead, upgrade it where the explorer
+ * reads the cached pack (`loadCragDataJson`).
+ */
 export const CRAG_DATA_PROTOCOL = 3;
 
 export type CragMapMarkerType = (typeof CRAG_MAP_MARKER_TYPES)[number];
@@ -161,6 +169,11 @@ export interface CragData {
   opentopoTilePack?: OpenTopoTilePackInfo;
   version?: number;
   updatedAt?: string;
+  /**
+   * Hash of the content an offline pack shows. Present on `GET /api/crags/:id`,
+   * never stored. It ignores `version` and `updatedAt`.
+   */
+  contentHash?: string;
 }
 
 export interface Crag {

@@ -3,6 +3,7 @@ import cors from 'cors';
 import express, { type Express, type Request, type RequestHandler } from 'express';
 import type { Db } from '@crag-to-all/shared-firebase';
 import { attachAccountProfiles, lookupVerifiedAccount } from './accounts';
+import { cragContentHash } from './contentHash';
 import { asyncHandler, errorHandler, forbidden, readOnly, storageFailed, storageUnavailable, unauthorized } from './http';
 import {
   cragImageStoragePath,
@@ -132,7 +133,18 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
     readCaller,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
-      res.json(await getAssembledCrag(db, cragId, req.caller ?? null));
+      const crag = await getAssembledCrag(db, cragId, req.caller ?? null);
+      res.json({ ...crag, contentHash: cragContentHash(crag) });
+    }),
+  );
+
+  app.get(
+    '/api/crags/:cragId/content-hash',
+    readCaller,
+    asyncHandler(async (req, res) => {
+      const cragId = parseCragId(req.params.cragId);
+      const crag = await getAssembledCrag(db, cragId, req.caller ?? null);
+      res.json({ contentHash: cragContentHash(crag) });
     }),
   );
 

@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { CragData } from '../../types';
+import { IDBObjectStore } from 'fake-indexeddb';
+import { zipSync } from 'fflate';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CragData, OpenTopoTilePackInfo } from '../../types';
 import { CRAG_DATA_PROTOCOL } from '../../types';
+import { getAccessToken } from '../../api/auth';
 import { getCragApiUrl, getCragGpxUrl } from '../../api/client';
 import {
   SAMPLE_CRAG_ID,
@@ -8,7 +11,6 @@ import {
   sampleCragData,
 } from '../../test/fixtures/cragData';
 import { jsonResponse, okResponse, requestUrl, setNavigatorOnLine } from '../../test/helpers';
-import { computeCragDataChecksum } from '../cragChecksum';
 import {
   getCragImageUrl,
   getCragOpenTopoPackUrl,
@@ -22,25 +24,100 @@ import {
   removeCragOffline,
   syncCragOffline,
 } from './offlineCrag';
-import { getOfflineManifest, putOfflineManifest } from './offlineManifestDb';
+import {
+  getOfflineManifest,
+  putOfflineManifest,
+  type OfflineCragManifest,
+} from './offlineManifestDb';
+
+vi.mock('../../api/auth', () => ({
+  getAccessToken: vi.fn(async () => null),
+}));
 
 const STALE_IMAGE_FILE = 'old.jpg';
 const NEW_IMAGE_FILE = 'new-hash.jpg';
-const UNSUPPORTED_CRAG_DATA =
-  'Crag data is outdated and must be re-downloaded.';
+const SERVER_HASH = 'server-hash';
+const APP_UPDATE_NEEDED = /needs a newer version of the app/;
+const PACK_FROM_OLDER_APP = /saved for offline use by an older version of the app/;
 
-function withoutProtocol(data: CragData): CragData {
+const NETWORK_TIMEOUT_MS = 7000;
+
+const contentHashUrl = `${getCragApiUrl(SAMPLE_CRAG_ID)}/content-hash`;
+const TILE_PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+/** A promise plus the function that resolves it. */
+function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** Fakes only the timers the headers timeout uses. fake-indexeddb keeps real `setImmediate`. */
+function useFakeTimeouts(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+
+/** `null` leaves the hash out, as an older API would. */
+function withHash(data: CragData, contentHash: string | null = SERVER_HASH): CragData {
+  const copy = structuredClone(data);
+  if (contentHash === null) delete copy.contentHash;
+  else copy.contentHash = contentHash;
+  return copy;
+}
+
+function withProtocol(data: CragData, protocolVersion: number | undefined): CragData {
   const copy: Partial<CragData> = structuredClone(data);
-  delete copy.protocolVersion;
+  if (protocolVersion === undefined) delete copy.protocolVersion;
+  else copy.protocolVersion = protocolVersion;
   return copy as CragData;
+}
+
+function manifest(overrides: Partial<OfflineCragManifest> = {}): OfflineCragManifest {
+  return {
+    cragId: SAMPLE_CRAG_ID,
+    cragName: 'Test Crag',
+    imageFiles: [],
+    downloadedAt: 1,
+    lastSyncedAt: 1,
+    contentHash: SERVER_HASH,
+    protocolVersion: CRAG_DATA_PROTOCOL,
+    ...overrides,
+  };
+}
+
+/** A one-tile pack at zoom 0. */
+function tilePack(overrides: Partial<OpenTopoTilePackInfo> = {}): OpenTopoTilePackInfo {
+  return {
+    bbox: [0, 0, 0, 0],
+    zoomMin: 0,
+    zoomMax: 0,
+    packVersion: 3,
+    fetchedAt: 1,
+    tileCount: 1,
+    totalBytes: TILE_PNG.byteLength,
+    archiveBytes: 10,
+    ...overrides,
+  };
+}
+
+/** Serves `pack.zip` with these entries, or with `status` when it is a number. */
+function servePackZip(
+  entries: Record<string, Uint8Array> | number,
+): (url: string) => Promise<Response> | null {
+  return (url) => {
+    if (url !== getCragOpenTopoPackUrl(SAMPLE_CRAG_ID)) return null;
+    if (typeof entries === 'number') {
+      return Promise.resolve(new Response('nope', { status: entries }));
+    }
+    return Promise.resolve(new Response(zipSync(entries)));
+  };
 }
 
 function mockSyncFetches(
   data: CragData,
-  options: {
-    gpxStatus?: number;
-    extra?: (url: string) => Promise<Response> | null;
-  } = {},
+  options: { extra?: (url: string) => Promise<Response> | null } = {},
 ): string[] {
   const fetched: string[] = [];
   const imageFiles = collectCragImageFiles(data);
@@ -51,10 +128,6 @@ function mockSyncFetches(
     if (extra) return extra;
     if (url === getCragApiUrl(SAMPLE_CRAG_ID)) {
       return Promise.resolve(jsonResponse(data));
-    }
-    if (url === getCragGpxUrl(SAMPLE_CRAG_ID)) {
-      const status = options.gpxStatus ?? 200;
-      return Promise.resolve(new Response(status === 200 ? 'gpx' : 'missing', { status }));
     }
     if (imageFiles.some((file) => url === getCragImageUrl(SAMPLE_CRAG_ID, file))) {
       return Promise.resolve(okResponse('img'));
@@ -69,93 +142,233 @@ async function seedCachedJson(data: CragData = sampleCragData): Promise<void> {
   await cache.put(getCragApiUrl(SAMPLE_CRAG_ID), jsonResponse(data));
 }
 
+async function seedPack(
+  data: CragData = sampleCragData,
+  overrides: Partial<OfflineCragManifest> = {},
+): Promise<void> {
+  await seedCachedJson(data);
+  await putOfflineManifest(manifest(overrides));
+}
+
+async function cachedJson(): Promise<CragData | undefined> {
+  const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+  const cached = await cache.match(getCragApiUrl(SAMPLE_CRAG_ID));
+  return cached ? ((await cached.json()) as CragData) : undefined;
+}
+
+function stubStoragePersist(): ReturnType<typeof vi.fn> {
+  const persist = vi.fn(async () => true);
+  Object.defineProperty(navigator, 'storage', {
+    configurable: true,
+    value: { persist },
+  });
+  return persist;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.mocked(getAccessToken).mockResolvedValue(null);
+  Reflect.deleteProperty(navigator, 'storage');
+  vi.restoreAllMocks();
+});
+
 describe('loadCragDataJson', () => {
   it('returns network JSON and fills route sector names', async () => {
     const remote = structuredClone(sampleCragData);
     remote.sectors[0].routes[0].sectorName = '';
     vi.mocked(fetch).mockResolvedValue(jsonResponse(remote));
 
-    const data = await loadCragDataJson(SAMPLE_CRAG_ID);
+    const { data, fromSavedCopy } = await loadCragDataJson(SAMPLE_CRAG_ID);
 
     expect(data.name).toBe('Test Crag');
     expect(data.sectors[0].routes[0].sectorName).toBe('Main Wall');
+    expect(fromSavedCopy).toBe(false);
     expect(fetch).toHaveBeenCalledWith(getCragApiUrl(SAMPLE_CRAG_ID), {
       cache: 'no-store',
     });
   });
 
   it('falls back to the offline pack when the network request fails', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await seedCachedJson();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack();
     vi.mocked(fetch).mockRejectedValue(new Error('offline'));
 
-    const data = await loadCragDataJson(SAMPLE_CRAG_ID);
+    const { data, fromSavedCopy } = await loadCragDataJson(SAMPLE_CRAG_ID);
 
     expect(data.name).toBe('Test Crag');
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(fromSavedCopy).toBe(true);
+    expect(console.warn).toHaveBeenCalled();
   });
 
   it('falls back to the offline pack when the network response is not ok', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await seedCachedJson();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack();
     vi.mocked(fetch).mockResolvedValue(new Response('nope', { status: 503 }));
 
-    const data = await loadCragDataJson(SAMPLE_CRAG_ID);
+    const { data, fromSavedCopy } = await loadCragDataJson(SAMPLE_CRAG_ID);
 
     expect(data.sectors).toHaveLength(2);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(fromSavedCopy).toBe(true);
   });
 
-  it('throws when both network and the offline pack fail', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('times out the network request when a pack is saved and opens the pack', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack();
+    vi.mocked(fetch).mockImplementation((_input, init) =>
+      init?.signal
+        ? Promise.reject(new DOMException('timed out', 'TimeoutError'))
+        : Promise.resolve(jsonResponse(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1))),
+    );
+
+    const { data, fromSavedCopy } = await loadCragDataJson(SAMPLE_CRAG_ID);
+
+    expect(data.name).toBe('Test Crag');
+    expect(fromSavedCopy).toBe(true);
+    expect(vi.mocked(fetch).mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('opens the pack when a token refresh outlasts the timeout', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack();
+    const tokenRequested = deferred();
+    vi.mocked(getAccessToken).mockImplementation(() => {
+      tokenRequested.resolve();
+      return new Promise(() => {});
+    });
+    useFakeTimeouts();
+
+    const pending = loadCragDataJson(SAMPLE_CRAG_ID);
+    await tokenRequested.promise;
+    await vi.advanceTimersByTimeAsync(NETWORK_TIMEOUT_MS);
+
+    expect((await pending).data.name).toBe('Test Crag');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps reading a slow body once the headers arrive', async () => {
+    await seedPack();
+    const fresh = { ...structuredClone(sampleCragData), name: 'Fresh from server' };
+    let sendBody = (): void => undefined;
+    const headersSent = deferred();
+    // Like a real fetch, an abort after the headers fails the body.
+    vi.mocked(fetch).mockImplementation((_input, init) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+          sendBody = () => {
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(fresh)));
+            controller.close();
+          };
+        },
+      });
+      headersSent.resolve();
+      return Promise.resolve(
+        new Response(body, { headers: { 'Content-Type': 'application/json' } }),
+      );
+    });
+    useFakeTimeouts();
+
+    const pending = loadCragDataJson(SAMPLE_CRAG_ID);
+    await headersSent.promise;
+    await vi.advanceTimersByTimeAsync(NETWORK_TIMEOUT_MS * 2);
+    sendBody();
+
+    expect((await pending).data.name).toBe('Fresh from server');
+    expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(false);
+  });
+
+  it('waits for a slow network when the saved pack is from another protocol', async () => {
+    await seedPack(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL - 1), {
+      protocolVersion: CRAG_DATA_PROTOCOL - 1,
+    });
+    vi.mocked(fetch).mockImplementation((_input, init) =>
+      init?.signal
+        ? Promise.reject(new DOMException('timed out', 'TimeoutError'))
+        : Promise.resolve(jsonResponse(sampleCragData)),
+    );
+
+    const { data } = await loadCragDataJson(SAMPLE_CRAG_ID);
+
+    expect(data.protocolVersion).toBe(CRAG_DATA_PROTOCOL);
+    expect(vi.mocked(fetch).mock.calls[0][1]?.signal).toBeUndefined();
+  });
+
+  it('throws when the network fails and no pack is saved, without creating a cache', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(fetch).mockRejectedValue(new Error('offline'));
 
     await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(
       'Failed to load crag data',
     );
-    warn.mockRestore();
-  });
-
-  it('rejects unversioned network JSON and deletes the offline pack', async () => {
-    await seedCachedJson();
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'abc',
-    });
-    vi.mocked(fetch).mockResolvedValue(jsonResponse(withoutProtocol(sampleCragData)));
-
-    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(
-      UNSUPPORTED_CRAG_DATA,
-    );
-    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
     expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
   });
 
-  it('rejects unversioned cached JSON and deletes the offline pack', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await seedCachedJson(withoutProtocol(sampleCragData));
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'abc',
+  it('opens the saved pack when the server sends a newer protocol', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack();
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1)),
+    );
+
+    const { data, fromSavedCopy } = await loadCragDataJson(SAMPLE_CRAG_ID);
+
+    expect(data.name).toBe('Test Crag');
+    expect(fromSavedCopy).toBe(true);
+  });
+
+  it('asks for an app update when the server sends a newer protocol and no pack is saved', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1)),
+    );
+
+    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(APP_UPDATE_NEEDED);
+  });
+
+  it('keeps a pack from an older protocol and asks for a re-sync', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL - 1), {
+      protocolVersion: CRAG_DATA_PROTOCOL - 1,
     });
     vi.mocked(fetch).mockRejectedValue(new Error('offline'));
 
-    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(
-      UNSUPPORTED_CRAG_DATA,
+    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(PACK_FROM_OLDER_APP);
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
+    expect((await cachedJson())?.protocolVersion).toBe(CRAG_DATA_PROTOCOL - 1);
+  });
+
+  it('asks for an app update, not a re-sync, when the server is newer and the pack older', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL - 1), {
+      protocolVersion: CRAG_DATA_PROTOCOL - 1,
+    });
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1)),
     );
-    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
-    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
-    warn.mockRestore();
+
+    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(APP_UPDATE_NEEDED);
+  });
+
+  it('keeps a pack without a protocol and asks for a re-sync', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack(withProtocol(sampleCragData, undefined));
+    vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+
+    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(PACK_FROM_OLDER_APP);
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
+  });
+
+  it('returns current network data and leaves an older pack untouched', async () => {
+    await seedPack(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL - 1), {
+      protocolVersion: CRAG_DATA_PROTOCOL - 1,
+    });
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(sampleCragData));
+
+    const { data, fromSavedCopy } = await loadCragDataJson(SAMPLE_CRAG_ID);
+
+    expect(data.protocolVersion).toBe(CRAG_DATA_PROTOCOL);
+    expect(fromSavedCopy).toBe(false);
+    expect((await cachedJson())?.protocolVersion).toBe(CRAG_DATA_PROTOCOL - 1);
   });
 });
 
@@ -165,188 +378,240 @@ describe('isOfflineDataOutdated', () => {
   });
 
   it('returns false while the browser is offline', async () => {
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'abc',
-    });
+    await putOfflineManifest(manifest());
     setNavigatorOnLine(false);
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('treats a legacy pack without jsonChecksum as outdated', async () => {
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: '',
-    });
+  it('treats a legacy pack with only a jsonChecksum as outdated', async () => {
+    const legacy = { ...manifest({ contentHash: undefined }), jsonChecksum: 'abc' };
+    await putOfflineManifest(legacy as OfflineCragManifest);
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('treats a legacy pack without protocolVersion as outdated', async () => {
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'abc',
-    });
+    await putOfflineManifest(manifest({ protocolVersion: undefined }));
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('treats a pack with a mismatched protocolVersion as outdated', async () => {
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'abc',
-      protocolVersion: CRAG_DATA_PROTOCOL - 1,
-    });
+    await putOfflineManifest(manifest({ protocolVersion: CRAG_DATA_PROTOCOL - 1 }));
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('returns true when the remote checksum differs', async () => {
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'stale-checksum',
-      protocolVersion: CRAG_DATA_PROTOCOL,
-    });
-    vi.mocked(fetch).mockResolvedValue(jsonResponse(sampleCragData));
+  it('returns true when the server hash differs', async () => {
+    await putOfflineManifest(manifest({ contentHash: 'stale-hash' }));
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ contentHash: SERVER_HASH }));
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
   });
 
-  it('returns false when the remote checksum matches', async () => {
-    const jsonChecksum = await computeCragDataChecksum(sampleCragData);
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum,
-      protocolVersion: CRAG_DATA_PROTOCOL,
-    });
-    vi.mocked(fetch).mockResolvedValue(jsonResponse(sampleCragData));
+  it('returns false when the server hash matches, fetching only the hash', async () => {
+    await putOfflineManifest(manifest());
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ contentHash: SERVER_HASH }));
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(false);
+    expect(vi.mocked(fetch).mock.calls.map(([input]) => requestUrl(input))).toEqual([
+      contentHashUrl,
+    ]);
   });
 
-  it('assumes up to date when the remote checksum fetch fails', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'abc',
-      protocolVersion: CRAG_DATA_PROTOCOL,
-    });
+  it('assumes up to date when the hash request fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await putOfflineManifest(manifest());
     vi.mocked(fetch).mockRejectedValue(new Error('timeout'));
 
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(false);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(console.warn).toHaveBeenCalled();
+  });
+
+  it('stops waiting for the hash on a weak signal and assumes up to date', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await putOfflineManifest(manifest());
+    const requested = deferred();
+    vi.mocked(fetch).mockImplementation((_input, init) => {
+      requested.resolve();
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+    });
+    useFakeTimeouts();
+
+    const pending = isOfflineDataOutdated(SAMPLE_CRAG_ID);
+    await requested.promise;
+    await vi.advanceTimersByTimeAsync(NETWORK_TIMEOUT_MS);
+
+    expect(await pending).toBe(false);
   });
 });
 
 describe('syncCragOffline', () => {
-  it('caches JSON, GPX, and images on the first download', async () => {
-    mockSyncFetches(structuredClone(sampleCragData));
+  it('saves the server JSON, a local GPX, and images on the first download', async () => {
+    const persist = stubStoragePersist();
+    const data = withHash(sampleCragData);
+    const fetched = mockSyncFetches(data);
 
     await syncCragOffline(SAMPLE_CRAG_ID, () => {});
 
     const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
-    expect(await cache.match(getCragApiUrl(SAMPLE_CRAG_ID))).toBeDefined();
-    expect(await cache.match(getCragGpxUrl(SAMPLE_CRAG_ID))).toBeDefined();
+    expect(await cachedJson()).toEqual(data);
+    const gpx = await (await cache.match(getCragGpxUrl(SAMPLE_CRAG_ID)))?.text();
+    expect(gpx).toContain('<gpx');
+    expect(gpx).toContain('Test Crag');
+    expect(fetched).not.toContain(getCragGpxUrl(SAMPLE_CRAG_ID));
+    expect(fetched.filter((url) => url === getCragApiUrl(SAMPLE_CRAG_ID))).toHaveLength(1);
     expect(
       await cache.match(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE)),
     ).toBeDefined();
-    const manifest = await getOfflineManifest(SAMPLE_CRAG_ID);
-    expect(manifest?.cragName).toBe('Test Crag');
-    expect(manifest?.imageFiles).toEqual([SAMPLE_IMAGE_FILE]);
-    expect(manifest?.jsonChecksum).toHaveLength(64);
-    expect(manifest?.protocolVersion).toBe(CRAG_DATA_PROTOCOL);
-    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(saved?.cragName).toBe('Test Crag');
+    expect(saved?.imageFiles).toEqual([SAMPLE_IMAGE_FILE]);
+    expect(saved?.contentHash).toBe(SERVER_HASH);
+    expect(saved?.protocolVersion).toBe(CRAG_DATA_PROTOCOL);
+    expect(persist).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses to cache JSON with a missing protocol version', async () => {
-    mockSyncFetches(withoutProtocol(sampleCragData));
+  it('sends the sign-in token so an unpublished crag can be saved', async () => {
+    vi.mocked(getAccessToken).mockResolvedValue('test-token');
+    mockSyncFetches(withHash(sampleCragData));
+
+    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+    const apiCalls = vi
+      .mocked(fetch)
+      .mock.calls.filter(([input]) => requestUrl(input) === getCragApiUrl(SAMPLE_CRAG_ID));
+    expect(apiCalls).toHaveLength(1);
+    expect(new Headers(apiCalls[0][1]?.headers).get('Authorization')).toBe('Bearer test-token');
+  });
+
+  it('saves no hash when the server sent none, so the pack reads as outdated', async () => {
+    mockSyncFetches(withHash(sampleCragData, null));
+
+    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+    expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.contentHash).toBeUndefined();
+    expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
+  });
+
+  it('asks for an app update when the server sends a newer protocol', async () => {
+    mockSyncFetches(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1));
+
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow(APP_UPDATE_NEEDED);
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
+    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
+  });
+
+  it('refuses server JSON with a missing protocol version', async () => {
+    mockSyncFetches(withProtocol(sampleCragData, undefined));
 
     await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow(
-      UNSUPPORTED_CRAG_DATA,
+      'older format',
     );
     expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
   });
 
   it('skips images whose hashed filenames are already in the manifest', async () => {
-    mockSyncFetches(structuredClone(sampleCragData));
+    mockSyncFetches(withHash(sampleCragData));
     await syncCragOffline(SAMPLE_CRAG_ID, () => {});
 
-    const data = structuredClone(sampleCragData);
+    const data = withHash(sampleCragData);
     data.sectors[0].images.push({ imageFile: NEW_IMAGE_FILE });
     const fetched = mockSyncFetches(data);
     await syncCragOffline(SAMPLE_CRAG_ID, () => {});
 
     expect(fetched).toContain(getCragApiUrl(SAMPLE_CRAG_ID));
-    expect(fetched).toContain(getCragGpxUrl(SAMPLE_CRAG_ID));
     expect(fetched).toContain(getCragImageUrl(SAMPLE_CRAG_ID, NEW_IMAGE_FILE));
     expect(fetched).not.toContain(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE));
   });
 
-  it('does not fail the pack when optional GPX is 404', async () => {
-    mockSyncFetches(structuredClone(sampleCragData), { gpxStatus: 404 });
-    const gpxUrl = getCragGpxUrl(SAMPLE_CRAG_ID);
-    const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
-    await cache.put(gpxUrl, okResponse('old-gpx'));
+  it('deletes the cache when the first download fails', async () => {
+    const persist = stubStoragePersist();
+    const imageUrl = getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE);
+    mockSyncFetches(withHash(sampleCragData), {
+      extra: (url) => (url === imageUrl ? Promise.resolve(new Response('x', { status: 500 })) : null),
+    });
 
-    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow('(500)');
 
-    expect(await cache.match(gpxUrl)).toBeUndefined();
-    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
+    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
+    expect(persist).not.toHaveBeenCalled();
   });
 
-  it('keeps the cached GPX when the optional request fails', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const gpxUrl = getCragGpxUrl(SAMPLE_CRAG_ID);
-    const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
-    await cache.put(gpxUrl, okResponse('old-gpx'));
-
-    mockSyncFetches(structuredClone(sampleCragData), { gpxStatus: 503 });
-    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
-    expect(await (await cache.match(gpxUrl))?.text()).toBe('old-gpx');
-
-    mockSyncFetches(structuredClone(sampleCragData), {
-      extra: (url) => (url === gpxUrl ? Promise.reject(new Error('gpx down')) : null),
+  it('runs a second download of the same crag only after the first fails', async () => {
+    const imageUrl = getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE);
+    let imageAttempts = 0;
+    const fetched = mockSyncFetches(withHash(sampleCragData), {
+      extra: (url) => {
+        if (url !== imageUrl) return null;
+        imageAttempts++;
+        return Promise.resolve(
+          imageAttempts === 1 ? new Response('x', { status: 500 }) : okResponse('img'),
+        );
+      },
     });
-    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
 
-    expect(await (await cache.match(gpxUrl))?.text()).toBe('old-gpx');
-    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    const first = syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    const second = syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+    await expect(first).rejects.toThrow('(500)');
+    await second;
+    const cragUrl = getCragApiUrl(SAMPLE_CRAG_ID);
+    expect(fetched.filter((url) => url === cragUrl || url === imageUrl)).toEqual([
+      cragUrl,
+      imageUrl,
+      cragUrl,
+      imageUrl,
+    ]);
+    const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+    expect(await cache.match(imageUrl)).toBeDefined();
+    expect(await cachedJson()).toBeDefined();
+    expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.imageFiles).toEqual([SAMPLE_IMAGE_FILE]);
+  });
+
+  it('keeps the previous JSON and manifest when an update fails', async () => {
+    const previous = { ...structuredClone(sampleCragData), name: 'Old name' };
+    await seedPack(previous, { contentHash: 'old-hash', imageFiles: [SAMPLE_IMAGE_FILE] });
+    const data = withHash(sampleCragData);
+    data.sectors[0].images.push({ imageFile: NEW_IMAGE_FILE });
+    const newUrl = getCragImageUrl(SAMPLE_CRAG_ID, NEW_IMAGE_FILE);
+    mockSyncFetches(data, {
+      extra: (url) => (url === newUrl ? Promise.reject(new Error('image down')) : null),
+    });
+
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow('image down');
+
+    expect((await cachedJson())?.name).toBe('Old name');
+    expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.contentHash).toBe('old-hash');
+    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(true);
+  });
+
+  it('starts no new image fetch after the first failure', async () => {
+    const data = withHash(sampleCragData);
+    for (let i = 0; i < 10; i++) {
+      data.sectors[0].images.push({ imageFile: `extra-${i}.jpg` });
+    }
+    const firstUrl = getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE);
+    const fetched = mockSyncFetches(data, {
+      extra: (url) => {
+        if (url === getCragApiUrl(SAMPLE_CRAG_ID)) return null;
+        if (url === firstUrl) return Promise.reject(new Error('image down'));
+        return new Promise((resolve) => setTimeout(() => resolve(okResponse('img')), 10));
+      },
+    });
+
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow('image down');
+
+    const imageFetches = fetched.filter((url) => url !== getCragApiUrl(SAMPLE_CRAG_ID));
+    expect(imageFetches).toHaveLength(4);
   });
 
   it('deletes cached images that were removed from crag data', async () => {
@@ -355,63 +620,88 @@ describe('syncCragOffline', () => {
     const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
     await cache.put(staleUrl, okResponse('stale'));
     await cache.put(keepUrl, okResponse('keep'));
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [STALE_IMAGE_FILE, SAMPLE_IMAGE_FILE],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'previous',
-    });
+    await putOfflineManifest(
+      manifest({ imageFiles: [STALE_IMAGE_FILE, SAMPLE_IMAGE_FILE], contentHash: 'previous' }),
+    );
 
-    mockSyncFetches(structuredClone(sampleCragData));
+    mockSyncFetches(withHash(sampleCragData));
     await syncCragOffline(SAMPLE_CRAG_ID, () => {});
 
     expect(await cache.match(staleUrl)).toBeUndefined();
     expect(await cache.match(keepUrl)).toBeDefined();
-    const manifest = await getOfflineManifest(SAMPLE_CRAG_ID);
-    expect(manifest?.imageFiles).toEqual([SAMPLE_IMAGE_FILE]);
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(saved?.imageFiles).toEqual([SAMPLE_IMAGE_FILE]);
   });
 
-  it('keeps the JSON/image pack when OpenTopo sync throws', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const data = structuredClone(sampleCragData);
-    data.opentopoTilePack = {
-      bbox: [0, 0, 0, 0],
-      zoomMin: 0,
-      zoomMax: 0,
-      packVersion: 3,
-      fetchedAt: 1,
-      tileCount: 1,
-      totalBytes: 8,
-      archiveBytes: 10,
-    };
-    const previousPack = { ...data.opentopoTilePack, fetchedAt: 0 };
-    await putOfflineManifest({
-      cragId: SAMPLE_CRAG_ID,
-      cragName: 'Test Crag',
-      imageFiles: [SAMPLE_IMAGE_FILE],
-      downloadedAt: 1,
-      lastSyncedAt: 1,
-      jsonChecksum: 'previous',
-      opentopoTilePack: previousPack,
+  it('keeps removed images while the old manifest still lists them', async () => {
+    const staleUrl = getCragImageUrl(SAMPLE_CRAG_ID, STALE_IMAGE_FILE);
+    const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+    await cache.put(staleUrl, okResponse('stale'));
+    await cache.put(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE), okResponse('keep'));
+    await putOfflineManifest(
+      manifest({ imageFiles: [STALE_IMAGE_FILE, SAMPLE_IMAGE_FILE], contentHash: 'previous' }),
+    );
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('quota exceeded');
     });
-    mockSyncFetches(data, {
-      extra: (url) => {
-        if (url === getCragOpenTopoPackUrl(SAMPLE_CRAG_ID)) {
-          return Promise.resolve(new Response('nope', { status: 500 }));
-        }
-        return null;
-      },
-    });
+
+    mockSyncFetches(withHash(sampleCragData));
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow('quota exceeded');
+
+    expect(await cache.match(staleUrl)).toBeDefined();
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(saved?.imageFiles).toEqual([STALE_IMAGE_FILE, SAMPLE_IMAGE_FILE]);
+  });
+
+  it('saves the hash once the tile pack is complete', async () => {
+    const data = withHash(sampleCragData);
+    data.opentopoTilePack = tilePack();
+    mockSyncFetches(data, { extra: servePackZip({ '0/0/0.png': TILE_PNG }) });
 
     await syncCragOffline(SAMPLE_CRAG_ID, () => {});
 
-    const manifest = await getOfflineManifest(SAMPLE_CRAG_ID);
-    expect(manifest?.jsonChecksum).toHaveLength(64);
-    expect(manifest?.opentopoTilePack).toEqual(previousPack);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(saved?.contentHash).toBe(SERVER_HASH);
+    expect(saved?.opentopoTilePack).toEqual(data.opentopoTilePack);
+  });
+
+  it('keeps the JSON/image pack when OpenTopo sync throws, but saves no hash so Update stays', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = withHash(sampleCragData);
+    data.opentopoTilePack = tilePack();
+    const previousPack = tilePack({ fetchedAt: 0 });
+    await putOfflineManifest(
+      manifest({
+        imageFiles: [SAMPLE_IMAGE_FILE],
+        contentHash: 'previous',
+        opentopoTilePack: previousPack,
+      }),
+    );
+    mockSyncFetches(data, { extra: servePackZip(503) });
+
+    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(await cachedJson()).toEqual(data);
+    expect(saved?.imageFiles).toEqual([SAMPLE_IMAGE_FILE]);
+    expect(saved?.contentHash).toBeUndefined();
+    expect(saved?.opentopoTilePack).toEqual(previousPack);
+    expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
+    expect(console.warn).toHaveBeenCalled();
+  });
+
+  it('saves no hash when only some tiles unpack, so Update stays', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = withHash(sampleCragData);
+    data.opentopoTilePack = tilePack({ tileCount: 2 });
+    mockSyncFetches(data, { extra: servePackZip({ '0/0/0.png': TILE_PNG }) });
+
+    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(saved?.opentopoTilePack?.tileCount).toBe(1);
+    expect(saved?.contentHash).toBeUndefined();
+    expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
   });
 });
 
@@ -436,7 +726,7 @@ describe('removeCragOffline and estimateCragOfflineSize', () => {
   });
 
   it('deletes the cache and manifest', async () => {
-    mockSyncFetches(structuredClone(sampleCragData));
+    mockSyncFetches(withHash(sampleCragData));
     await syncCragOffline(SAMPLE_CRAG_ID, () => {});
     expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
 
@@ -446,5 +736,22 @@ describe('removeCragOffline and estimateCragOfflineSize', () => {
     expect(await getOfflineManifest(SAMPLE_CRAG_ID)).toBeUndefined();
     expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
     expect(await estimateCragOfflineSize(SAMPLE_CRAG_ID)).toBe(0);
+  });
+
+  it('waits for a running download before it deletes the pack', async () => {
+    const imageUrl = getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE);
+    const image = deferred<Response>();
+    mockSyncFetches(withHash(sampleCragData), {
+      extra: (url) => (url === imageUrl ? image.promise : null),
+    });
+
+    const download = syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    const removal = removeCragOffline(SAMPLE_CRAG_ID);
+    image.resolve(okResponse('img'));
+    await download;
+    await removal;
+
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
+    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
   });
 });

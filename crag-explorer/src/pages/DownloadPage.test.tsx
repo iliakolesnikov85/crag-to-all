@@ -57,7 +57,7 @@ describe('DownloadPage update and remove states', () => {
       imageFiles: [],
       downloadedAt: 1,
       lastSyncedAt: 2,
-      jsonChecksum: 'abc',
+      contentHash: 'abc',
     });
     packSize.mockResolvedValue(1024);
     storage.mockResolvedValue({ usage: 1, quota: 10 });

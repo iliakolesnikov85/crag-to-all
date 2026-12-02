@@ -6,6 +6,7 @@ dist/
 build/
 crag-api/.apphosting-packs/
 crag-explorer/dev-dist/
+*.tsbuildinfo
 
 # Local data copies
 data/
