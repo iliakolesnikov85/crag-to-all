@@ -9,7 +9,7 @@ import {
   getCragContentHash,
   getCragGpxUrl,
 } from '../../api/client';
-import { CragData } from '../../types';
+import { CragData, type OpenTopoTilePackInfo } from '../../types';
 import { getCragImageUrl } from '../firebaseStorage';
 import { collectCragImageFiles, getOfflineCacheName } from './offlineAssets';
 import {
@@ -39,6 +39,24 @@ const SERVER_DATA_OUTDATED =
 
 /** The last queued sync or removal of each crag's pack. See `withPackLock`. */
 const packWrites = new Map<string, Promise<void>>();
+
+/**
+ * How much of the server's tile pack (`remote`) the device holds, given the
+ * pack the manifest records (`saved`). A sync that unpacks only some tiles
+ * records the server's pack with a lower `tileCount`.
+ */
+function mapTilesState(
+  saved: OpenTopoTilePackInfo | undefined,
+  remote: OpenTopoTilePackInfo | undefined,
+): OfflineMapTiles {
+  if (!remote) return 'complete';
+  if (!saved || saved.tileCount <= 0) return 'missing';
+  if (isOpenTopoTilePacksEquals(saved, remote)) return 'complete';
+  if (isOpenTopoTilePacksEquals({ ...saved, tileCount: remote.tileCount }, remote)) {
+    return 'partial';
+  }
+  return 'previous';
+}
 
 function enrichCragData(data: CragData): CragData {
   data.sectors.forEach((sector) => {
@@ -133,10 +151,13 @@ async function pruneRemovedImages(
  * that fails would delete the cache while another sync still writes to it, and
  * that sync would then save a manifest listing images that are not stored.
  */
-function withPackLock(cragId: string, task: () => Promise<void>): Promise<void> {
+function withPackLock<T>(cragId: string, task: () => Promise<T>): Promise<T> {
   const previous = packWrites.get(cragId) ?? Promise.resolve();
   const result = previous.then(task);
-  const settled = result.catch(() => undefined);
+  const settled = result.then(
+    () => undefined,
+    () => undefined,
+  );
   packWrites.set(cragId, settled);
   void settled.then(() => {
     if (packWrites.get(cragId) === settled) packWrites.delete(cragId);
@@ -147,7 +168,7 @@ function withPackLock(cragId: string, task: () => Promise<void>): Promise<void> 
 async function syncPack(
   cragId: string,
   onProgress: (progress: OfflineProgress) => void,
-): Promise<void> {
+): Promise<OfflineSyncResult> {
   let raw: CragData;
   try {
     raw = await getCrag(cragId, { cache: 'no-store' });
@@ -176,6 +197,7 @@ async function syncPack(
   const toFetch = imageFiles
     .filter((file) => !prevFiles.has(file))
     .map((file) => getCragImageUrl(cragId, file));
+  let mapTiles: OfflineMapTiles = 'missing';
 
   try {
     const total = toFetch.length;
@@ -228,10 +250,8 @@ async function syncPack(
     // The hash covers the tile pack. Saving it with missing or partial tiles
     // would mark the pack up to date, and the user would never be asked to
     // retry the tiles. Without it the pack reads as outdated.
-    const remotePack = cragData.opentopoTilePack;
-    const tilesCurrent =
-      !remotePack ||
-      (opentopoTilePack !== undefined && isOpenTopoTilePacksEquals(opentopoTilePack, remotePack));
+    mapTiles = mapTilesState(opentopoTilePack, cragData.opentopoTilePack);
+    const tilesCurrent = mapTiles === 'complete';
 
     const now = Date.now();
     await putOfflineManifest({
@@ -261,12 +281,30 @@ async function syncPack(
   }
   notifyOfflineCragsChanged();
   requestPersistentStorage();
+  return { mapTiles };
 }
+
+/**
+ * How much of the crag's latest map tile pack is saved on this device:
+ * - `complete`: all of it, or the crag has no tile pack.
+ * - `partial`: some tiles did not save, so parts of the map are blank.
+ * - `previous`: it did not download, and the map still shows the previous pack.
+ * - `missing`: it did not download, and no earlier pack is saved, so the map is blank.
+ */
+export type OfflineMapTiles = 'complete' | 'partial' | 'previous' | 'missing';
 
 export interface OfflineProgress {
   done: number;
   total: number;
   label: string;
+}
+
+export interface OfflineSyncResult {
+  /**
+   * The rest of the pack is always saved. Anything but `complete` leaves the
+   * pack outdated, so an update fetches the tiles again.
+   */
+  mapTiles: OfflineMapTiles;
 }
 
 export interface LoadedCragData {
@@ -313,11 +351,12 @@ export async function isOfflineDataOutdated(cragId: string): Promise<boolean> {
  * Download or refresh an offline pack. With no existing manifest this caches
  * everything; otherwise it only fetches new images and prunes removed ones.
  * While another sync or removal of this crag runs, it waits for that first.
+ * A failed map tile download does not fail the sync: the result reports it.
  */
 export function syncCragOffline(
   cragId: string,
   onProgress: (progress: OfflineProgress) => void,
-): Promise<void> {
+): Promise<OfflineSyncResult> {
   return withPackLock(cragId, () => syncPack(cragId, onProgress));
 }
 

@@ -94,6 +94,17 @@ export class FirebaseStorageService {
     return exists;
   }
 
+  /** Size in bytes of a stored file, or undefined when there is no such file. */
+  async fileSize(filePath: string): Promise<number | undefined> {
+    try {
+      const [metadata] = await getInitializedBucket().file(filePath).getMetadata();
+      return Number(metadata.size);
+    } catch (error) {
+      if ((error as { code?: unknown }).code === 404) return undefined;
+      throw error;
+    }
+  }
+
   async downloadFile(filePath: string): Promise<Buffer> {
     const [bytes] = await getInitializedBucket().file(filePath).download();
     return bytes;
@@ -151,7 +162,9 @@ export function initializeFirebase(useEmulator: boolean = false) {
     bucket = getStorage(app).bucket(storageBucket);
     currentBucketName = storageBucket;
     initialized = true;
-    console.log(`Firebase Admin initialized (${useEmulator ? 'emulator' : 'production'} mode)`);
+    console.log(
+      `Firebase Admin initialized (${useEmulator ? 'emulator' : 'production'} mode, bucket ${storageBucket})`,
+    );
   }
 }
 

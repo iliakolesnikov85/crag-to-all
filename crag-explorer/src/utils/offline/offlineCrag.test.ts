@@ -658,11 +658,37 @@ describe('syncCragOffline', () => {
     data.opentopoTilePack = tilePack();
     mockSyncFetches(data, { extra: servePackZip({ '0/0/0.png': TILE_PNG }) });
 
-    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).resolves.toEqual({
+      mapTiles: 'complete',
+    });
 
     const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
     expect(saved?.contentHash).toBe(SERVER_HASH);
     expect(saved?.opentopoTilePack).toEqual(data.opentopoTilePack);
+  });
+
+  it('reports complete map tiles when the crag has no tile pack', async () => {
+    mockSyncFetches(withHash(sampleCragData));
+
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).resolves.toEqual({
+      mapTiles: 'complete',
+    });
+  });
+
+  it('reports missing map tiles when the first download cannot fetch the tile pack', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = withHash(sampleCragData);
+    data.opentopoTilePack = tilePack();
+    mockSyncFetches(data, { extra: servePackZip(404) });
+
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).resolves.toEqual({
+      mapTiles: 'missing',
+    });
+
+    const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
+    expect(await cachedJson()).toEqual(data);
+    expect(saved?.opentopoTilePack).toBeUndefined();
+    expect(saved?.contentHash).toBeUndefined();
   });
 
   it('keeps the JSON/image pack when OpenTopo sync throws, but saves no hash so Update stays', async () => {
@@ -679,7 +705,9 @@ describe('syncCragOffline', () => {
     );
     mockSyncFetches(data, { extra: servePackZip(503) });
 
-    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).resolves.toEqual({
+      mapTiles: 'previous',
+    });
 
     const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
     expect(await cachedJson()).toEqual(data);
@@ -696,12 +724,32 @@ describe('syncCragOffline', () => {
     data.opentopoTilePack = tilePack({ tileCount: 2 });
     mockSyncFetches(data, { extra: servePackZip({ '0/0/0.png': TILE_PNG }) });
 
-    await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).resolves.toEqual({
+      mapTiles: 'partial',
+    });
 
     const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
     expect(saved?.opentopoTilePack?.tileCount).toBe(1);
     expect(saved?.contentHash).toBeUndefined();
     expect(await isOfflineDataOutdated(SAMPLE_CRAG_ID)).toBe(true);
+  });
+
+  it('still reports partial tiles when a retry of the same pack cannot download', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const data = withHash(sampleCragData);
+    data.opentopoTilePack = tilePack({ tileCount: 2 });
+    await putOfflineManifest(
+      manifest({
+        imageFiles: [SAMPLE_IMAGE_FILE],
+        contentHash: undefined,
+        opentopoTilePack: { ...data.opentopoTilePack, tileCount: 1 },
+      }),
+    );
+    mockSyncFetches(data, { extra: servePackZip(503) });
+
+    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).resolves.toEqual({
+      mapTiles: 'partial',
+    });
   });
 });
 

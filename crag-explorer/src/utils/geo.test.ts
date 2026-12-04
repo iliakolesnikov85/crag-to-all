@@ -16,16 +16,15 @@ const emptyCrag = (): CragData => ({
 describe('computeCragBounds', () => {
   it('returns null when there are no coordinates', () => {
     expect(computeCragBounds(emptyCrag())).toBeNull();
-    expect(
-      computeCragBounds({
-        ...emptyCrag(),
-        sectors: [{ name: 's', geo: null, routes: [], images: [] }],
-      }),
-    ).toBeNull();
+    const noGeo: CragData = {
+      ...emptyCrag(),
+      sectors: [{ name: 's', geo: null, routes: [], images: [] }],
+    };
+    expect(computeCragBounds(noGeo)).toBeNull();
   });
 
   it('spans sector geo, markers, and trail points', () => {
-    const bounds = computeCragBounds({
+    const crag: CragData = {
       protocolVersion: CRAG_DATA_PROTOCOL,
       name: 'x',
       description: [],
@@ -43,8 +42,8 @@ describe('computeCragBounds', () => {
           ],
         },
       ],
-    });
-    expect(bounds).toEqual({ south: 9, west: 19, north: 12, east: 22 });
+    };
+    expect(computeCragBounds(crag)).toEqual({ south: 9, west: 19, north: 12, east: 22 });
   });
 });
 

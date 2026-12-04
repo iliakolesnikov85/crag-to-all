@@ -122,6 +122,8 @@ The daily extract is `data-update.yml` in the private `crag-to-all-pipeline` rep
 
 [`.github/workflows/backup-mongo.yml`](.github/workflows/backup-mongo.yml) backs up MongoDB to Storage every day, and [`restore-crag.yml`](.github/workflows/restore-crag.yml) restores one crag on demand. See [Backups in `crag-api/README.md`](crag-api/README.md#backups). Scheduled workflows run only from `main`, so the daily backup starts once v2 is there.
 
+[`.github/workflows/opentopo-tiles.yml`](.github/workflows/opentopo-tiles.yml) builds the offline OpenTopo tile pack of every explorer crag each day. Extracted crags get theirs from the pipeline extract. Both use `syncOpenTopoTiles` in `packages/shared-firebase`. See [OpenTopo tile packs in `crag-api/README.md`](crag-api/README.md#opentopo-tile-packs).
+
 ## License
 
 MIT

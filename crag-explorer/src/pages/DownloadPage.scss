@@ -55,10 +55,22 @@
 }
 
 .download-tab__success,
+.download-tab__warning,
 .download-tab__error {
   width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.download-tab__warning {
+  color: #856404;
+  background: #fff3cd;
+  border: 1px solid #ffeeba;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin: 0;
+  font-size: 0.95rem;
+  text-align: center;
 }
 
 .download-tab__success {

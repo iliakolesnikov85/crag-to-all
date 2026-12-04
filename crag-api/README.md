@@ -88,6 +88,19 @@ Without `--yes`, a restore prints the counts in the file and in the database, an
 
 [`.github/workflows/restore-crag.yml`](../.github/workflows/restore-crag.yml) runs `list`, `preview`, or `restore` for one crag. For `restore`, `confirm` must equal `crag_id`. It reads the `pre-prod` secrets `MONGODB_URI`, `MONGODB_DB`, and `BACKUP_SERVICE_ACCOUNT_KEY`. GitHub shows its Run button only once the file is on `main`.
 
+## OpenTopo tile packs
+
+```bash
+npm run sync-tiles                    # every explorer crag, published or hidden
+npm run sync-tiles -- --crag roshka   # one explorer crag
+```
+
+It needs the same settings as the backup: `MONGODB_URI`, `MONGODB_DB`, and a service account that can write to the bucket. `FIREBASE_USE_EMULATOR=true` writes to the Storage emulator. The zips and the metadata must land in the same environment. The script prints the bucket and the database before it starts, so check both.
+
+For each explorer crag, it builds `crags/<id>/tiles/opentopo/pack.zip` from OpenTopoMap and saves the pack metadata as `opentopoTilePack` on the crag. Extracted crags are left to the pipeline extract. A crag with no coordinates is skipped. A crag whose pack still covers its coordinates, and whose zip in the bucket has the size the metadata records, is left alone. A missing zip, or one of another size, is rebuilt even when the metadata is current. After each tile that arrives, the sync waits as long as that tile took, so it asks OpenTopoMap for tiles half as fast as it could and a pack takes about twice as long. A tile that OpenTopoMap answers with 404 or 410 does not exist, and the pack leaves it out. Any other error, 403 and 408 included, is retried, and a tile that still fails after its retries fails the crag, so a pack with missing tiles is never saved. Each retry waits twice as long as the one before (1.5 s, 3 s, 6 s), and at least as long as OpenTopoMap's `Retry-After`. A `Retry-After` over a minute fails the tile at once. If OpenTopoMap delivers no tile for 3 crags in a row, the run stops and reports the rest as not tried, so an outage ends the run in minutes instead of at the job timeout. A crag that got tiles before one failed does not count toward the 3, so crags with one bad tile do not block the crags after them. The zip is uploaded before the metadata. Saving the metadata does not change the crag's `version` or `updatedAt`, so an open editor gets no version conflict. The content hash covers the pack, so saved offline copies still pick up new tiles. If one crag fails, the others still run, and the run exits with an error that lists the crags that failed.
+
+[`.github/workflows/opentopo-tiles.yml`](../.github/workflows/opentopo-tiles.yml) runs it every day at 23:00 UTC, and also on demand with an optional crag id. It reads the `pre-prod` secrets `MONGODB_URI`, `MONGODB_DB`, and `TILES_SERVICE_ACCOUNT_KEY` (Storage Object Admin on `crag-to-all`).
+
 ## HTTP
 
 | Method | Path | Auth | Role |

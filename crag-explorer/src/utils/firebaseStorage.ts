@@ -1,4 +1,4 @@
-import { cragStoragePath } from '@crag-to-all/shared-crag';
+import { cragStoragePath, opentopoPackPath } from '@crag-to-all/shared-crag';
 
 /**
  * Firebase Storage URL utilities for images, PDFs, and map tiles.
@@ -56,7 +56,7 @@ export function getCragImageUrl(cragId: string, imageFile: string): string {
  * Path: `crags/{cragId}/tiles/opentopo/pack.zip`
  */
 export function getCragOpenTopoPackUrl(cragId: string): string {
-  return getFirebaseStorageUrl(cragStoragePath(cragId, 'tiles', 'opentopo', 'pack.zip'));
+  return getFirebaseStorageUrl(opentopoPackPath(cragId));
 }
 
 /**

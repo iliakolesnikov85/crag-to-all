@@ -44,4 +44,18 @@ describe('FirebaseStorageService', () => {
     await getFirebaseStorage().deleteFile('crags/roshka/wall.jpg');
     expect(remove).toHaveBeenLastCalledWith({ ignoreNotFound: undefined });
   });
+
+  it('reads a file size as a number, and gives undefined only for a missing file', async () => {
+    const getMetadata = vi.fn();
+    bucket.file.mockReturnValue({ getMetadata });
+
+    getMetadata.mockResolvedValueOnce([{ size: '1234' }]);
+    expect(await getFirebaseStorage().fileSize('crags/roshka/tiles/opentopo/pack.zip')).toBe(1234);
+
+    getMetadata.mockRejectedValueOnce(Object.assign(new Error('No such object'), { code: 404 }));
+    expect(await getFirebaseStorage().fileSize('crags/roshka/tiles/opentopo/pack.zip')).toBeUndefined();
+
+    getMetadata.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { code: 403 }));
+    await expect(getFirebaseStorage().fileSize('crags/roshka/tiles/opentopo/pack.zip')).rejects.toThrow('Forbidden');
+  });
 });

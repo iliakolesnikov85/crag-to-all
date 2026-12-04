@@ -13,6 +13,9 @@ export {
   initializeFirebase,
 } from './storage';
 
+export { OpenTopoUnavailableError, publishOpenTopoPack, syncOpenTopoTiles } from './opentopoTiles';
+export type { OpenTopoPackStorage, PreparedOpenTopoPack } from './opentopoTiles';
+
 export {
   applyFirebaseEnv,
   BSON,

@@ -16,25 +16,69 @@ import {
   getOfflineManifest,
   isCragOffline,
   type OfflineCragManifest,
+  type OfflineMapTiles,
   type OfflineProgress,
   removeCragOffline,
   syncCragOffline,
 } from '../utils/offline';
 import { formatBytes } from '../utils/formatBytes';
 
+const STATE_UNREADABLE =
+  'Could not read the offline data saved on this device. Reload the page to check what is saved.';
+
+/** Ends the warning sentence after `SyncMessages.savedWithoutFullMap`. */
+const MAP_TILES_PROBLEMS: Record<Exclude<OfflineMapTiles, 'complete'>, string> = {
+  missing: 'the offline map did not download',
+  partial: 'part of the offline map did not save, so some areas will have no map',
+  previous: 'the new offline map did not download, so the map still shows the previous one',
+};
+
 interface DownloadPageProps {
   cragData: CragData;
+}
+
+interface SyncMessages {
+  success: string;
+  /** Starts the warning shown instead of `success` when the map tiles did not fully save. */
+  savedWithoutFullMap: string;
+  logAction: string;
+  fallbackError: string;
 }
 
 type OpStatus =
   | { phase: 'idle' }
   | { phase: 'running'; progress: OfflineProgress | null }
   | { phase: 'success'; message: string }
+  /**
+   * The pack saved, but its map tiles did not fully save. The retry hint is
+   * added when rendering, because it depends on the connection at that time.
+   */
+  | { phase: 'warning'; message: string }
   | { phase: 'error'; message: string };
 
 function formatDate(ts?: number): string {
   if (!ts) return '—';
   return new Date(ts).toLocaleString();
+}
+
+/** The Update button shows only online, so offline the hint asks to connect first. */
+function retryMapHint(online: boolean): string {
+  return online
+    ? 'Tap Update offline data to try again.'
+    : 'Connect to the internet, then tap Update offline data to try again.';
+}
+
+/**
+ * Runs a size or quota read. A failure only hides that number, so it is
+ * logged, not shown: it must not turn a finished download into an error.
+ */
+async function readOrUndefined<T>(what: string, read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (e) {
+    console.warn(`Could not read ${what}:`, e);
+    return undefined;
+  }
 }
 
 const DownloadPage: React.FC<DownloadPageProps> = ({ cragData }) => {
@@ -53,21 +97,36 @@ const DownloadPage: React.FC<DownloadPageProps> = ({ cragData }) => {
   const { needsUpdate, checking, refresh: refreshUpdateStatus } =
     useOfflineUpdateStatus(downloaded ? cragId : undefined);
 
+  // Never throws. When the manifest cannot be read, what is saved is unknown,
+  // so the page says so and shows only Download, which saves or updates the
+  // pack either way. It never claims a copy is up to date, or offers to remove
+  // one, that it could not read.
   const refreshState = useCallback(async () => {
-    const offline = await isCragOffline(cragId);
-    setDownloaded(offline);
-    if (offline) {
-      const m = await getOfflineManifest(cragId);
-      setManifest(m ?? null);
-      const size = await estimateCragOfflineSize(cragId);
-      setPackSize(size);
-    } else {
+    let offline: boolean;
+    let saved: OfflineCragManifest | undefined;
+    try {
+      offline = await isCragOffline(cragId);
+      saved = offline ? await getOfflineManifest(cragId) : undefined;
+    } catch (e) {
+      console.error(`Could not read the offline manifest for crag "${cragId}":`, e);
+      setDownloaded(false);
       setManifest(null);
       setPackSize(undefined);
+      setOp({ phase: 'error', message: STATE_UNREADABLE });
+      return;
     }
-    const est = await estimateStorage();
+    setDownloaded(offline);
+    setManifest(saved ?? null);
+    setPackSize(
+      offline
+        ? await readOrUndefined(`the offline pack size of crag "${cragId}"`, () =>
+            estimateCragOfflineSize(cragId),
+          )
+        : undefined,
+    );
+    const est = await readOrUndefined('device storage', estimateStorage);
     setDeviceFree(
-      est.quota !== undefined && est.usage !== undefined
+      est?.quota !== undefined && est.usage !== undefined
         ? Math.max(0, est.quota - est.usage)
         : undefined,
     );
@@ -85,36 +144,45 @@ const DownloadPage: React.FC<DownloadPageProps> = ({ cragData }) => {
     }
   }, [cragData, online, downloaded, refreshUpdateStatus]);
 
-  const runSyncOp = async (
-    successMessage: string,
-    logAction: string,
-    fallbackError: string,
-  ) => {
+  const runSyncOp = async (messages: SyncMessages) => {
     setOp({ phase: 'running', progress: null });
     try {
-      await syncCragOffline(cragId, (next) => {
+      const { mapTiles } = await syncCragOffline(cragId, (next) => {
         setOp({ phase: 'running', progress: next });
       });
-      setOp({ phase: 'success', message: successMessage });
+      setOp(
+        mapTiles === 'complete'
+          ? { phase: 'success', message: messages.success }
+          : {
+              phase: 'warning',
+              message: `${messages.savedWithoutFullMap}, but ${MAP_TILES_PROBLEMS[mapTiles]}.`,
+            },
+      );
       await refreshState();
     } catch (e) {
-      console.error(`Failed to ${logAction} crag "${cragId}":`, e);
+      console.error(`Failed to ${messages.logAction} crag "${cragId}":`, e);
       setOp({
         phase: 'error',
-        message: e instanceof Error ? e.message : fallbackError,
+        message: e instanceof Error ? e.message : messages.fallbackError,
       });
     }
   };
 
   const handleDownload = () =>
-    runSyncOp(
-      'This crag is ready for offline use.',
-      'download',
-      'Download failed',
-    );
+    runSyncOp({
+      success: 'This crag is ready for offline use.',
+      savedWithoutFullMap: 'Routes and photos are saved for offline use',
+      logAction: 'download',
+      fallbackError: 'Download failed',
+    });
 
   const handleSync = () =>
-    runSyncOp('Offline data updated.', 'sync offline', 'Update failed');
+    runSyncOp({
+      success: 'Offline data updated.',
+      savedWithoutFullMap: 'Routes and photos are updated',
+      logAction: 'sync offline',
+      fallbackError: 'Update failed',
+    });
 
   const handleRemove = async () => {
     if (!online) return;
@@ -155,6 +223,9 @@ const DownloadPage: React.FC<DownloadPageProps> = ({ cragData }) => {
 
         {op.phase === 'success' && (
           <p className="download-tab__success">{op.message}</p>
+        )}
+        {op.phase === 'warning' && (
+          <p className="download-tab__warning">{`${op.message} ${retryMapHint(online)}`}</p>
         )}
         {op.phase === 'error' && (
           <p className="download-tab__error">{op.message}</p>

@@ -29,6 +29,9 @@ jobs:
         # dist/ is gitignored; main resolves to dist, so CI must compile first.
         run: npm run build-shared-firebase
 
+      - name: Test shared-firebase
+        run: npm test --prefix packages/shared-firebase
+
       - name: Cache MongoDB binaries
         uses: actions/cache@v4
         with:
