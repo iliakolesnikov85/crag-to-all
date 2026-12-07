@@ -1,5 +1,6 @@
 import type {
   CragDocument,
+  CragImage,
   CragMapMarker,
   CragMapTrail,
   CragMemberRole,
@@ -30,13 +31,16 @@ export interface CragCreateInput {
 }
 
 export type CragContentPatchInput = Pick<CragDocument, 'version'> &
-  Partial<Pick<CragDocument, 'description' | 'trails' | 'markers'>>;
+  Partial<Pick<CragDocument, 'description' | 'trails' | 'markers' | 'images'>>;
 
 export type CragSettingsPatchInput = Pick<CragDocument, 'version'> &
   Partial<Pick<CragDocument, 'name' | 'published' | 'country'>>;
 
 export type CragPatchInput = Pick<CragDocument, 'version'> &
-  Partial<Pick<CragDocument, 'name' | 'description' | 'trails' | 'markers' | 'published' | 'country'>>;
+  Partial<Pick<
+    CragDocument,
+    'name' | 'description' | 'trails' | 'markers' | 'images' | 'published' | 'country'
+  >>;
 
 export type SectorWriteInput = Omit<Sector, 'id' | 'order' | 'version' | 'updatedAt'>;
 
@@ -61,6 +65,11 @@ export interface SectorPatch {
 export interface ImageUploadResponse {
   imageFile: string;
   storagePath: string;
+}
+
+/** `imageFile` names both the full photo and its thumbnail. See `CragImage`. */
+export interface GalleryImageUploadResponse {
+  imageFile: string;
 }
 
 /** One `crag_members` row as returned by the membership write routes. */
@@ -131,6 +140,8 @@ export interface CragResponse {
   description: DescriptionSection[];
   trails: CragMapTrail[];
   markers: CragMapMarker[];
+  /** Gallery photos in display order. Empty when the crag has none. */
+  images: CragImage[];
   /** True when the stored value is missing. */
   published: boolean;
   /** ISO 3166-1 alpha-2 code. Omitted when the stored crag has none. */
@@ -145,7 +156,10 @@ declare global {
     interface Request {
       /** Set after a verified ID token. Absent on anonymous requests. */
       caller?: AuthCaller;
-      /** Set by the crag-write middleware after the caller is allowed to change this crag. */
+      /**
+       * Set by the crag access middleware after the caller is allowed to change
+       * this crag: its content, or on gallery routes only what the app manages.
+       */
       writableCrag?: CragDocument;
     }
   }

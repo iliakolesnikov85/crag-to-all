@@ -1,14 +1,16 @@
-import { generateGPX } from '@crag-to-all/shared-crag';
+import { cragGalleryImagePath, cragGalleryThumbPath, generateGPX } from '@crag-to-all/shared-crag';
 import cors from 'cors';
 import express, { type Express, type Request, type RequestHandler } from 'express';
 import type { Db } from '@crag-to-all/shared-firebase';
 import { attachAccountProfiles, lookupVerifiedAccount } from './accounts';
 import { cragContentHash } from './contentHash';
+import { processGalleryImage } from './galleryImages';
 import { asyncHandler, errorHandler, forbidden, readOnly, storageFailed, storageUnavailable, unauthorized } from './http';
 import {
   cragImageStoragePath,
   imageUploadMiddleware,
   parseUploadedImage,
+  readUploadedImage,
 } from './images';
 import {
   addSector,
@@ -24,12 +26,25 @@ import {
   patchCrag,
   patchSector,
   replaceSector,
+  requireManagedCrag,
   requireMemberManager,
   requireWritableCrag,
   upsertMember,
 } from './store';
-import type { AuthCaller, AuthDirectory, CragDocument, IdTokenVerifier, ImageStorage, ImageUploadResponse } from './types';
+import type {
+  AuthCaller,
+  AuthDirectory,
+  CragContentPatchInput,
+  CragDocument,
+  GalleryImageUploadResponse,
+  IdTokenVerifier,
+  ImageStorage,
+  ImageUploadResponse,
+} from './types';
 import { parseAccountEmail, parseCragContentPatch, parseCragId, parseCragSettingsPatch, parseCreateCrag, parseMemberRole, parseMemberUserId, parseReplaceSector, parseSectorPatch, parseSectorId, parseSectorWrite } from './validate';
+
+/** Content patch fields the app may send for an extracted crag. */
+const EXTRACTED_CRAG_PATCH_FIELDS: ReadonlySet<string> = new Set(['version', 'images']);
 
 function readBearerToken(header: string | undefined): string | null {
   if (!header) return null;
@@ -83,13 +98,28 @@ function bearerAuth(auth: IdTokenVerifier | undefined, allowAnonymous: boolean):
   });
 }
 
-function requireCragWrite(db: Db): RequestHandler {
+/** Sets `req.writableCrag` once `requireCrag` allows this caller. */
+function requireCragAccess(
+  db: Db,
+  requireCrag: (db: Db, cragId: string, caller: AuthCaller) => Promise<CragDocument>,
+): RequestHandler {
   return asyncHandler(async (req, _res, next) => {
     const caller = loadedCaller(req);
     const cragId = parseCragId(req.params.cragId);
-    req.writableCrag = await requireWritableCrag(db, cragId, caller);
+    req.writableCrag = await requireCrag(db, cragId, caller);
     next();
   });
+}
+
+/** The extract owns an extracted crag's content, so the app may change only its gallery. */
+function assertContentPatchAllowed(crag: CragDocument, patch: CragContentPatchInput): void {
+  if (crag.source !== 'external') return;
+  const touchesExtractedContent = Object.entries(patch).some(
+    ([field, value]) => value !== undefined && !EXTRACTED_CRAG_PATCH_FIELDS.has(field),
+  );
+  if (touchesExtractedContent) {
+    throw readOnly('An extracted crag is read-only');
+  }
 }
 
 /** Creating a crag is superadmin-only. An owner or admin of another crag is not enough. */
@@ -111,7 +141,8 @@ export interface AppOptions {
 export function createApp(db: Db, options: AppOptions = {}): Express {
   const authenticate = bearerAuth(options.auth, false);
   const readCaller = bearerAuth(options.auth, true);
-  const writableCrag = requireCragWrite(db);
+  const writableCrag = requireCragAccess(db, requireWritableCrag);
+  const managedCrag = requireCragAccess(db, requireManagedCrag);
   const app = express();
   app.use(cors());
   app.use(express.json({ limit: '2mb' }));
@@ -179,13 +210,16 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
     }),
   );
 
+  /** Description, trails, markers, and gallery `images`. An extracted crag accepts `images` only. */
   app.patch(
     '/api/crags/:cragId',
     authenticate,
-    writableCrag,
+    managedCrag,
     asyncHandler(async (req, res) => {
       const patch = parseCragContentPatch(req.body);
-      res.json(await patchCrag(db, loadedCrag(req), patch));
+      const crag = loadedCrag(req);
+      assertContentPatchAllowed(crag, patch);
+      res.json(await patchCrag(db, crag, patch));
     }),
   );
 
@@ -287,6 +321,35 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
         imageFile: uploaded.imageFile,
         storagePath,
       };
+      res.status(201).json(body);
+    }),
+  );
+
+  // Stores a gallery photo and its thumbnail. Saving it to the crag is a
+  // separate PATCH of `images`. Extracted crags have galleries too.
+  app.post(
+    '/api/crags/:cragId/gallery',
+    authenticate,
+    managedCrag,
+    imageUploadMiddleware,
+    asyncHandler(async (req, res) => {
+      const cragId = loadedCrag(req)._id;
+      const { buffer } = readUploadedImage(req.file);
+      if (!options.storage) {
+        throw storageUnavailable();
+      }
+      const storage = options.storage;
+      const { imageFile, full, thumb } = await processGalleryImage(buffer);
+      try {
+        await Promise.all([
+          storage.uploadImage(cragGalleryImagePath(cragId, imageFile), full),
+          storage.uploadImage(cragGalleryThumbPath(cragId, imageFile), thumb),
+        ]);
+      } catch (error) {
+        console.error(`Failed to upload gallery image for crag ${cragId}:`, error);
+        throw storageFailed();
+      }
+      const body: GalleryImageUploadResponse = { imageFile };
       res.status(201).json(body);
     }),
   );

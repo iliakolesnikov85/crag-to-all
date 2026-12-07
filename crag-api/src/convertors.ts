@@ -1,4 +1,11 @@
-import type { Crag, CragData, Route, Sector, StoredRoute } from '@crag-to-all/shared-crag';
+import {
+  findTitleImage,
+  type Crag,
+  type CragData,
+  type Route,
+  type Sector,
+  type StoredRoute,
+} from '@crag-to-all/shared-crag';
 import type { CragDocument, CragResponse, SectorDocument, SectorWriteInput } from './types';
 
 /** Long enough for the homepage line clamp to ellipsize, short enough for the catalog. */
@@ -35,6 +42,7 @@ function toPublicRoute(route: StoredRoute): Route {
 
 export function toCrag(doc: CragDocument, sectorCount: number, includeExternalId = false): Crag {
   const description = descriptionExcerpt(doc.description);
+  const titleImage = findTitleImage(doc.images)?.imageFile;
   return {
     id: doc._id,
     cragName: doc.name,
@@ -47,6 +55,7 @@ export function toCrag(doc: CragDocument, sectorCount: number, includeExternalId
     ...(description ? { description } : {}),
     ...(includeExternalId && doc.externalId ? { externalId: doc.externalId } : {}),
     ...(doc.routeStats ? { routeStats: doc.routeStats } : {}),
+    ...(titleImage ? { titleImage } : {}),
   };
 }
 
@@ -59,6 +68,7 @@ export function toCragResponse(doc: CragDocument): CragResponse {
     description: doc.description,
     trails: doc.trails,
     markers: doc.markers,
+    images: doc.images ?? [],
     published: doc.published !== false,
     ...(doc.country ? { country: doc.country } : {}),
     ...(doc.opentopoTilePack ? { opentopoTilePack: doc.opentopoTilePack } : {}),
@@ -93,6 +103,9 @@ export function toCragData(crag: CragDocument, sectors: SectorDocument[]): CragD
     trails: crag.trails,
     markers: crag.markers,
     ...(crag.opentopoTilePack ? { opentopoTilePack: crag.opentopoTilePack } : {}),
+    // Left out when empty, so a crag without photos keeps the content hash it
+    // had before galleries existed and saved offline packs stay current.
+    ...(crag.images?.length ? { images: crag.images } : {}),
     id: crag._id,
     source: crag.source,
     version: crag.version,

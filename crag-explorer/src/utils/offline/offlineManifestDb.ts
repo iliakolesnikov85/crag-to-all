@@ -26,7 +26,13 @@ function openDb(): Promise<IDBDatabase> {
 export interface OfflineCragManifest {
   cragId: string;
   cragName: string;
+  /** Topo images saved in the pack (sector and route `imageFile`s). */
   imageFiles: string[];
+  /**
+   * Gallery thumbnails saved in the pack: the cover's, when the crag has one.
+   * Absent on packs saved before galleries existed.
+   */
+  galleryThumbFiles?: string[];
   downloadedAt: number;
   lastSyncedAt: number;
   /**

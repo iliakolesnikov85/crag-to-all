@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { MdCloudOff } from 'react-icons/md';
 import {
@@ -19,6 +19,9 @@ import OfflineStatusBadge, {
 } from '../components/OfflineStatusBadge';
 import UnpublishedBadge from '../components/UnpublishedBadge';
 import { countryFlagUrl } from '../components/editors/countryFlags';
+import { getCragGalleryThumbUrl } from '../utils/firebaseStorage';
+
+const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`.replace(/\/{2,}/g, '/');
 
 interface HomepageProps {
   crags: Crag[];
@@ -33,7 +36,7 @@ interface CountryGroup {
   crags: Crag[];
 }
 
-const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`.replace(/\/{2,}/g, '/');
+type CardImageCrag = Pick<Crag, 'id' | 'titleImage'>;
 
 function resolveBadgeState(
   isDownloaded: boolean,
@@ -44,11 +47,31 @@ function resolveBadgeState(
   return 'saved';
 }
 
-function handleTitleImageError(e: React.SyntheticEvent<HTMLImageElement>) {
-  const img = e.currentTarget;
-  if (img.dataset.fallbackApplied === 'true') return;
-  img.dataset.fallbackApplied = 'true';
-  img.src = assetUrl('icon.svg');
+/**
+ * Card images to try in order: the gallery cover's thumbnail, then the app
+ * icon. Offline, the cover loads only for a crag whose pack is saved.
+ */
+function cardImageSources(crag: CardImageCrag): string[] {
+  return [
+    ...(crag.titleImage ? [getCragGalleryThumbUrl(crag.id, crag.titleImage)] : []),
+    assetUrl('icon.svg'),
+  ];
+}
+
+/** Give it a `key` per crag and cover, so a new cover starts from its first source. */
+function CragCardImage({ crag }: { crag: CardImageCrag }) {
+  const sources = cardImageSources(crag);
+  const last = sources.length - 1;
+  const [failed, setFailed] = useState(0);
+  return (
+    <img
+      className="crag-card__bg"
+      src={sources[Math.min(failed, last)]}
+      alt=""
+      decoding="async"
+      onError={() => setFailed((count) => Math.min(count + 1, last))}
+    />
+  );
 }
 
 /** Last label of a hostname, such as "ge" from "roshkaclimb.ge". */
@@ -141,13 +164,7 @@ const Homepage: React.FC<HomepageProps> = ({ crags }) => {
               const cardContent = (
                 <>
                   <div className="crag-card__media">
-                    <img
-                      className="crag-card__bg"
-                      src={assetUrl(`images/titles/${crag.id}.jpg`)}
-                      alt=""
-                      decoding="async"
-                      onError={handleTitleImageError}
-                    />
+                    <CragCardImage key={`${crag.id}:${crag.titleImage ?? ''}`} crag={crag} />
                     <div className="crag-card__overlay" aria-hidden="true" />
                     <h3 className="crag-name">{crag.cragName}</h3>
                   </div>

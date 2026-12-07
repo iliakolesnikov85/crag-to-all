@@ -1,5 +1,6 @@
 import type {
   CragMapMarker,
+  CragImage,
   CragMapTrail,
   CragRouteStats,
   CragSource,
@@ -30,6 +31,8 @@ export interface CragDocument {
    */
   country?: string;
   opentopoTilePack?: OpenTopoTilePackInfo;
+  /** Gallery photos in display order. Absent on documents that never had one. */
+  images?: CragImage[];
   /** Upstream crag id. A superadmin catalog includes it. Other responses omit it. */
   externalId?: string;
   /**

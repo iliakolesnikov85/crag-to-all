@@ -2,6 +2,8 @@ import exifr from 'exifr';
 import type { LatLng } from '../types';
 
 const MAX_TOPO_IMAGE_BYTES = 10 * 1024 * 1024;
+/** File picker `accept` for the types `validateTopoFile` lets through. */
+const TOPO_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 const TOPO_TYPE_ERROR = 'Use a JPEG, PNG, WebP, or GIF image.';
 const TOPO_SIZE_ERROR = 'Image must be 10 MB or smaller.';
 
@@ -29,7 +31,7 @@ function isSupportedImage(bytes: Uint8Array): boolean {
 
 export type TopoValidation = TopoValidationSuccess | TopoValidationFailure;
 
-export { MAX_TOPO_IMAGE_BYTES, TOPO_SIZE_ERROR, TOPO_TYPE_ERROR };
+export { MAX_TOPO_IMAGE_BYTES, TOPO_ACCEPT, TOPO_SIZE_ERROR, TOPO_TYPE_ERROR };
 
 /** Reject anything the image API will not store. The limit is 10 MB. */
 export async function validateTopoFile(file: File): Promise<TopoValidation> {

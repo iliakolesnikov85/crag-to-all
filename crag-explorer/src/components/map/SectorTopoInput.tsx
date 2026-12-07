@@ -1,8 +1,7 @@
 import React from 'react';
 import { MdAddPhotoAlternate } from 'react-icons/md';
+import { TOPO_ACCEPT } from '../../utils/topoImage';
 import './SectorTopoInput.scss';
-
-const TOPO_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 
 interface SectorTopoInputProps {
   disabled?: boolean;

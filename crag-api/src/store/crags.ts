@@ -66,6 +66,29 @@ async function loadRouteStatsByCrag(db: Db): Promise<Map<string, CragRouteStats>
   );
 }
 
+/** A hidden crag is not found when this caller cannot read it. */
+async function loadReadableCrag(
+  db: Db,
+  cragId: string,
+  caller: AuthCaller,
+): Promise<CragDocument> {
+  const crag = await loadCrag(db, cragId);
+  if (!(await canReadCrag(db, crag, caller))) throw notFound('crag');
+  return crag;
+}
+
+/** A superadmin, or a `crag_members` owner or admin of this crag. */
+async function requireManager(
+  db: Db,
+  crag: CragDocument,
+  caller: AuthCaller,
+): Promise<CragDocument> {
+  if (caller.superadmin || (await hasWriteMembership(db, crag._id, caller.uid))) {
+    return crag;
+  }
+  throw forbidden();
+}
+
 function duplicateKeyField(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('keyPattern' in error)) return undefined;
   const pattern = (error as { keyPattern?: unknown }).keyPattern;
@@ -167,6 +190,20 @@ export async function getAssembledCrag(
 }
 
 /**
+ * The crag exists and this caller manages it: a superadmin, or a
+ * `crag_members` owner or admin. Any source, extracted crags included.
+ * Used for what the app owns on every crag, such as the gallery.
+ * A hidden crag is not found when this caller cannot read it.
+ */
+export async function requireManagedCrag(
+  db: Db,
+  cragId: string,
+  caller: AuthCaller,
+): Promise<CragDocument> {
+  return requireManager(db, await loadReadableCrag(db, cragId, caller), caller);
+}
+
+/**
  * The crag exists and this caller may change its content.
  * A hidden crag is not found when this caller cannot read it.
  * An extracted crag is read-only for every role that can see it.
@@ -177,15 +214,11 @@ export async function requireWritableCrag(
   cragId: string,
   caller: AuthCaller,
 ): Promise<CragDocument> {
-  const crag = await loadCrag(db, cragId);
-  if (!(await canReadCrag(db, crag, caller))) throw notFound('crag');
+  const crag = await loadReadableCrag(db, cragId, caller);
   if (crag.source === 'external') {
     throw readOnly('An extracted crag is read-only');
   }
-  if (caller.superadmin || (await hasWriteMembership(db, cragId, caller.uid))) {
-    return crag;
-  }
-  throw forbidden();
+  return requireManager(db, crag, caller);
 }
 
 export async function patchCrag(
@@ -205,6 +238,7 @@ export async function patchCrag(
   if (patch.description !== undefined) $set.description = patch.description;
   if (patch.trails !== undefined) $set.trails = patch.trails;
   if (patch.markers !== undefined) $set.markers = patch.markers;
+  if (patch.images !== undefined) $set.images = patch.images;
 
   const updated = await cragsCol(db).findOneAndUpdate(
     { _id: cragId, version: patch.version },

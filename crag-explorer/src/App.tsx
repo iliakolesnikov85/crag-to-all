@@ -19,6 +19,7 @@ import {
   RoutesPage,
   MapPage,
   DescriptionPage,
+  PhotosPage,
   SectorPage,
   RoutePage,
   DownloadPage,
@@ -96,6 +97,10 @@ const CRAG_PAGES: readonly CragPage[] = [
     render: (cragData) => (
       <DescriptionPage description={cragData.description} version={cragData.version} />
     ),
+  },
+  {
+    path: '/photos',
+    render: (cragData) => <PhotosPage images={cragData.images ?? []} version={cragData.version} />,
   },
   { path: '/download', render: (cragData) => <DownloadPage cragData={cragData} /> },
   { path: '/authors', render: () => <AuthorsPage /> },

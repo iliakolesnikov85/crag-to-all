@@ -1,3 +1,4 @@
+import { findTitleImage } from '@crag-to-all/shared-crag';
 import { CragData } from '../../types';
 
 /** Collect unique image filenames from crag data. */
@@ -14,6 +15,15 @@ export function collectCragImageFiles(data: CragData): string[] {
     }
   }
   return Array.from(files);
+}
+
+/**
+ * Gallery thumbnails an offline pack saves: only the cover's, which the
+ * homepage card and the gallery show. Other gallery photos need a connection.
+ */
+export function collectCragGalleryThumbFiles(data: Pick<CragData, 'images'>): string[] {
+  const cover = findTitleImage(data.images);
+  return cover ? [cover.imageFile] : [];
 }
 
 export function getOfflineCacheName(cragId: string): string {

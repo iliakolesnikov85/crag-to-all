@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildHomepageSeo, renderHeadTags } from '@crag-to-all/shared-crag';
@@ -12,6 +12,7 @@ import {
   setNavigatorOnLine,
 } from '../test/helpers';
 import type { Crag } from '../types';
+import { getCragGalleryThumbUrl } from '../utils/firebaseStorage';
 import {
   putOfflineManifest,
   type OfflineCragManifest,
@@ -114,6 +115,44 @@ describe('Homepage offline disable', () => {
       screen.getByText('Other Crag').closest('.crag-card__link'),
     ).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText(/You are offline/i)).toBeInTheDocument();
+  });
+});
+
+describe('Homepage card image', () => {
+  const COVER = `${'c'.repeat(64)}.webp`;
+
+  function cardImage(name: string): HTMLImageElement {
+    const image = screen.getByText(name).closest('.crag-card')?.querySelector('img.crag-card__bg');
+    if (!(image instanceof HTMLImageElement)) throw new Error(`no card image for ${name}`);
+    return image;
+  }
+
+  function renderCards(list: Crag[]) {
+    render(
+      <AppOnlineProvider>
+        <MemoryRouter>
+          <Homepage crags={list} />
+        </MemoryRouter>
+      </AppOnlineProvider>,
+    );
+  }
+
+  it("shows the gallery cover's thumbnail when the crag has one", () => {
+    renderCards([{ ...DOWNLOADED, titleImage: COVER }, UNDOWNLOADED]);
+
+    expect(cardImage('Test Crag').getAttribute('src')).toBe(
+      getCragGalleryThumbUrl(SAMPLE_CRAG_ID, COVER),
+    );
+    expect(cardImage('Other Crag').getAttribute('src')).toBe('/icon.svg');
+  });
+
+  it('falls back to the app icon when the cover fails to load', () => {
+    renderCards([{ ...DOWNLOADED, titleImage: COVER }]);
+
+    fireEvent.error(cardImage('Test Crag'));
+    expect(cardImage('Test Crag').getAttribute('src')).toBe('/icon.svg');
+    fireEvent.error(cardImage('Test Crag'));
+    expect(cardImage('Test Crag').getAttribute('src')).toBe('/icon.svg');
   });
 });
 

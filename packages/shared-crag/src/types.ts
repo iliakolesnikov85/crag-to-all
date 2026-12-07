@@ -8,6 +8,9 @@ export const CRAG_MAP_MARKER_TYPES = [
 
 export const CRAG_SOURCES = ['external', 'explorer'] as const;
 
+/** `title`: the crag's cover photo. See `CragImage`. */
+export const CRAG_IMAGE_TYPES = ['title'] as const;
+
 export const ROUTE_TYPES = [
   'Boulder',
   'Sport',
@@ -29,6 +32,8 @@ export const CRAG_DATA_PROTOCOL = 3;
 export type CragMapMarkerType = (typeof CRAG_MAP_MARKER_TYPES)[number];
 
 export type CragSource = (typeof CRAG_SOURCES)[number];
+
+export type CragImageType = (typeof CRAG_IMAGE_TYPES)[number];
 
 export type RouteType = (typeof ROUTE_TYPES)[number];
 
@@ -124,6 +129,21 @@ export interface Image {
   imageFile: string;
 }
 
+/**
+ * A photo in the crag's gallery. crag-api stores a full-size copy under
+ * `crags/<cragId>/images/` and a thumbnail under `crags/<cragId>/images/thumbs/`,
+ * both named `imageFile`.
+ */
+export interface CragImage {
+  /** `<64 random hex digits>.webp`, new for every upload. */
+  imageFile: string;
+  /**
+   * `title` marks the crag's cover: the homepage card shows it and the offline
+   * pack saves its thumbnail. At most one image of a crag has it.
+   */
+  type?: CragImageType;
+}
+
 export interface CragMapTrail {
   name: string;
   color: string;
@@ -167,6 +187,11 @@ export interface CragData {
   trails?: CragMapTrail[];
   markers?: CragMapMarker[];
   opentopoTilePack?: OpenTopoTilePackInfo;
+  /**
+   * Gallery photos in display order. Absent when the crag has none, and on
+   * offline packs saved before galleries existed.
+   */
+  images?: CragImage[];
   version?: number;
   updatedAt?: string;
   /**
@@ -212,4 +237,9 @@ export interface Crag {
    * Older cached catalogs omit it.
    */
   routeStats?: CragRouteStats;
+  /**
+   * `imageFile` of the crag's cover photo (see `CragImage`). Present on
+   * catalog responses when the crag has one.
+   */
+  titleImage?: string;
 }

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { canEditCrag, canManageMembers } from '../api/permissions';
+import { canEditCrag, canManageCrag, canManageMembers } from '../api/permissions';
 import type { CragSource } from '../types';
 import { getAuthAccount, isAuthReady, subscribeAuth, type AuthAccount } from './session';
 
@@ -16,6 +16,12 @@ export function useAuthReady(): boolean {
 export function useCanEditCrag(crag: { id: string; source?: CragSource }): boolean {
   useAuthSession();
   return canEditCrag(crag);
+}
+
+/** Subscribe to the signed-in user, then apply the gallery and members-list rules. */
+export function useCanManageCrag(cragId: string): boolean {
+  useAuthSession();
+  return canManageCrag(cragId);
 }
 
 /** Subscribe to the signed-in user, then apply membership write rules. */

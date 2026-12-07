@@ -48,7 +48,7 @@ flowchart LR
   api --> auth
   api --> mongo
   api --> storage
-  api --- roles["Anyone can read. Owner, admin, or superadmin can edit an explorer crag. Superadmin creates crags and sets roles. An external crag is read-only."]
+  api --- roles["Anyone can read. Owner, admin, or superadmin can edit an explorer crag. Superadmin creates crags and sets roles. An external crag is read-only except its photos and members."]
 ```
 
 The Frontend is [`crag-explorer`](crag-explorer/) on Firebase Hosting. The API is [`crag-api`](crag-api/) on Firebase App Hosting. The Frontend signs in with Firebase Auth. The API checks that ID token. The superadmin flag is a custom claim on the Auth user. Owner and admin are rows in MongoDB `crag_members`.
@@ -108,7 +108,7 @@ cd crag-explorer
 npm run dev-local
 ```
 
-See [`crag-api/README.md`](crag-api/README.md) and [`crag-explorer/README.md`](crag-explorer/README.md). `dev-local` signs in against the Auth emulator. Writes send that Firebase ID token as a bearer token. Reads stay anonymous. The explorer still shows edit controls for every signed-in user. The API allows an explorer-crag change when the ID token custom claim `superadmin` is boolean `true`, or when that user is an owner or admin. Extracted crags stay read-only. A production explorer build signs in against Firebase Authentication when the web config is set. Phone auth stays off, and the project must not be upgraded to Identity Platform. Set `VITE_API_BASE_URL` (no trailing slash) on production builds once the API is public. Image upload uses the Storage emulator via Admin SDK.
+See [`crag-api/README.md`](crag-api/README.md) and [`crag-explorer/README.md`](crag-explorer/README.md). `dev-local` signs in against the Auth emulator. Writes send that Firebase ID token as a bearer token. Reads stay anonymous. The explorer still shows edit controls for every signed-in user. The API allows an explorer-crag change when the ID token custom claim `superadmin` is boolean `true`, or when that user is an owner or admin. Extracted crags stay read-only, except their gallery photos and members, which their owners and admins manage like on an explorer crag. A production explorer build signs in against Firebase Authentication when the web config is set. Phone auth stays off, and the project must not be upgraded to Identity Platform. Set `VITE_API_BASE_URL` (no trailing slash) on production builds once the API is public. Image upload uses the Storage emulator via Admin SDK.
 
 ## Build
 

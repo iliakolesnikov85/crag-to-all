@@ -171,7 +171,7 @@ const DownloadPage: React.FC<DownloadPageProps> = ({ cragData }) => {
   const handleDownload = () =>
     runSyncOp({
       success: 'This crag is ready for offline use.',
-      savedWithoutFullMap: 'Routes and photos are saved for offline use',
+      savedWithoutFullMap: 'Routes and topo images are saved for offline use',
       logAction: 'download',
       fallbackError: 'Download failed',
     });
@@ -179,7 +179,7 @@ const DownloadPage: React.FC<DownloadPageProps> = ({ cragData }) => {
   const handleSync = () =>
     runSyncOp({
       success: 'Offline data updated.',
-      savedWithoutFullMap: 'Routes and photos are updated',
+      savedWithoutFullMap: 'Routes and topo images are updated',
       logAction: 'sync offline',
       fallbackError: 'Update failed',
     });

@@ -1,24 +1,20 @@
 import type { Db, Filter } from '@crag-to-all/shared-firebase';
-import { forbidden, isDuplicateKeyError, notFound, readOnly } from '../http';
+import { forbidden, isDuplicateKeyError, notFound } from '../http';
 import type { AuthCaller, CragMemberDocument, CragMemberResponse, CragMemberRole } from '../types';
 import { canReadCrag } from './access';
 import { cragsCol, membersCol } from './collections';
 
 /**
- * The crag must exist and be an explorer crag.
+ * The crag must exist. Explorer and extracted crags both have members.
  * A hidden crag is not found when this caller cannot read it.
- * Extracted crags stay read-only for every role that can see them.
  */
-async function requireExplorerCrag(db: Db, cragId: string, caller: AuthCaller): Promise<void> {
+async function requireReadableCrag(db: Db, cragId: string, caller: AuthCaller): Promise<void> {
   const crag = await cragsCol(db).findOne(
     { _id: cragId },
-    { projection: { source: 1, published: 1 } },
+    { projection: { published: 1 } },
   );
   if (!crag) throw notFound('crag');
   if (!(await canReadCrag(db, crag, caller))) throw notFound('crag');
-  if (crag.source === 'external') {
-    throw readOnly('An extracted crag is read-only');
-  }
 }
 
 async function requireMemberRole(
@@ -27,7 +23,7 @@ async function requireMemberRole(
   caller: AuthCaller,
   roles: readonly CragMemberRole[],
 ): Promise<void> {
-  await requireExplorerCrag(db, cragId, caller);
+  await requireReadableCrag(db, cragId, caller);
   if (caller.superadmin) return;
   const member = await membersCol(db).findOne(
     { cragId, userId: caller.uid },

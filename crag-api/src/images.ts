@@ -40,6 +40,13 @@ export const imageUploadMiddleware: RequestHandler = (req, res, next) => {
   upload.single(IMAGE_FIELD_NAME)(req, res, next);
 };
 
+/** An uploaded file whose first bytes match a supported image type. */
+export interface UploadedImage {
+  buffer: Buffer;
+  ext: string;
+  contentType: string;
+}
+
 export interface ParsedImageUpload {
   buffer: Buffer;
   imageFile: string;
@@ -50,7 +57,11 @@ export function cragImageStoragePath(cragId: string, imageFile: string): string 
   return cragStoragePath(cragId, 'topo-images', imageFile);
 }
 
-export function parseUploadedImage(file: Express.Multer.File | undefined): ParsedImageUpload {
+/**
+ * Checks the multipart `image` file of an upload route: present, and a JPEG,
+ * PNG, WebP, or GIF by its magic bytes. The client's name and type are ignored.
+ */
+export function readUploadedImage(file: Express.Multer.File | undefined): UploadedImage {
   if (!file?.buffer?.length) {
     throw badRequest('multipart field "image" with an image file is required');
   }
@@ -58,9 +69,15 @@ export function parseUploadedImage(file: Express.Multer.File | undefined): Parse
   if (!detected) {
     throw badRequest('image must be a JPEG, PNG, WebP, or GIF file');
   }
+  return { buffer: file.buffer, ...detected };
+}
+
+/** A topo upload, stored byte for byte and named by the SHA-256 of its bytes. */
+export function parseUploadedImage(file: Express.Multer.File | undefined): ParsedImageUpload {
+  const image = readUploadedImage(file);
   return {
-    buffer: file.buffer,
-    imageFile: hashedImageFileName(file.buffer, detected.ext),
-    contentType: detected.contentType,
+    buffer: image.buffer,
+    imageFile: hashedImageFileName(image.buffer, image.ext),
+    contentType: image.contentType,
   };
 }

@@ -55,6 +55,10 @@ index.json
 crags/
 ├── roshka/
 │   ├── roshka.json
+│   ├── images/                 # gallery photos, WebP, max 2048 px (crag-api)
+│   │   ├── 0a1b….webp
+│   │   └── thumbs/
+│   │       └── 0a1b….webp      # same name, max 800 px
 │   └── topo-images/
 │       ├── abc123.jpg
 │       └── def456.jpg

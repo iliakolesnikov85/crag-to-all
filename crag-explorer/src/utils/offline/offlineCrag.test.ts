@@ -12,6 +12,8 @@ import {
 } from '../../test/fixtures/cragData';
 import { jsonResponse, okResponse, requestUrl, setNavigatorOnLine } from '../../test/helpers';
 import {
+  getCragGalleryImageUrl,
+  getCragGalleryThumbUrl,
   getCragImageUrl,
   getCragOpenTopoPackUrl,
 } from '../firebaseStorage';
@@ -651,6 +653,88 @@ describe('syncCragOffline', () => {
     expect(await cache.match(staleUrl)).toBeDefined();
     const saved = await getOfflineManifest(SAMPLE_CRAG_ID);
     expect(saved?.imageFiles).toEqual([STALE_IMAGE_FILE, SAMPLE_IMAGE_FILE]);
+  });
+
+  describe('gallery cover', () => {
+    const COVER = `${'c'.repeat(64)}.webp`;
+    const OTHER = `${'d'.repeat(64)}.webp`;
+    const OLD_COVER = `${'e'.repeat(64)}.webp`;
+
+    function withGallery(cover: string): CragData {
+      const data = withHash(sampleCragData);
+      data.images = [{ imageFile: OTHER }, { imageFile: cover, type: 'title' }];
+      return data;
+    }
+
+    function serveThumbs(url: string): Promise<Response> | null {
+      return [COVER, OTHER, OLD_COVER].some((file) => url === getCragGalleryThumbUrl(SAMPLE_CRAG_ID, file))
+        ? Promise.resolve(okResponse('thumb'))
+        : null;
+    }
+
+    it("saves the cover's thumbnail and no other gallery file", async () => {
+      const fetched = mockSyncFetches(withGallery(COVER), { extra: serveThumbs });
+
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+      expect(await cache.match(getCragGalleryThumbUrl(SAMPLE_CRAG_ID, COVER))).toBeDefined();
+      expect(fetched).not.toContain(getCragGalleryThumbUrl(SAMPLE_CRAG_ID, OTHER));
+      expect(fetched).not.toContain(getCragGalleryImageUrl(SAMPLE_CRAG_ID, COVER));
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.galleryThumbFiles).toEqual([COVER]);
+    });
+
+    it('swaps the saved thumbnail when the cover changes', async () => {
+      const oldUrl = getCragGalleryThumbUrl(SAMPLE_CRAG_ID, OLD_COVER);
+      const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+      await cache.put(oldUrl, okResponse('old'));
+      await cache.put(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE), okResponse('keep'));
+      await putOfflineManifest(
+        manifest({
+          imageFiles: [SAMPLE_IMAGE_FILE],
+          galleryThumbFiles: [OLD_COVER],
+          contentHash: 'previous',
+        }),
+      );
+
+      const fetched = mockSyncFetches(withGallery(COVER), { extra: serveThumbs });
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(fetched).toContain(getCragGalleryThumbUrl(SAMPLE_CRAG_ID, COVER));
+      expect(fetched).not.toContain(getCragImageUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE));
+      expect(await cache.match(oldUrl)).toBeUndefined();
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.galleryThumbFiles).toEqual([COVER]);
+    });
+
+    it('saves the pack without a missing cover thumbnail, then tries it again', async () => {
+      const coverUrl = getCragGalleryThumbUrl(SAMPLE_CRAG_ID, COVER);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mockSyncFetches(withGallery(COVER), {
+        extra: (url) => (url === coverUrl ? Promise.resolve(new Response('nope', { status: 404 })) : null),
+      });
+
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(await cachedJson()).toBeDefined();
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.galleryThumbFiles).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(COVER), expect.any(Error));
+
+      const fetched = mockSyncFetches(withGallery(COVER), { extra: serveThumbs });
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(fetched).toContain(coverUrl);
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.galleryThumbFiles).toEqual([COVER]);
+    });
+
+    it('adds the cover to a pack saved before galleries existed', async () => {
+      await putOfflineManifest(manifest({ imageFiles: [SAMPLE_IMAGE_FILE], contentHash: 'previous' }));
+
+      const fetched = mockSyncFetches(withGallery(COVER), { extra: serveThumbs });
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(fetched).toContain(getCragGalleryThumbUrl(SAMPLE_CRAG_ID, COVER));
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.galleryThumbFiles).toEqual([COVER]);
+    });
   });
 
   it('saves the hash once the tile pack is complete', async () => {

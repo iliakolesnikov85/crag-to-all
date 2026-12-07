@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { CRAG_DATA_PROTOCOL } from '@crag-to-all/shared-crag';
+import { CRAG_DATA_PROTOCOL, CRAG_IMAGE_FILE_PATTERN, MAX_CRAG_IMAGES } from '@crag-to-all/shared-crag';
 import { type Db, MongoClient } from '@crag-to-all/shared-firebase';
 import type { Express } from 'express';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
-import { IMAGE_FIELD_NAME } from './images';
+import { IMAGE_FIELD_NAME, MAX_IMAGE_BYTES } from './images';
 import { ensureIndexes, refreshAllRouteStats } from './store';
 import type { AuthAccountProfile, AuthCaller, AuthDirectory, IdTokenVerifier, ImageStorage } from './types';
 
@@ -1834,7 +1834,7 @@ describe('crag-api', () => {
     expect(res.body).toEqual({ error: 'forbidden' });
   });
 
-  it('keeps membership routes read-only on an extracted crag', async () => {
+  it('manages members of an extracted crag with the same role rules', async () => {
     await db.collection('crags').insertOne({
       _id: 'roshka',
       name: 'Roshka',
@@ -1846,45 +1846,65 @@ describe('crag-api', () => {
       version: 1,
       updatedAt: new Date(),
     });
-    await db.collection('crag_members').insertOne({
-      cragId: 'roshka',
-      userId: 'owner-user',
-      role: 'owner',
-    });
-    const readOnlyBody = {
-      error: 'read_only',
-      message: 'An extracted crag is read-only',
-    };
-
-    const listed = await write().get('/api/crags/roshka/members');
-    expect(listed.status).toBe(403);
-    expect(listed.body).toEqual(readOnlyBody);
-
-    const lookup = await write().get('/api/crags/roshka/accounts').query({ email: 'owner@example.com' });
-    expect(lookup.status).toBe(403);
-    expect(lookup.body).toEqual(readOnlyBody);
-
-    const granted = await write().put('/api/crags/roshka/members/owner-a').send({ role: 'owner' });
-    expect(granted.status).toBe(403);
-    expect(granted.body).toEqual(readOnlyBody);
-
-    const removed = await write().delete('/api/crags/roshka/members/owner-user');
-    expect(removed.status).toBe(403);
-    expect(removed.body).toEqual(readOnlyBody);
-
-    const ownerApp = appFor({
-      uid: 'owner-user',
-      email: 'owner@example.com',
+    const authz = { Authorization: 'Bearer member-token' };
+    const callerFor = (uid: string): AuthCaller => ({
+      uid,
+      email: `${uid}@example.com`,
       emailVerified: true,
       superadmin: false,
     });
-    const ownerList = await request(ownerApp)
-      .get('/api/crags/roshka/members')
-      .set('Authorization', 'Bearer owner-token');
-    expect(ownerList.status).toBe(403);
-    expect(ownerList.body).toEqual(readOnlyBody);
 
-    expect(await db.collection('crag_members').countDocuments()).toBe(1);
+    const grantedOwner = await write().put('/api/crags/roshka/members/owner-user').send({ role: 'owner' });
+    expect(grantedOwner.status).toBe(200);
+    expect(grantedOwner.body).toEqual({ userId: 'owner-user', role: 'owner' });
+
+    const ownerApp = appFor(callerFor('owner-user'));
+    const grantedAdmin = await request(ownerApp)
+      .put('/api/crags/roshka/members/admin-user')
+      .set(authz)
+      .send({ role: 'admin' });
+    expect(grantedAdmin.status).toBe(200);
+
+    const ownerList = await request(ownerApp).get('/api/crags/roshka/members').set(authz);
+    expect(ownerList.status).toBe(200);
+    expect(ownerList.body).toEqual([
+      listedMember('admin-user', 'admin'),
+      listedMember('owner-user', 'owner'),
+    ]);
+
+    // The lookup gets past the crag check; this app has no account directory.
+    const lookup = await request(ownerApp)
+      .get('/api/crags/roshka/accounts')
+      .query({ email: 'someone@example.com' })
+      .set(authz);
+    expect(lookup.status).toBe(503);
+
+    const adminApp = appFor(callerFor('admin-user'));
+    const adminList = await request(adminApp).get('/api/crags/roshka/members').set(authz);
+    expect(adminList.status).toBe(200);
+    const adminGrant = await request(adminApp)
+      .put('/api/crags/roshka/members/other-user')
+      .set(authz)
+      .send({ role: 'admin' });
+    expect(adminGrant.status).toBe(403);
+    expect(adminGrant.body).toEqual({ error: 'forbidden' });
+
+    const ownerPromotes = await request(ownerApp)
+      .put('/api/crags/roshka/members/admin-user')
+      .set(authz)
+      .send({ role: 'owner' });
+    expect(ownerPromotes.status).toBe(403);
+
+    const strangerList = await request(appFor(callerFor('stranger')))
+      .get('/api/crags/roshka/members')
+      .set(authz);
+    expect(strangerList.status).toBe(403);
+
+    const removed = await request(ownerApp)
+      .delete('/api/crags/roshka/members/admin-user')
+      .set(authz);
+    expect(removed.status).toBe(204);
+    expect(await db.collection('crag_members').countDocuments({ cragId: 'roshka' })).toBe(1);
   });
 
   it('returns 404 for membership routes when the crag is missing', async () => {
@@ -2248,6 +2268,258 @@ describe('crag-api', () => {
       .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'wall.png', contentType: 'image/png' });
     expect(failed.status).toBe(502);
     expect(failed.body.error).toBe('storage_failed');
+  });
+
+  describe('gallery images', () => {
+    const PHOTO_A = `${'a'.repeat(64)}.webp`;
+    const PHOTO_B = `${'b'.repeat(64)}.webp`;
+
+    function isWebp(data: Buffer | undefined): boolean {
+      return data?.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP';
+    }
+
+    it('stores a full WebP and a thumbnail under crags/{cragId}/images/', async () => {
+      await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+
+      const res = await write()
+        .post('/api/crags/roshka/gallery')
+        .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'view.jpg', contentType: 'image/jpeg' });
+
+      expect(res.status).toBe(201);
+      const { imageFile } = res.body as { imageFile: string };
+      expect(imageFile).toMatch(CRAG_IMAGE_FILE_PATTERN);
+      expect([...uploaded.keys()].sort()).toEqual([
+        `crags/roshka/images/${imageFile}`,
+        `crags/roshka/images/thumbs/${imageFile}`,
+      ]);
+      expect(isWebp(uploaded.get(`crags/roshka/images/${imageFile}`))).toBe(true);
+      expect(isWebp(uploaded.get(`crags/roshka/images/thumbs/${imageFile}`))).toBe(true);
+    });
+
+    it('rejects a gallery upload that is not an image, too large, or for a missing crag', async () => {
+      await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+
+      const notImage = await write()
+        .post('/api/crags/roshka/gallery')
+        .attach(IMAGE_FIELD_NAME, Buffer.from('hello'), {
+          filename: 'notes.txt',
+          contentType: 'text/plain',
+        });
+      expect(notImage.status).toBe(400);
+
+      const tooLarge = await write()
+        .post('/api/crags/roshka/gallery')
+        .attach(IMAGE_FIELD_NAME, Buffer.alloc(MAX_IMAGE_BYTES + 1), {
+          filename: 'huge.jpg',
+          contentType: 'image/jpeg',
+        });
+      expect(tooLarge.status).toBe(413);
+      expect(tooLarge.body.error).toBe('payload_too_large');
+
+      const missingCrag = await write()
+        .post('/api/crags/missing/gallery')
+        .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'view.png', contentType: 'image/png' });
+      expect(missingCrag.status).toBe(404);
+      expect(uploaded.size).toBe(0);
+    });
+
+    describe('on an extracted crag', () => {
+      const authz = { Authorization: 'Bearer member-token' };
+      const readOnlyBody = { error: 'read_only', message: 'An extracted crag is read-only' };
+
+      function memberApp(uid: string) {
+        return createApp(db, {
+          storage,
+          auth: {
+            async verifyIdToken() {
+              return { uid, email: `${uid}@example.com`, emailVerified: true, superadmin: false };
+            },
+          },
+        });
+      }
+
+      beforeEach(async () => {
+        await db.collection('crags').insertOne({
+          _id: 'roshka',
+          name: 'Roshka',
+          source: 'external',
+          protocolVersion: 1,
+          description: [],
+          trails: [],
+          markers: [],
+          version: 1,
+          updatedAt: new Date(),
+        });
+        await db.collection('crag_members').insertMany([
+          { cragId: 'roshka', userId: 'owner-user', role: 'owner' },
+          { cragId: 'roshka', userId: 'admin-user', role: 'admin' },
+        ]);
+      });
+
+      it('lets an owner or admin upload a gallery photo', async () => {
+        const imageFiles: string[] = [];
+        for (const uid of ['owner-user', 'admin-user']) {
+          const res = await request(memberApp(uid))
+            .post('/api/crags/roshka/gallery')
+            .set(authz)
+            .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'view.png', contentType: 'image/png' });
+          expect(res.status).toBe(201);
+          expect(res.body.imageFile).toMatch(CRAG_IMAGE_FILE_PATTERN);
+          imageFiles.push(res.body.imageFile);
+        }
+        expect([...uploaded.keys()].sort()).toEqual(
+          imageFiles
+            .flatMap((imageFile) => [
+              `crags/roshka/images/${imageFile}`,
+              `crags/roshka/images/thumbs/${imageFile}`,
+            ])
+            .sort(),
+        );
+      });
+
+      it('refuses a gallery upload from a signed-in user who is not a member', async () => {
+        const res = await request(memberApp('stranger'))
+          .post('/api/crags/roshka/gallery')
+          .set(authz)
+          .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'view.png', contentType: 'image/png' });
+        expect(res.status).toBe(403);
+        expect(res.body).toEqual({ error: 'forbidden' });
+        expect(uploaded.size).toBe(0);
+      });
+
+      it('saves an images-only PATCH from an admin, an owner, or a superadmin', async () => {
+        const images = [{ imageFile: PHOTO_A, type: 'title' }];
+        const byAdmin = await request(memberApp('admin-user'))
+          .patch('/api/crags/roshka')
+          .set(authz)
+          .send({ version: 1, images });
+        expect(byAdmin.status).toBe(200);
+        expect(byAdmin.body).toMatchObject({ version: 2, images });
+
+        const byOwner = await request(memberApp('owner-user'))
+          .patch('/api/crags/roshka')
+          .set(authz)
+          .send({ version: 2, images: [...images, { imageFile: PHOTO_B }] });
+        expect(byOwner.status).toBe(200);
+
+        const bySuperadmin = await write().patch('/api/crags/roshka').send({ version: 3, images: [] });
+        expect(bySuperadmin.status).toBe(200);
+        expect(bySuperadmin.body.version).toBe(4);
+
+        const catalog = await request(app).get('/api/crags');
+        expect(catalog.body[0]).not.toHaveProperty('titleImage');
+      });
+
+      it.each([
+        ['description', { description: [{ subheader: 'Access', paragraphs: ['Walk in.'] }] }],
+        ['trails', { trails: [] }],
+        ['markers', { markers: [] }],
+      ])('keeps %s read-only, even next to images', async (_field, extra) => {
+        const res = await request(memberApp('owner-user'))
+          .patch('/api/crags/roshka')
+          .set(authz)
+          .send({ version: 1, images: [{ imageFile: PHOTO_A }], ...extra });
+        expect(res.status).toBe(403);
+        expect(res.body).toEqual(readOnlyBody);
+        const stored = await db.collection('crags').findOne({ _id: 'roshka' as never });
+        expect(stored?.version).toBe(1);
+        expect(stored).not.toHaveProperty('images');
+      });
+
+      it('refuses an images PATCH from a signed-in user who is not a member', async () => {
+        const res = await request(memberApp('stranger'))
+          .patch('/api/crags/roshka')
+          .set(authz)
+          .send({ version: 1, images: [{ imageFile: PHOTO_A }] });
+        expect(res.status).toBe(403);
+        expect(res.body).toEqual({ error: 'forbidden' });
+      });
+    });
+
+    it('returns 503 without image storage and 502 when Storage fails', async () => {
+      await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+
+      const unavailable = await write(createApp(db, { auth }))
+        .post('/api/crags/roshka/gallery')
+        .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'view.png', contentType: 'image/png' });
+      expect(unavailable.status).toBe(503);
+
+      const failing: ImageStorage = {
+        async uploadImage() {
+          throw new Error('emulator down');
+        },
+      };
+      const failed = await write(createApp(db, { storage: failing, auth }))
+        .post('/api/crags/roshka/gallery')
+        .attach(IMAGE_FIELD_NAME, PNG_1X1, { filename: 'view.png', contentType: 'image/png' });
+      expect(failed.status).toBe(502);
+      expect(failed.body.error).toBe('storage_failed');
+    });
+
+    it('saves the gallery with a PATCH and puts the title image on the catalog', async () => {
+      await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+      const images = [{ imageFile: PHOTO_A }, { imageFile: PHOTO_B, type: 'title' }];
+
+      const patched = await write().patch('/api/crags/roshka').send({ version: 1, images });
+      expect(patched.status).toBe(200);
+      expect(patched.body).toMatchObject({ version: 2, images });
+
+      const crag = await request(app).get('/api/crags/roshka');
+      expect(crag.body.images).toEqual(images);
+      const catalog = await request(app).get('/api/crags');
+      expect(catalog.body[0].titleImage).toBe(PHOTO_B);
+
+      const cleared = await write()
+        .patch('/api/crags/roshka')
+        .send({ version: 2, images: [{ imageFile: PHOTO_A }] });
+      expect(cleared.status).toBe(200);
+      const catalogWithoutTitle = await request(app).get('/api/crags');
+      expect(catalogWithoutTitle.body[0]).not.toHaveProperty('titleImage');
+    });
+
+    it('leaves images out of the crag and its content hash when the gallery is empty', async () => {
+      await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+      const before = await request(app).get('/api/crags/roshka');
+      expect(before.body).not.toHaveProperty('images');
+
+      await write().patch('/api/crags/roshka').send({ version: 1, images: [{ imageFile: PHOTO_A }] });
+      const emptied = await write().patch('/api/crags/roshka').send({ version: 2, images: [] });
+      expect(emptied.status).toBe(200);
+      expect(emptied.body.images).toEqual([]);
+
+      const after = await request(app).get('/api/crags/roshka');
+      expect(after.body).not.toHaveProperty('images');
+      expect(after.body.contentHash).toBe(before.body.contentHash);
+    });
+
+    it.each([
+      ['a name that is not a gallery upload', [{ imageFile: '../topo-images/x.webp' }]],
+      ['a topo-style name', [{ imageFile: `${'a'.repeat(64)}.jpg` }]],
+      ['an unknown type', [{ imageFile: PHOTO_A, type: 'cover' }]],
+      ['an unknown key', [{ imageFile: PHOTO_A, caption: 'Hi' }]],
+      ['a repeated image', [{ imageFile: PHOTO_A }, { imageFile: PHOTO_A }]],
+      [
+        'two title images',
+        [
+          { imageFile: PHOTO_A, type: 'title' },
+          { imageFile: PHOTO_B, type: 'title' },
+        ],
+      ],
+      [
+        'more images than allowed',
+        Array.from({ length: MAX_CRAG_IMAGES + 1 }, (_, index) => ({
+          imageFile: `${index.toString(16).padStart(64, '0')}.webp`,
+        })),
+      ],
+    ])('rejects a gallery PATCH with %s', async (_label, images) => {
+      await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+      const res = await write().patch('/api/crags/roshka').send({ version: 1, images });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('invalid_request');
+      const stored = await db.collection('crags').findOne({ _id: 'roshka' as never });
+      expect(stored?.version).toBe(1);
+      expect(stored).not.toHaveProperty('images');
+    });
   });
 
   it('lets only a superadmin delete an empty crag', async () => {

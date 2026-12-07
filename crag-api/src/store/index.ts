@@ -7,6 +7,7 @@ export {
   loadCrag,
   patchCrag,
   refreshAllRouteStats,
+  requireManagedCrag,
   requireWritableCrag,
 } from './crags';
 export {

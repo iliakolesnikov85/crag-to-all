@@ -68,10 +68,21 @@ describe('CragMembersPanel', () => {
     expect(screen.queryByRole('heading', { name: 'Authors' })).not.toBeInTheDocument();
   });
 
-  it('stays hidden on an extracted crag', () => {
+  it('lets an owner manage members of an extracted crag', async () => {
     signIn({ uid: 'owner-user', superadmin: false, roles: { shulaveri: 'owner' } });
     renderPanel({ id: 'shulaveri', cragName: 'Shulaveri', source: 'external', published: true });
+
+    expect(await screen.findByText('Ada')).toBeInTheDocument();
+    expect(listCragMembers).toHaveBeenCalledWith('shulaveri');
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Ada' })).toBeInTheDocument();
+  });
+
+  it('stays hidden on an extracted crag for a signed-in user with no role', () => {
+    signIn({ uid: 'visitor', superadmin: false, roles: {} });
+    renderPanel({ id: 'shulaveri', cragName: 'Shulaveri', source: 'external', published: true });
     expect(screen.queryByRole('heading', { name: 'Authors' })).not.toBeInTheDocument();
+    expect(listCragMembers).not.toHaveBeenCalled();
   });
 
   it('shows the table without actions for an admin', async () => {

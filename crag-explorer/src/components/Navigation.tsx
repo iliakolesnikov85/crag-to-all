@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { useCanEditCrag } from '../auth/useAuthSession';
+import { useCanManageCrag } from '../auth/useAuthSession';
 import { useCrag } from '../context/CragContext';
 import './Navigation.scss';
 
@@ -13,7 +13,7 @@ const Navigation: React.FC = () => {
   const location = useLocation();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const { crag, getUrl } = useCrag();
-  const showAuthors = useCanEditCrag(crag);
+  const showAuthors = useCanManageCrag(crag.id);
 
   const mainTabs: NavTab[] = [
     { path: `/routes`, label: 'Routes' },
@@ -27,6 +27,7 @@ const Navigation: React.FC = () => {
   const dropdownTabs: NavTab[] = [
     { path: '', label: 'Overview' },
     { path: `/description`, label: 'Description' },
+    { path: `/photos`, label: 'Photos' },
     ...(showAuthors ? [authorsTab] : []),
   ];
 
@@ -36,6 +37,7 @@ const Navigation: React.FC = () => {
     { path: `/map`, label: 'Map' },
     { path: `/download`, label: 'Download' },
     { path: `/description`, label: 'Description' },
+    { path: `/photos`, label: 'Photos' },
     ...(showAuthors ? [authorsTab] : []),
   ];
 

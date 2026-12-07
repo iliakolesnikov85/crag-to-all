@@ -55,9 +55,11 @@ export async function findCachedResponse(
 }
 
 /**
- * Cache first. Offline packs hold only topo images, whose names change when
- * their bytes do, and synthetic tile URLs that exist nowhere else. So a saved
- * copy is always current, and serving it avoids hanging on a weak signal.
+ * Cache first. A saved copy of each kind of file an offline pack holds is
+ * current, and serving it avoids hanging on a weak signal:
+ * - Topo images: a name changes whenever the bytes do.
+ * - Gallery cover thumbnails: each upload gets a new random name.
+ * - Synthetic tile URLs that exist nowhere else.
  */
 export async function fetchFirebaseCacheFirst(
   request: Request,

@@ -44,6 +44,7 @@ function applyCragPatch(
     ...current,
     ...(saved.description !== undefined ? { description: saved.description } : {}),
     ...(saved.markers !== undefined ? { markers: saved.markers } : {}),
+    ...(saved.images !== undefined ? { images: saved.images } : {}),
     version: saved.version,
   }));
 }
@@ -80,6 +81,10 @@ export function usePatchCrag(cragId: string) {
     onMutate: () => cancelInFlightCragFetch(queryClient, cragId),
     onSuccess: (saved) => {
       applyCragPatch(queryClient, cragId, saved);
+      // The catalog's `titleImage` comes from the gallery, and the homepage card shows it.
+      if (saved.images !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.cragsAll });
+      }
     },
   });
 }

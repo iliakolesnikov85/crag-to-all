@@ -8,7 +8,7 @@ import {
   type CragMember,
 } from '../../api/client';
 import { queryKeys } from '../../api/queryClient';
-import { useAuthSession, useCanEditCrag, useCanManageMembers } from '../../auth/useAuthSession';
+import { useAuthSession, useCanManageCrag, useCanManageMembers } from '../../auth/useAuthSession';
 import { confirm } from '../../context/ConfirmContext';
 import { useCrag } from '../../context/CragContext';
 import Button from '../Button';
@@ -32,7 +32,7 @@ function canChangeRow(member: CragMember, superadmin: boolean): boolean {
 const CragMembersPanel: React.FC = () => {
   const { crag } = useCrag();
   const account = useAuthSession();
-  const canSee = useCanEditCrag(crag);
+  const canSee = useCanManageCrag(crag.id);
   const canManage = useCanManageMembers(crag.id);
   const queryClient = useQueryClient();
   const headingId = useId();

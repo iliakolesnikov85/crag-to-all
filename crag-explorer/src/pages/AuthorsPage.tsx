@@ -1,5 +1,5 @@
 import React from 'react';
-import { useCanEditCrag } from '../auth/useAuthSession';
+import { useCanManageCrag } from '../auth/useAuthSession';
 import CragMembersPanel from '../components/members/CragMembersPanel';
 import { useCrag } from '../context/CragContext';
 import NotFound from './NotFound';
@@ -7,7 +7,7 @@ import './AuthorsPage.scss';
 
 const AuthorsPage: React.FC = () => {
   const { crag } = useCrag();
-  const canSee = useCanEditCrag(crag);
+  const canSee = useCanManageCrag(crag.id);
   if (!canSee) return <NotFound />;
 
   return (

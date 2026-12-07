@@ -3,9 +3,12 @@ import {
   CRAG_EXTERNAL_ID_FORBIDDEN_MESSAGE,
   CRAG_EXTERNAL_ID_REQUIRED_MESSAGE,
   CRAG_ID_MAX_LENGTH,
+  CRAG_IMAGE_FILE_PATTERN,
+  CRAG_IMAGE_TYPES,
   CRAG_MAP_MARKER_TYPES,
   CRAG_SOURCES,
   DEFAULT_CRAG_COUNTRY,
+  MAX_CRAG_IMAGES,
   ROUTE_TYPES,
   validateCragCountry,
   validateCragExternalId,
@@ -102,6 +105,24 @@ const imageSchema = z.object({
   imageFile: nonemptyString(MAX_TEXT_LENGTH),
 });
 
+/** A gallery photo. Only names the gallery upload gives are accepted, so a name is never a path. */
+const cragImageSchema = z.strictObject({
+  imageFile: z.string().regex(CRAG_IMAGE_FILE_PATTERN, 'must be a name returned by the gallery upload'),
+  type: z.enum(CRAG_IMAGE_TYPES).optional(),
+});
+
+const cragImagesSchema = z
+  .array(cragImageSchema)
+  .max(MAX_CRAG_IMAGES)
+  .refine(
+    (images) => new Set(images.map((image) => image.imageFile)).size === images.length,
+    { message: 'each image may appear only once' },
+  )
+  .refine(
+    (images) => images.filter((image) => image.type === 'title').length <= 1,
+    { message: 'only one image may be the title image' },
+  );
+
 const routeImageSchema = z.object({
   imageFile: nonemptyString(MAX_TEXT_LENGTH),
   routeIndex: z.number().int().min(0),
@@ -181,13 +202,15 @@ const cragContentPatchSchema = z
     description: z.array(descriptionSchema).optional(),
     trails: z.array(trailSchema).optional(),
     markers: z.array(markerSchema).optional(),
+    images: cragImagesSchema.optional(),
   })
   .refine(
     (patch) =>
       patch.description !== undefined ||
       patch.trails !== undefined ||
-      patch.markers !== undefined,
-    { message: 'PATCH body must include description, trails, or markers' },
+      patch.markers !== undefined ||
+      patch.images !== undefined,
+    { message: 'PATCH body must include description, trails, markers, or images' },
   );
 
 const cragSettingsPatchSchema = z

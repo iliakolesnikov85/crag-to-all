@@ -186,7 +186,7 @@ describe('DownloadPage sync result', () => {
     const warning = await screen.findByText(/the offline map did not download/);
     expect(warning).toHaveClass('download-tab__warning');
     expect(warning).toHaveTextContent(
-      'Routes and photos are saved for offline use, but the offline map did not download. Tap Update offline data to try again.',
+      'Routes and topo images are saved for offline use, but the offline map did not download. Tap Update offline data to try again.',
     );
     expect(
       screen.queryByText('This crag is ready for offline use.'),
@@ -214,7 +214,7 @@ describe('DownloadPage sync result', () => {
 
     expect(
       await screen.findByText(
-        /Routes and photos are updated, but the new offline map did not download, so the map still shows the previous one/,
+        /Routes and topo images are updated, but the new offline map did not download, so the map still shows the previous one/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('Offline data updated.')).not.toBeInTheDocument();

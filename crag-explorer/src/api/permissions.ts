@@ -2,8 +2,9 @@ import { getAuthAccount } from '../auth/session';
 import type { CragSource } from '../types';
 
 /**
- * A superadmin may edit every explorer crag.
- * An owner or admin may edit a crag in the membership list loaded at sign-in.
+ * A superadmin manages every crag. An owner or admin manages a crag in the
+ * membership list loaded at sign-in. Managing covers what the app owns on
+ * every crag, extracted ones included: the gallery and the members list.
  */
 export function canManageCrag(cragId: string): boolean {
   const account = getAuthAccount();
@@ -13,7 +14,11 @@ export function canManageCrag(cragId: string): boolean {
   return role === 'owner' || role === 'admin';
 }
 
-/** Extracted crags stay read-only for every signed-in user, including a superadmin. */
+/**
+ * Content edits (description, map, sectors, routes). Extracted crags keep the
+ * extract's content, so they stay read-only here for every signed-in user,
+ * including a superadmin.
+ */
 export function canEditCrag(crag: { id: string; source?: CragSource }): boolean {
   return crag.source !== 'external' && canManageCrag(crag.id);
 }

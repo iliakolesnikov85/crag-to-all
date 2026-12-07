@@ -1,7 +1,9 @@
 import type { CragMemberRole } from '@crag-to-all/shared-crag';
+import { CRAG_IMAGE_TYPES } from '../types';
 import type {
   Crag,
   CragData,
+  CragImage,
   CragMapMarker,
   CragSource,
   DescriptionSection,
@@ -102,6 +104,33 @@ function isCragMapMarker(value: unknown): value is CragMapMarker {
     && geo != null
     && typeof geo.lat === 'number'
     && typeof geo.lon === 'number';
+}
+
+function isCragImage(value: unknown): value is CragImage {
+  if (!value || typeof value !== 'object') return false;
+  const image = value as Partial<CragImage>;
+  return typeof image.imageFile === 'string'
+    && (image.type === undefined || CRAG_IMAGE_TYPES.includes(image.type));
+}
+
+/** Posts `file` as the multipart field `image` and returns the stored `imageFile`. */
+async function uploadImageFile(path: string, file: File): Promise<string> {
+  const body = new FormData();
+  body.append('image', file);
+  const response = await apiFetch(path, {
+    method: 'POST',
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(
+      await readErrorMessage(response, `Failed to upload image (${response.status})`),
+    );
+  }
+  const uploaded = (await response.json()) as { imageFile?: unknown };
+  if (typeof uploaded.imageFile !== 'string' || !uploaded.imageFile.trim()) {
+    throw new Error('Image upload returned an unexpected response');
+  }
+  return uploaded.imageFile;
 }
 
 function indexHttpMessage(status: number): string {
@@ -213,11 +242,13 @@ async function apiFetchWithHeadersTimeout(
 export interface CragContentPatch {
   description?: DescriptionSection[];
   markers?: readonly CragMapMarker[];
+  images?: readonly CragImage[];
 }
 
 export interface CragContentPatchResult {
   description?: DescriptionSection[];
   markers?: CragMapMarker[];
+  images?: CragImage[];
   version: number;
 }
 
@@ -400,6 +431,7 @@ export async function patchCrag(
   const body = (await response.json()) as {
     description?: unknown;
     markers?: unknown;
+    images?: unknown;
     version?: unknown;
   };
   if (typeof body.version !== 'number') {
@@ -417,6 +449,12 @@ export async function patchCrag(
       throw new Error('Crag save returned an unexpected response');
     }
     saved.markers = body.markers;
+  }
+  if (patch.images !== undefined) {
+    if (!Array.isArray(body.images) || !body.images.every(isCragImage)) {
+      throw new Error('Crag save returned an unexpected response');
+    }
+    saved.images = body.images;
   }
   return saved;
 }
@@ -519,22 +557,18 @@ export async function uploadCragImage(
   cragId: string,
   file: File,
 ): Promise<{ imageFile: string }> {
-  const body = new FormData();
-  body.append('image', file);
-  const response = await apiFetch(`${cragDocumentPath(cragId)}/images`, {
-    method: 'POST',
-    body,
-  });
-  if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to upload image (${response.status})`),
-    );
-  }
-  const uploaded = (await response.json()) as { imageFile?: unknown };
-  if (typeof uploaded.imageFile !== 'string' || !uploaded.imageFile.trim()) {
-    throw new Error('Image upload returned an unexpected response');
-  }
-  return { imageFile: uploaded.imageFile };
+  return { imageFile: await uploadImageFile(`${cragDocumentPath(cragId)}/images`, file) };
+}
+
+/**
+ * Stores a gallery photo. crag-api saves a resized copy and a thumbnail, and
+ * returns the name of both. Add it to the crag with `patchCrag({ images })`.
+ */
+export async function uploadCragGalleryImage(
+  cragId: string,
+  file: File,
+): Promise<{ imageFile: string }> {
+  return { imageFile: await uploadImageFile(`${cragDocumentPath(cragId)}/gallery`, file) };
 }
 
 export async function createSector(

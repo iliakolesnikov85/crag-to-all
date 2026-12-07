@@ -1,4 +1,9 @@
-import { cragStoragePath, opentopoPackPath } from '@crag-to-all/shared-crag';
+import {
+  cragGalleryImagePath,
+  cragGalleryThumbPath,
+  cragStoragePath,
+  opentopoPackPath,
+} from '@crag-to-all/shared-crag';
 
 /**
  * Firebase Storage URL utilities for images, PDFs, and map tiles.
@@ -49,6 +54,16 @@ export function getCragGuideUrl(cragId: string): string {
  */
 export function getCragImageUrl(cragId: string, imageFile: string): string {
   return getFirebaseStorageUrl(cragStoragePath(cragId, 'topo-images', imageFile));
+}
+
+/** URL of a full-size gallery photo (`CragImage.imageFile`). */
+export function getCragGalleryImageUrl(cragId: string, imageFile: string): string {
+  return getFirebaseStorageUrl(cragGalleryImagePath(cragId, imageFile));
+}
+
+/** URL of a gallery photo's thumbnail (`CragImage.imageFile`). */
+export function getCragGalleryThumbUrl(cragId: string, imageFile: string): string {
+  return getFirebaseStorageUrl(cragGalleryThumbPath(cragId, imageFile));
 }
 
 /**
