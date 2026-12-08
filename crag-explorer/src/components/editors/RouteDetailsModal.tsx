@@ -11,12 +11,12 @@ import {
   toggleRouteTag,
   type RouteEditDraft,
   type RouteEditErrors,
-} from '../../utils/routeEditor';
+} from '../../utils/editors/routeEditor';
 import { confirm } from '../../context/ConfirmContext';
-import Button from '../Button';
-import ChoiceGroup from '../ChoiceGroup';
-import Modal from '../Modal';
-import RouteRating from '../RouteRating';
+import Button from '../ui/Button';
+import ChoiceGroup from '../ui/ChoiceGroup';
+import Modal from '../ui/Modal';
+import RouteRating from '../routes/RouteRating';
 import './RouteDetailsModal.scss';
 
 const LEAVE_CONFIRM = 'Leave this edit? Your unsaved changes will be lost.';

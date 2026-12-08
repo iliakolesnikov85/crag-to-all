@@ -11,7 +11,7 @@ import {
   findCachedResponse,
   handleAppNavigation,
   isFirebaseStorageUrl,
-} from './utils/swFetchHandlers';
+} from './utils/offline/swFetchHandlers';
 
 /** A slow page load falls back to the precached shell instead of hanging. */
 const NAVIGATION_TIMEOUT_MS = 5000;

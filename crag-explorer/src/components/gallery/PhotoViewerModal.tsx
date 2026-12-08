@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import type { CragImage } from '../../types';
-import { getCragGalleryImageUrl, getCragGalleryThumbUrl } from '../../utils/firebaseStorage';
-import Button from '../Button';
-import Modal from '../Modal';
+import { getCragGalleryImageUrl, getCragGalleryThumbUrl } from '../../utils/storage/firebaseStorage';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import GalleryPhoto from './GalleryPhoto';
 import './PhotoViewerModal.scss';
 

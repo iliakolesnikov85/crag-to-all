@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import ConfirmDialog from '../components/ConfirmDialog';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+
+let nextConfirmId = 0;
+let askConfirm: ((options: ConfirmOptions) => Promise<boolean>) | null = null;
 
 interface PendingConfirm {
   id: number;
@@ -11,9 +14,6 @@ interface PendingConfirm {
   settled: boolean;
   resolve: (confirmed: boolean) => void;
 }
-
-let nextConfirmId = 0;
-let askConfirm: ((options: ConfirmOptions) => Promise<boolean>) | null = null;
 
 function registerConfirm(ask: ((options: ConfirmOptions) => Promise<boolean>) | null): void {
   askConfirm = ask;

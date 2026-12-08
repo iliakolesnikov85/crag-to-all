@@ -10,13 +10,18 @@ import {
 import { queryKeys } from '../api/queryClient';
 import { useCragsQuery } from '../api/useCragsQuery';
 import { useAuthSession } from '../auth/useAuthSession';
-import Button from '../components/Button';
+import Button from '../components/ui/Button';
 import CragManageModal from '../components/editors/CragManageModal';
 import { confirm } from '../context/ConfirmContext';
 import { usePageHead } from '../hooks/usePageHead';
 import type { Crag } from '../types';
 import NotFound from './NotFound';
 import './CragManagePage.scss';
+
+const PAGE_HEAD = {
+  title: 'Manage crags - Crag Explorer',
+  description: 'Create, rename, publish, and remove crag guidebooks.',
+};
 
 type Editor =
   | { mode: 'create' }
@@ -33,11 +38,6 @@ function formatUpdatedAt(value: string | undefined): string {
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString();
 }
-
-const PAGE_HEAD = {
-  title: 'Manage crags - Crag Explorer',
-  description: 'Create, rename, publish, and remove crag guidebooks.',
-};
 
 const CragManagePage: React.FC = () => {
   usePageHead(() => PAGE_HEAD, []);

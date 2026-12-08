@@ -1,19 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { FaInstagram, FaTelegram } from 'react-icons/fa';
 import { usePageHead } from '../hooks/usePageHead';
-import { shuffle } from '../utils/shuffle';
+import { shuffle } from '../utils/common/shuffle';
 import './AboutPage.scss';
 
 const PAGE_HEAD = {
   title: 'About the team - Crag Explorer',
   description: 'The group of friends united by bouldering who make the free guidebooks on Crag Explorer.',
 };
-
-interface TeamMember {
-  name: string;
-  instagram?: string;
-  telegram?: string;
-}
 
 const TEAM_MEMBERS: TeamMember[] = [
   { name: 'George Manukian' },
@@ -30,6 +24,12 @@ const TEAM_MEMBERS: TeamMember[] = [
   { name: 'Olga Kharamanyan' },
   { name: 'Maxim Morozov' },
 ];
+
+interface TeamMember {
+  name: string;
+  instagram?: string;
+  telegram?: string;
+}
 
 function getSocialLink(member: TeamMember): string | undefined {
   // Instagram takes priority over Telegram

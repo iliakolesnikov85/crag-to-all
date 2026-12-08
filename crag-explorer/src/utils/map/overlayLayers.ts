@@ -2,7 +2,7 @@
 
 import * as L from 'leaflet';
 import type { CragMapMarker, CragMapMarkerType, CragMapTrail, Sector } from '../../types';
-import { createPieChartSVG, getSectorGradeCounts } from '../grades';
+import { createPieChartSVG, getSectorGradeCounts } from '../routes/grades';
 
 const DEFAULT_TRAIL_COLOR = '#c45c26';
 const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

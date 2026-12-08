@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { LatLng } from '../../types';
 import { formatSectorCoordinatePair } from '../../utils/map/sectorCoordinates';
-import Button from '../Button';
-import Modal from '../Modal';
-import PhotoLocationPrompt from '../PhotoLocationPrompt';
-import SectorTopoInput from '../map/SectorTopoInput';
-import { useTopoFile } from '../map/useTopoFile';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
+import PhotoLocationPrompt from '../sectors/PhotoLocationPrompt';
+import SectorTopoInput from '../sectors/SectorTopoInput';
+import { useTopoFile } from '../sectors/useTopoFile';
 import './AddTopoModal.scss';
 
 interface AddTopoModalProps {

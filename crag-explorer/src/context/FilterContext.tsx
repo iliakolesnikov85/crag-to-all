@@ -1,6 +1,24 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 import type { Sector } from '../types';
-import { fullGradeRange } from '../utils/routesFilter';
+import { fullGradeRange } from '../utils/routes/routesFilter';
+
+export const FilterContext = createContext<FilterContextType>({
+  gradeRange: [0, 0],
+  setGradeRange: () => { },
+  textFilter: '',
+  setTextFilter: () => { },
+  hideUnknownGrades: false,
+  setHideUnknownGrades: () => { },
+  hideSectorsWithoutRoutes: false,
+  setHideSectorsWithoutRoutes: () => { },
+  isExpanded: false,
+  setIsExpanded: () => { },
+  sortField: 'grade',
+  setSortField: () => { },
+  sortDirection: 'desc',
+  setSortDirection: () => { },
+  resetFilters: () => { },
+});
 
 export interface FilterContextType {
   gradeRange: [number, number];
@@ -20,24 +38,6 @@ export interface FilterContextType {
   /** Clear search and the hide flags, and open the grade slider across `sectors`. */
   resetFilters(sectors: readonly Sector[]): void;
 }
-
-export const FilterContext = createContext<FilterContextType>({
-  gradeRange: [0, 0],
-  setGradeRange: () => { },
-  textFilter: '',
-  setTextFilter: () => { },
-  hideUnknownGrades: false,
-  setHideUnknownGrades: () => { },
-  hideSectorsWithoutRoutes: false,
-  setHideSectorsWithoutRoutes: () => { },
-  isExpanded: false,
-  setIsExpanded: () => { },
-  sortField: 'grade',
-  setSortField: () => { },
-  sortDirection: 'desc',
-  setSortDirection: () => { },
-  resetFilters: () => { },
-});
 
 export const useFilter = () => useContext(FilterContext);
 

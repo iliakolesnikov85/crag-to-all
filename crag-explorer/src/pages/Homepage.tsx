@@ -11,17 +11,15 @@ import { Crag } from '../types';
 import './Homepage.scss';
 import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
 import { usePageHead } from '../hooks/usePageHead';
-import { siteOrigin } from '../utils/siteUrl';
+import { siteOrigin } from '../utils/browser/siteUrl';
 import { useOfflineCrags } from '../hooks/useOfflineCrags';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import OfflineStatusBadge, {
   OfflineBadgeState,
-} from '../components/OfflineStatusBadge';
-import UnpublishedBadge from '../components/UnpublishedBadge';
-import { countryFlagUrl } from '../components/editors/countryFlags';
-import { getCragGalleryThumbUrl } from '../utils/firebaseStorage';
-
-const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`.replace(/\/{2,}/g, '/');
+} from '../components/offline/OfflineStatusBadge';
+import UnpublishedBadge from '../components/layout/UnpublishedBadge';
+import { countryFlagUrl } from '../utils/countryFlags';
+import { getCragGalleryThumbUrl } from '../utils/storage/firebaseStorage';
 
 interface HomepageProps {
   crags: Crag[];
@@ -37,6 +35,8 @@ interface CountryGroup {
 }
 
 type CardImageCrag = Pick<Crag, 'id' | 'titleImage'>;
+
+const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`.replace(/\/{2,}/g, '/');
 
 function resolveBadgeState(
   isDownloaded: boolean,

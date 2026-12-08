@@ -10,13 +10,20 @@ import {
   type SectorDetailsPatch,
   type SectorEditDraft,
   type SectorEditErrors,
-} from '../../utils/sectorDetails';
-import { SECTOR_NAME_MAX_LENGTH } from '../../utils/sectorName';
+} from '../../utils/editors/sectorDetails';
+import { SECTOR_NAME_MAX_LENGTH } from '../../utils/editors/sectorName';
 import { confirm } from '../../context/ConfirmContext';
-import Button from '../Button';
-import ChoiceGroup, { type ChoiceOption } from '../ChoiceGroup';
-import Modal from '../Modal';
+import Button from '../ui/Button';
+import ChoiceGroup, { type ChoiceOption } from '../ui/ChoiceGroup';
+import Modal from '../ui/Modal';
 import './SectorDetailsModal.scss';
+
+const MONTH_OPTIONS: ChoiceOption<number>[] = MONTHS.map((label, value) => ({ value, label }));
+const ORIENTATION_OPTIONS: ChoiceOption<Orientation>[] = ORIENTATIONS.map((direction) => ({
+  value: direction,
+  label: direction,
+}));
+const LEAVE_CONFIRM = 'Leave this edit? Your unsaved changes will be lost.';
 
 interface SectorDetailsModalProps {
   open: boolean;
@@ -29,13 +36,6 @@ interface SectorDetailsModalProps {
   onLocationClick: () => void;
   onSave: (patch: SectorDetailsPatch) => void;
 }
-
-const MONTH_OPTIONS: ChoiceOption<number>[] = MONTHS.map((label, value) => ({ value, label }));
-const ORIENTATION_OPTIONS: ChoiceOption<Orientation>[] = ORIENTATIONS.map((direction) => ({
-  value: direction,
-  label: direction,
-}));
-const LEAVE_CONFIRM = 'Leave this edit? Your unsaved changes will be lost.';
 
 function digitsOnly(value: string): string {
   return value.replace(/\D/g, '').slice(0, 5);

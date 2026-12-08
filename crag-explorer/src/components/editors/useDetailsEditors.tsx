@@ -15,8 +15,8 @@ import {
   otherRouteNames,
   otherSectorNames,
   type EditableSector,
-} from '../../utils/editAccess';
-import type { SectorDetailsPatch } from '../../utils/sectorDetails';
+} from '../../utils/editors/editAccess';
+import type { SectorDetailsPatch } from '../../utils/editors/sectorDetails';
 import { setMapCenter } from '../../utils/map';
 
 const MISSING_SECTOR_MESSAGE = 'This sector could not be found. Reload the page and try again.';

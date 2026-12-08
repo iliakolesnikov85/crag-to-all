@@ -18,8 +18,8 @@ import {
   restoreCrag,
   summarizeRestore,
   type BackupCounts,
-} from '../src/backup';
-import { createFirebaseBackupStorage } from '../src/storage';
+} from '../src/jobs/backup';
+import { createFirebaseBackupStorage } from '../src/firebase/storage';
 import type { BackupStorage } from '../src/types';
 
 const USAGE = `Usage (from crag-api):

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildHomepageSeo, renderHeadTags } from '@crag-to-all/shared-crag';
-import SeoDynamic from '../components/SeoDynamic';
+import SeoDynamic from '../components/layout/SeoDynamic';
 import { AppOnlineProvider } from '../context/AppOnlineContext';
 import { SAMPLE_CRAG_ID } from '../test/fixtures/cragData';
 import {
@@ -12,7 +12,7 @@ import {
   setNavigatorOnLine,
 } from '../test/helpers';
 import type { Crag } from '../types';
-import { getCragGalleryThumbUrl } from '../utils/firebaseStorage';
+import { getCragGalleryThumbUrl } from '../utils/storage/firebaseStorage';
 import {
   putOfflineManifest,
   type OfflineCragManifest,

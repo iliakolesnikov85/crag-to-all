@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OpenTopoTilePackInfo } from '../../types';
 import { SAMPLE_CRAG_ID, sampleCragData } from '../../test/fixtures/cragData';
 import { requestUrl } from '../../test/helpers';
-import { getCragOpenTopoPackUrl, getCragOpenTopoTileUrl } from '../firebaseStorage';
+import { getCragOpenTopoPackUrl, getCragOpenTopoTileUrl } from '../storage/firebaseStorage';
 import { getOfflineCacheName } from './offlineAssets';
 import { syncCragOpenTopoTiles } from './offlineOpenTopoTiles';
 

@@ -11,7 +11,7 @@ import { queryKeys } from '../../api/queryClient';
 import { useAuthSession, useCanManageCrag, useCanManageMembers } from '../../auth/useAuthSession';
 import { confirm } from '../../context/ConfirmContext';
 import { useCrag } from '../../context/CragContext';
-import Button from '../Button';
+import Button from '../ui/Button';
 import MemberEditorModal from './MemberEditorModal';
 import { displayValue, memberLabel, roleLabel } from './memberDisplay';
 import './CragMembersPanel.scss';

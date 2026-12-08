@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { isAuthEnabled } from '../../auth/config';
 import { useAuthSession } from '../../auth/useAuthSession';
-import Button from '../Button';
+import Button from '../ui/Button';
 import AuthDialog from './AuthDialog';
 import './AuthControls.scss';
 

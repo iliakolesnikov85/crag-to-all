@@ -1,6 +1,6 @@
 import { MdEdit } from 'react-icons/md';
-import Button from '../Button';
-import OptionsMenu from '../OptionsMenu';
+import Button from '../ui/Button';
+import OptionsMenu from '../ui/OptionsMenu';
 
 interface GalleryPhotoMenuProps {
   index: number;

@@ -6,7 +6,6 @@ import {
   type SectorRouteStatsInput,
 } from '@crag-to-all/shared-crag';
 import type { Db } from '@crag-to-all/shared-firebase';
-import { toCrag, toCragData, toCragResponse } from '../convertors';
 import {
   alreadyExists,
   conflict,
@@ -15,7 +14,7 @@ import {
   notFound,
   readOnly,
   versionConflict,
-} from '../http';
+} from '../http/errors';
 import type {
   AuthCaller,
   CragCreateInput,
@@ -26,6 +25,7 @@ import type {
 } from '../types';
 import { canReadCrag, hasWriteMembership, isPublicCrag } from './access';
 import { cragsCol, membersCol, now, sectorsCol } from './collections';
+import { toCrag, toCragData, toCragResponse } from './convertors';
 import { listCallerMemberships } from './members';
 
 interface SectorCount {

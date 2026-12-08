@@ -1,5 +1,5 @@
 import type { LatLng, Sector } from '../../types';
-import { validateSectorName } from '../sectorName';
+import { validateSectorName } from '../editors/sectorName';
 import {
   beginGeoDrag,
   commitGeoDraft,

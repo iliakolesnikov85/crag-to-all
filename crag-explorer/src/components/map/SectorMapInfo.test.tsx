@@ -7,11 +7,11 @@ import { CragContext } from '../../context/CragContext';
 import { useSectorEditor, type NewSectorInput } from '../../hooks/useSectorEditor';
 import type { LatLng, Sector } from '../../types';
 import { DRAFT_SECTOR_ID, DRAFT_SECTOR_LABEL, type SectorEditPatch } from '../../utils/map/sectorEditState';
-import { TOPO_TYPE_ERROR, readTopoGps } from '../../utils/topoImage';
+import { TOPO_TYPE_ERROR, readTopoGps } from '../../utils/media/topoImage';
 import SectorMapInfo from './SectorMapInfo';
 
-vi.mock('../../utils/topoImage', async () => {
-  const actual = await vi.importActual<typeof import('../../utils/topoImage')>('../../utils/topoImage');
+vi.mock('../../utils/media/topoImage', async () => {
+  const actual = await vi.importActual<typeof import('../../utils/media/topoImage')>('../../utils/media/topoImage');
   return {
     ...actual,
     readTopoGps: vi.fn(async () => null),

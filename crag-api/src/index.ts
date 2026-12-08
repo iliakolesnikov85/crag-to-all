@@ -1,8 +1,8 @@
 import { applyFirebaseEnv, connectMongo, initializeFirebase } from '@crag-to-all/shared-firebase';
-import { createApp } from './app';
-import { createFirebaseAuthDirectory, createFirebaseIdTokenVerifier } from './auth';
+import { createApp } from './http/app';
+import { createFirebaseAuthDirectory, createFirebaseIdTokenVerifier } from './firebase/auth';
 import { getConfig } from './config';
-import { createFirebaseImageStorage } from './storage';
+import { createFirebaseImageStorage } from './firebase/storage';
 import { ensureIndexes } from './store';
 
 async function main(): Promise<void> {

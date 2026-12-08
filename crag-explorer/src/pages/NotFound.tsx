@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router';
 import { useCrag } from '../context/CragContext';
-import Button from '../components/Button';
+import Button from '../components/ui/Button';
 import './NotFound.scss';
 
 const NotFound: React.FC = () => {

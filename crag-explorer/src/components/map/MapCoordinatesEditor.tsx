@@ -2,7 +2,7 @@ import React from 'react';
 import { MdEdit, MdLocationOn } from 'react-icons/md';
 import type { LatLng } from '../../types';
 import { formatSectorCoordinatePair } from '../../utils/map/sectorCoordinates';
-import Button from '../Button';
+import Button from '../ui/Button';
 import './MapCoordinatesEditor.scss';
 
 function coordinateInputClass(invalid: boolean): string {

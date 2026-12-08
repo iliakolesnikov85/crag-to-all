@@ -4,10 +4,10 @@ import {
   DESCRIPTION_NAME_MAX_LENGTH,
   isEmptyHtml,
   sectionHtmlToParagraphs,
-} from '../../utils/descriptionHtml';
-import Button from '../Button';
-import Modal from '../Modal';
-import RichTextInput from '../RichTextInput';
+} from '../../utils/editors/descriptionHtml';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
+import RichTextInput from '../ui/RichTextInput';
 import './DescriptionSectionModal.scss';
 
 interface DescriptionSectionModalProps {

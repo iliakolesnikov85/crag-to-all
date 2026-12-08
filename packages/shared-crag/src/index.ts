@@ -1,8 +1,17 @@
-export * from './types';
-export * from './routeStats';
-export * from './homepageSeo';
-export * from './headTags';
-export * from './sitemap';
+export * from './model/types';
+export * from './model/documents';
+export * from './model/protocol';
+export * from './model/cragFields';
+export * from './model/countries';
+export * from './storage/storagePath';
+export * from './storage/cragImages';
+export * from './map/geo';
+export * from './map/gpx';
+export * from './routes/routeStats';
+export * from './routes/line';
+export * from './seo/homepageSeo';
+export * from './seo/headTags';
+export * from './seo/sitemap';
 export {
   SITE_NAME,
   buildCragSeo,
@@ -10,13 +19,4 @@ export {
   buildSectorSeo,
   cragKeywords,
   type PageSeoText,
-} from './pageSeo';
-export * from './documents';
-export * from './cragFields';
-export * from './countries';
-export * from './geo';
-export * from './line';
-export * from './protocol';
-export * from './gpx';
-export * from './storagePath';
-export * from './cragImages';
+} from './seo/pageSeo';

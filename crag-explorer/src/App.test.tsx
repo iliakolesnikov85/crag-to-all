@@ -23,12 +23,12 @@ import {
   putOfflineManifest,
 } from './utils/offline';
 
-vi.mock('./components/MapWidget', () => ({
+vi.mock('./components/map/MapWidget', () => ({
   default: () => null,
 }));
 
 // The overview's chart needs ResizeObserver, which jsdom does not have.
-vi.mock('./components/GradeHistogram', () => ({
+vi.mock('./components/routes/GradeHistogram', () => ({
   default: () => null,
 }));
 

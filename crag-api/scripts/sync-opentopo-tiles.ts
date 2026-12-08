@@ -8,7 +8,7 @@ import {
   readCloudConfig,
   type CloudConfig,
 } from '@crag-to-all/shared-firebase';
-import { syncExplorerTilePacks, type TileSyncSummary } from '../src/opentopoTiles';
+import { syncExplorerTilePacks, type TileSyncSummary } from '../src/jobs/opentopoTiles';
 
 const USAGE = `Usage (from crag-api):
   npm run sync-tiles [-- --crag <id>]

@@ -1,5 +1,5 @@
 import type { Db } from '@crag-to-all/shared-firebase';
-import { isDuplicateKeyError } from '../http';
+import { isDuplicateKeyError } from '../http/errors';
 import type { CragDocument, CragMemberDocument, SectorDocument } from '../types';
 
 const CRAGS = 'crags';

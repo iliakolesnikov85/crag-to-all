@@ -11,7 +11,7 @@ import {
   signOutCurrentUser,
 } from '../../auth/firebaseAuth';
 import { setAuthAccount, type AuthAccount } from '../../auth/session';
-import Header from '../Header';
+import Header from '../layout/Header';
 
 vi.mock('../../auth/config', () => ({
   isAuthEnabled: vi.fn(() => true),

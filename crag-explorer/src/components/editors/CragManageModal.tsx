@@ -11,8 +11,8 @@ import {
 } from '@crag-to-all/shared-crag';
 import type { CragCreateInput, CragSettingsPatch } from '../../api/client';
 import type { Crag, CragSource } from '../../types';
-import Button from '../Button';
-import Modal from '../Modal';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import CountryField from './CountryField';
 import './CragManageModal.scss';
 

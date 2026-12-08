@@ -1,5 +1,5 @@
 import type { Db, Filter } from '@crag-to-all/shared-firebase';
-import { forbidden, isDuplicateKeyError, notFound } from '../http';
+import { forbidden, isDuplicateKeyError, notFound } from '../http/errors';
 import type { AuthCaller, CragMemberDocument, CragMemberResponse, CragMemberRole } from '../types';
 import { canReadCrag } from './access';
 import { cragsCol, membersCol } from './collections';

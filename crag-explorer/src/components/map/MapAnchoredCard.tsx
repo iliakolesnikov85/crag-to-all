@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { MdClose } from 'react-icons/md';
 import * as L from 'leaflet';
 import type { LatLng } from '../../types';
-import Button from '../Button';
+import Button from '../ui/Button';
 
 const VIEW_PADDING_PX = 12;
 

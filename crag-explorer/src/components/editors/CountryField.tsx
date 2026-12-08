@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { countryByCode, searchCountries, type Country } from '@crag-to-all/shared-crag';
-import { countryFlagUrl } from './countryFlags';
+import { countryFlagUrl } from '../../utils/countryFlags';
 
 const MAX_COUNTRY_MATCHES = 30;
 

@@ -2,8 +2,8 @@ import React, { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { CragMemberRole } from '@crag-to-all/shared-crag';
 import { lookupVerifiedAccount, type CragMember, type VerifiedAccount } from '../../api/client';
-import Button from '../Button';
-import Modal from '../Modal';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import { displayValue } from './memberDisplay';
 import './MemberEditorModal.scss';
 

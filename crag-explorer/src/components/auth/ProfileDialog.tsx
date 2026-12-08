@@ -7,9 +7,13 @@ import {
   updateDisplayName,
 } from '../../auth/firebaseAuth';
 import { useAuthSession } from '../../auth/useAuthSession';
-import Button from '../Button';
-import Modal from '../Modal';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import './ProfileDialog.scss';
+
+interface ProfileDialogProps {
+  onClose: () => void;
+}
 
 function actionError(error: unknown, fallback: string): string {
   const code = error && typeof error === 'object' && 'code' in error
@@ -25,10 +29,6 @@ function actionError(error: unknown, fallback: string): string {
     return 'A network error occurred. Check your connection and try again.';
   }
   return fallback;
-}
-
-interface ProfileDialogProps {
-  onClose: () => void;
 }
 
 function ProfileDialog({ onClose }: ProfileDialogProps) {

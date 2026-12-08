@@ -4,22 +4,33 @@ import { Link } from 'react-router';
 import { useCrag } from '../../context/CragContext';
 import type { SectorEditor } from '../../hooks/useSectorEditor';
 import type { LatLng, Sector } from '../../types';
-import { getCragImageUrl } from '../../utils/firebaseStorage';
+import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
 import {
   formatSectorCoordinate,
   parseLatitude,
   parseLongitude,
 } from '../../utils/map/sectorCoordinates';
 import { sectorMarkerKey, type SectorEditState } from '../../utils/map/sectorEditState';
-import Button from '../Button';
-import PhotoLocationPrompt from '../PhotoLocationPrompt';
+import Button from '../ui/Button';
+import PhotoLocationPrompt from '../sectors/PhotoLocationPrompt';
 import { keepPinEditFocus, MapCoordinates, MapCoordinatesEditor, onPinEditKeyDown } from './MapCoordinatesEditor';
-import SectorTopoInput from './SectorTopoInput';
-import { useTopoFile } from './useTopoFile';
+import SectorTopoInput from '../sectors/SectorTopoInput';
+import { useTopoFile } from '../sectors/useTopoFile';
 import './SectorMapInfo.scss';
 
 const SECTOR_MAP_INFO_MAX_ROUTES = 4;
 const SECTOR_MARKER_DRAG_HINT = 'You can drag the marker on the map to move it.';
+
+interface SectorMapInfoProps {
+  sector: Sector;
+  maxRoutes?: number;
+  /** Shared pin editor. The card edits when `editor.state` targets this sector. */
+  editor?: SectorEditor | null;
+  /** Whether this sector's pin may be moved and renamed. */
+  editable?: boolean;
+  /** The sector is a draft placed on the map and has not been saved yet. */
+  isNew?: boolean;
+}
 
 function nameInputClass(invalid: boolean): string {
   return invalid
@@ -32,17 +43,6 @@ function editedGeo(edit: SectorEditState): LatLng | null {
   const lon = parseLongitude(edit.lonText);
   if (!lat.ok || !lon.ok) return null;
   return { lat: lat.value, lon: lon.value };
-}
-
-export interface SectorMapInfoProps {
-  sector: Sector;
-  maxRoutes?: number;
-  /** Shared pin editor. The card edits when `editor.state` targets this sector. */
-  editor?: SectorEditor | null;
-  /** Whether this sector's pin may be moved and renamed. */
-  editable?: boolean;
-  /** The sector is a draft placed on the map and has not been saved yet. */
-  isNew?: boolean;
 }
 
 const SectorMapInfo: React.FC<SectorMapInfoProps> = ({
@@ -207,7 +207,5 @@ const SectorMapInfo: React.FC<SectorMapInfoProps> = ({
     </div>
   );
 };
-
-export { SECTOR_MAP_INFO_MAX_ROUTES };
 
 export default SectorMapInfo;

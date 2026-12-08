@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Route } from '../../types';
-import Button from '../Button';
-import Modal from '../Modal';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import './RouteListModal.scss';
 
 type RouteListMode = 'routes' | 'draw';

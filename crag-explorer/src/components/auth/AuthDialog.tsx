@@ -9,8 +9,8 @@ import {
   signInWithFacebook,
   signInWithGoogle,
 } from '../../auth/firebaseAuth';
-import Button from '../Button';
-import Modal from '../Modal';
+import Button from '../ui/Button';
+import Modal from '../ui/Modal';
 import './AuthDialog.scss';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

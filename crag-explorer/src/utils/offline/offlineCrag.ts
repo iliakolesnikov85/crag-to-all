@@ -10,7 +10,7 @@ import {
   getCragGpxUrl,
 } from '../../api/client';
 import { CragData, type OpenTopoTilePackInfo } from '../../types';
-import { getCragGalleryThumbUrl, getCragImageUrl } from '../firebaseStorage';
+import { getCragGalleryThumbUrl, getCragImageUrl } from '../storage/firebaseStorage';
 import {
   collectCragGalleryThumbFiles,
   collectCragImageFiles,

@@ -10,7 +10,7 @@ import {
   MdOutlineMyLocation,
 } from 'react-icons/md';
 import type { LocationTrackingStatus } from '../../hooks/useLocationTracking';
-import { createPieChartSVG } from '../../utils/grades';
+import { createPieChartSVG } from '../../utils/routes/grades';
 
 const ADD_SECTOR_PIE_SVG = createPieChartSVG({ '6A': 1, '6B': 1, '6C': 1, '7A': 1 }, 20);
 

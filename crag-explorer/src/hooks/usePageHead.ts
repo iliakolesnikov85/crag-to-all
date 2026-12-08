@@ -8,21 +8,7 @@ import {
   siteImageUrl,
   type PageHeadTags,
 } from '@crag-to-all/shared-crag';
-import { siteOrigin } from '../utils/siteUrl';
-
-export interface PageHead {
-  title: string;
-  description: string;
-  keywords?: PageHeadTags['keywords'];
-  jsonLd?: PageHeadTags['jsonLd'];
-  /**
-   * For a page search engines should not index, such as not found, which
-   * hosting serves with status 200 like every other path. Such a page gets a
-   * robots noindex tag and no canonical link, so it never names itself as the
-   * URL to index.
-   */
-  noindex?: boolean;
-}
+import { siteOrigin } from '../utils/browser/siteUrl';
 
 /** The head of a page that has none of its own, or whose own head could not be built. */
 const SITE_HEAD: PageHead = { title: SITE_NAME, description: SITE_DESCRIPTION };
@@ -38,6 +24,8 @@ const NOINDEX_SELECTOR = `meta[name="robots"][${NOINDEX_ATTRIBUTE}]`;
 
 /** Every head the app writes has a canonical link or its own noindex tag. */
 const WRITTEN_HEAD_SELECTOR = `${CANONICAL_SELECTOR}, ${NOINDEX_SELECTOR}`;
+
+type BuiltHead<T> = { head: T; html: string } | { error: unknown };
 
 function renderPageHead(head: PageHead): string {
   return renderHeadTags({
@@ -104,8 +92,6 @@ function writeSiteHead(pathname: string): void {
   writeHead(renderPageHead(SITE_HEAD), pathname);
 }
 
-type BuiltHead<T> = { head: T; html: string } | { error: unknown };
-
 function buildHead<T extends PageHead>(build: () => T): BuiltHead<T> {
   try {
     const head = build();
@@ -113,6 +99,20 @@ function buildHead<T extends PageHead>(build: () => T): BuiltHead<T> {
   } catch (error) {
     return { error };
   }
+}
+
+export interface PageHead {
+  title: string;
+  description: string;
+  keywords?: PageHeadTags['keywords'];
+  jsonLd?: PageHeadTags['jsonLd'];
+  /**
+   * For a page search engines should not index, such as not found, which
+   * hosting serves with status 200 like every other path. Such a page gets a
+   * robots noindex tag and no canonical link, so it never names itself as the
+   * URL to index.
+   */
+  noindex?: boolean;
 }
 
 /**

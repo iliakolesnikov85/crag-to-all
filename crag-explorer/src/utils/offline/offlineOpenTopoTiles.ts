@@ -14,7 +14,7 @@ import { CragData } from '../../types';
 import {
   getCragOpenTopoPackUrl,
   getCragOpenTopoTileUrl,
-} from '../firebaseStorage';
+} from '../storage/firebaseStorage';
 import { getOfflineCacheName } from './offlineAssets';
 import { getOfflineManifest } from './offlineManifestDb';
 import {

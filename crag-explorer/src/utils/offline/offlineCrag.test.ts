@@ -16,7 +16,7 @@ import {
   getCragGalleryThumbUrl,
   getCragImageUrl,
   getCragOpenTopoPackUrl,
-} from '../firebaseStorage';
+} from '../storage/firebaseStorage';
 import { collectCragImageFiles, getOfflineCacheName } from './offlineAssets';
 import {
   estimateCragOfflineSize,
