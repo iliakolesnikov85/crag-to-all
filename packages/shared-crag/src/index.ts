@@ -3,6 +3,7 @@ export * from './model/documents';
 export * from './model/protocol';
 export * from './model/cragFields';
 export * from './model/countries';
+export * from './model/descriptionHtml';
 export * from './storage/storagePath';
 export * from './storage/cragImages';
 export * from './map/geo';

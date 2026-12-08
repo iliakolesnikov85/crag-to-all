@@ -7,7 +7,9 @@ const THUMB_MAX_PX = 800;
 const FULL_QUALITY = 82;
 const THUMB_QUALITY = 75;
 /**
- * Larger inputs are refused before decoding; the instance has 512 MiB. A
+ * Larger inputs are refused before decoding; the instance has 512 MiB. The
+ * limits hold for one decode at a time, and the instance serves many requests
+ * at once (apphosting.yaml), so uploads are processed one after another. A
  * baseline JPEG decodes at a reduced size when shrunk, so a large one costs
  * little memory. A progressive JPEG does not: its decoder keeps the DCT
  * coefficients of the whole image, about 3 bytes a pixel (6 without chroma
@@ -21,8 +23,18 @@ const PIXEL_LIMIT_ERROR = 'exceeds pixel limit';
 /** libvips' message when an allocation fails. */
 const OUT_OF_MEMORY_ERROR = /out of memory/i;
 
+/** Settles when the upload being processed is done. Uploads wait on it in turn. */
+let processingQueue: Promise<unknown> = Promise.resolve();
+
 // Each upload is decoded once, so libvips' operation cache only holds memory.
 sharp.cache(false);
+
+/** Runs `task` after every task queued before it has settled, failed ones included. */
+function runOneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const result = processingQueue.then(task);
+  processingQueue = result.catch(() => undefined);
+  return result;
+}
 
 /** Reads only the header, so it is cheap for any size of image. */
 async function maxMegapixelsFor(input: Buffer): Promise<number> {
@@ -61,6 +73,21 @@ function readFailure(error: unknown, maxMegapixels: number): unknown {
   return badRequest('Could not read this image');
 }
 
+async function convertGalleryImage(buffer: Buffer): Promise<ProcessedGalleryImage> {
+  let maxMegapixels = MAX_OTHER_MEGAPIXELS;
+  let full: Buffer;
+  try {
+    maxMegapixels = await maxMegapixelsFor(buffer);
+    full = await toWebp(buffer, FULL_MAX_PX, FULL_QUALITY, maxMegapixels);
+  } catch (error) {
+    throw readFailure(error, maxMegapixels);
+  }
+  // Shrinking the full copy is cheaper than decoding the upload again. It reads
+  // bytes this server made, so a failure here is the server's, not the image's.
+  const thumb = await toWebp(full, THUMB_MAX_PX, THUMB_QUALITY, MAX_OTHER_MEGAPIXELS);
+  return { imageFile: `${randomBytes(32).toString('hex')}.webp`, full, thumb };
+}
+
 export interface ProcessedGalleryImage {
   /** A new random name, `<64 hex digits>.webp`, for both files. */
   imageFile: string;
@@ -78,18 +105,9 @@ export interface ProcessedGalleryImage {
  * Every upload gets a new random name, so the bytes under a name never change
  * and clients may keep them for good. The same photo uploaded twice is stored
  * twice.
+ *
+ * One upload is processed at a time; others wait their turn.
  */
-export async function processGalleryImage(buffer: Buffer): Promise<ProcessedGalleryImage> {
-  let maxMegapixels = MAX_OTHER_MEGAPIXELS;
-  let full: Buffer;
-  try {
-    maxMegapixels = await maxMegapixelsFor(buffer);
-    full = await toWebp(buffer, FULL_MAX_PX, FULL_QUALITY, maxMegapixels);
-  } catch (error) {
-    throw readFailure(error, maxMegapixels);
-  }
-  // Shrinking the full copy is cheaper than decoding the upload again. It reads
-  // bytes this server made, so a failure here is the server's, not the image's.
-  const thumb = await toWebp(full, THUMB_MAX_PX, THUMB_QUALITY, MAX_OTHER_MEGAPIXELS);
-  return { imageFile: `${randomBytes(32).toString('hex')}.webp`, full, thumb };
+export function processGalleryImage(buffer: Buffer): Promise<ProcessedGalleryImage> {
+  return runOneAtATime(() => convertGalleryImage(buffer));
 }

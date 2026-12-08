@@ -126,6 +126,39 @@ describe('validate', () => {
     }
   });
 
+  it('stores only safe description HTML and drops paragraphs left empty', () => {
+    expect(parseCragContentPatch({
+      version: 1,
+      description: [{
+        subheader: 'Access',
+        paragraphs: [
+          '<p onclick="steal()"><b>Park</b> <img src=x onerror="steal()"><a href="javascript:steal()">here</a>.</p>',
+          '<script>steal()</script>',
+          '<a href="https://example.com" target="_blank">Map</a>',
+        ],
+      }],
+    })).toEqual({
+      version: 1,
+      description: [{
+        subheader: 'Access',
+        paragraphs: ['<p><b>Park</b> here</a>.</p>', '<a href="https://example.com">Map</a>'],
+      }],
+    });
+  });
+
+  it('applies the description length cap after escaping', () => {
+    try {
+      parseCragContentPatch({
+        version: 1,
+        description: [{ subheader: 'Access', paragraphs: ['a <'.repeat(6_000)] }],
+      });
+      throw new Error('expected parseCragContentPatch to throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpError);
+      expect((error as HttpError).status).toBe(400);
+    }
+  });
+
   it('defaults a missing country to Georgia and stores an explicit code', () => {
     expect(parseCreateCrag({ id: 'roshka', name: 'Roshka', country: ' fr ' })).toEqual({
       name: 'Roshka',

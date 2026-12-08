@@ -44,22 +44,6 @@ import { FilterContext, useFilterState } from './context/FilterContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { usePageHead, useSiteHead } from './hooks/usePageHead';
 
-function cragContextValue(crag: Crag): CragContextType {
-  return {
-    crag,
-    // `getUrl('')` is the crag's main page, `/roshka`, with no trailing slash.
-    getUrl: (url: string) => {
-      const path = url.startsWith('/') ? url : `/${url}`;
-      return path === '/' ? cragPagePath(crag.id) : `${cragPagePath(crag.id)}${path}`;
-    },
-  };
-}
-
-function cragFromPath(pathname: string, crags: Crag[]): Crag | null {
-  const segment = pathname.split('/')[1];
-  return crags.find((crag) => crag.id === segment) ?? null;
-}
-
 const NOT_FOUND_HEAD = {
   title: `Page Not Found - ${SITE_NAME}`,
   description: "The page you're looking for doesn't exist.",
@@ -68,21 +52,8 @@ const NOT_FOUND_HEAD = {
   noindex: true,
 };
 
-/**
- * NotFound for an id that is not a crag, or a path under a crag that is no
- * page of it. No SeoDynamic renders here, so this writes the head. Without it
- * the last page's tags would stay, or the crag's would be written.
- */
-const PageNotFound: React.FC = () => {
-  usePageHead(() => NOT_FOUND_HEAD, []);
-  return <NotFound />;
-};
-
-interface CragPage {
-  /** Relative to /:cragId. */
-  path: string;
-  render: (cragData: CragData) => React.ReactNode;
-}
+/** The overview used to live here. Old links, bookmarks, and shortcuts still land on it. */
+const OLD_OVERVIEW_PATH = '/:cragId/overview';
 
 /** Every page of a crag. Any other path under a crag is not found. */
 const CRAG_PAGES: readonly CragPage[] = [
@@ -109,12 +80,41 @@ const CRAG_PAGES: readonly CragPage[] = [
   { path: '/beta-videos/:sectorName/:routeName', render: (cragData) => <BetaVideos sectors={cragData.sectors} /> },
 ];
 
+interface CragPage {
+  /** Relative to /:cragId. */
+  path: string;
+  render: (cragData: CragData) => React.ReactNode;
+}
+
+function cragContextValue(crag: Crag): CragContextType {
+  return {
+    crag,
+    // `getUrl('')` is the crag's main page, `/roshka`, with no trailing slash.
+    getUrl: (url: string) => {
+      const path = url.startsWith('/') ? url : `/${url}`;
+      return path === '/' ? cragPagePath(crag.id) : `${cragPagePath(crag.id)}${path}`;
+    },
+  };
+}
+
+function cragFromPath(pathname: string, crags: Crag[]): Crag | null {
+  const segment = pathname.split('/')[1];
+  return crags.find((crag) => crag.id === segment) ?? null;
+}
+
 function isCragPage(pathname: string): boolean {
   return CRAG_PAGES.some(({ path }) => matchPath(`/:cragId${path}`, pathname));
 }
 
-/** The overview used to live here. Old links, bookmarks, and shortcuts still land on it. */
-const OLD_OVERVIEW_PATH = '/:cragId/overview';
+/**
+ * NotFound for an id that is not a crag, or a path under a crag that is no
+ * page of it. No SeoDynamic renders here, so this writes the head. Without it
+ * the last page's tags would stay, or the crag's would be written.
+ */
+const PageNotFound: React.FC = () => {
+  usePageHead(() => NOT_FOUND_HEAD, []);
+  return <NotFound />;
+};
 
 const AppContent: React.FC = () => {
   const { crag, getUrl } = useCrag();

@@ -1,9 +1,11 @@
+import { sanitizeDescriptionHtml } from '@crag-to-all/shared-crag';
+
 const BLOCK_HTML = /^<(p|ul|ol|div|blockquote|h[1-6])\b/i;
 
 function visibleText(html: string): string {
-  const root = document.createElement('div');
-  root.innerHTML = html;
-  return (root.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+  // A parsed document is inert: its scripts, handlers, and images never run or load.
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  return (body.textContent ?? '').replace(/ /g, ' ').trim();
 }
 
 export const DESCRIPTION_NAME_MAX_LENGTH = 200;
@@ -15,11 +17,15 @@ export function isEmptyHtml(html: string): boolean {
   return visibleText(html).length === 0;
 }
 
-/** Join stored paragraphs into one HTML document for the editor and the page. */
+/**
+ * Join stored paragraphs into one HTML document for the editor and the page.
+ * Each paragraph is sanitized, because a saved offline pack or an older save
+ * can hold HTML that crag-api did not clean.
+ */
 export function paragraphsToHtml(paragraphs: string[]): string {
   return paragraphs
     .map((paragraph) => {
-      const trimmed = paragraph.trim();
+      const trimmed = sanitizeDescriptionHtml(paragraph).trim();
       if (!trimmed) return '';
       if (BLOCK_HTML.test(trimmed)) return trimmed;
       return `<p>${trimmed}</p>`;
@@ -28,9 +34,12 @@ export function paragraphsToHtml(paragraphs: string[]): string {
     .join('');
 }
 
-/** Store one editor HTML string as the section's only paragraph. */
+/**
+ * Store one editor HTML string as the section's only paragraph, sanitized the
+ * same way crag-api will store it.
+ */
 export function sectionHtmlToParagraphs(html: string): string[] {
-  const trimmed = html.trim();
+  const trimmed = sanitizeDescriptionHtml(html).trim();
   if (isEmptyHtml(trimmed)) {
     throw new Error('Enter the section contents.');
   }

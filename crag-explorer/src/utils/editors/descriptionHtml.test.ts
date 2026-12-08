@@ -33,4 +33,12 @@ describe('descriptionHtml', () => {
     expect(sectionHtmlToParagraphs(exact)).toEqual([exact]);
     expect(() => sectionHtmlToParagraphs(`${exact}a`)).toThrow(/20000 characters or fewer/);
   });
+
+  it('strips scripts and event handlers before rendering or saving', () => {
+    const attack = '<b onclick="steal()">Hi</b><img src=x onerror="steal()"><a href="java\tscript:steal()">x</a>';
+    expect(paragraphsToHtml([attack])).toBe('<p><b>Hi</b>x</a></p>');
+    expect(sectionHtmlToParagraphs(attack)).toEqual(['<b>Hi</b>x</a>']);
+    expect(paragraphsToHtml(['<script>steal()</script>', 'Kept'])).toBe('<p>Kept</p>');
+    expect(isEmptyHtml('<img src=x onerror="steal()">')).toBe(true);
+  });
 });

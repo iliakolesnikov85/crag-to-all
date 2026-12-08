@@ -125,6 +125,37 @@ describe('processGalleryImage', () => {
     await expect(processGalleryImage(input)).rejects.toBe(outOfMemory);
   });
 
+  it('processes one upload at a time, and keeps going after one fails', async () => {
+    const input = await phonePhoto(300, 200);
+    const realToBuffer = sharp.prototype.toBuffer;
+    let running = 0;
+    let mostAtOnce = 0;
+    let calls = 0;
+    vi.spyOn(sharp.prototype, 'toBuffer').mockImplementation(async function (
+      this: unknown,
+      ...args: unknown[]
+    ) {
+      calls += 1;
+      if (calls === 1) throw new Error('vips_malloc: out of memory');
+      running += 1;
+      mostAtOnce = Math.max(mostAtOnce, running);
+      try {
+        return await realToBuffer.apply(this, args);
+      } finally {
+        running -= 1;
+      }
+    });
+
+    const results = await Promise.allSettled([
+      processGalleryImage(input),
+      processGalleryImage(input),
+      processGalleryImage(input),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled', 'fulfilled']);
+    expect(mostAtOnce).toBe(1);
+  });
+
   it('keeps a failure to make the thumbnail a server error', async () => {
     const input = await phonePhoto(300, 200);
     const encodeFailed = new Error('webpsave: unable to encode');

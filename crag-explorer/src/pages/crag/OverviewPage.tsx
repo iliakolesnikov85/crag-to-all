@@ -1,3 +1,4 @@
+import { sanitizeDescriptionHtml } from '@crag-to-all/shared-crag';
 import React from 'react';
 import { Link } from 'react-router';
 import { DescriptionSection, Sector, Image } from '../../types';
@@ -94,7 +95,7 @@ const OverviewPage: React.FC<OverviewPageProps> = ({ description, sectors }) => 
                 <div 
                   key={pIndex} 
                   className="description-paragraph"
-                  dangerouslySetInnerHTML={{ __html: paragraph }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(paragraph) }}
                 />
               ))}
               <span className="read-more-inline">

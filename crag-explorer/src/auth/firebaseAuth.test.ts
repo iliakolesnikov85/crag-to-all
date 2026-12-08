@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAuthAccount, isSignedIn, setAuthAccount } from './session';
+import { getAuthAccount, isAuthReady, isSignedIn, setAuthAccount, setAuthPending } from './session';
 import {
   createAccount,
   readIdToken,
@@ -252,6 +252,52 @@ describe('firebaseAuth', () => {
       firebaseMocks.firebaseWebConfig.mockReturnValue(DEMO_WEB_CONFIG);
       setAuthAccount(null);
       error.mockRestore();
+    }
+  });
+
+  it('opens the app with a basic account when claims are slow on page load', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let observer: ((user: unknown) => void) | undefined;
+    firebaseMocks.onAuthStateChanged.mockImplementation((
+      _auth: unknown,
+      next: (user: unknown) => void,
+    ) => {
+      observer = next;
+      return () => {
+        observer = undefined;
+      };
+    });
+    let resolveToken: (result: { claims: { superadmin: boolean } }) => void = () => undefined;
+    const slowToken = new Promise<{ claims: { superadmin: boolean } }>((resolve) => {
+      resolveToken = resolve;
+    });
+
+    try {
+      setAuthPending();
+      const stop = startAuthListener();
+      observer?.({
+        uid: 'slow-user',
+        email: 'slow@example.com',
+        emailVerified: true,
+        getIdToken: async () => 'token',
+        getIdTokenResult: () => slowToken,
+      });
+      await vi.advanceTimersByTimeAsync(6999);
+      expect(isAuthReady()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(isAuthReady()).toBe(true);
+      expect(getAuthAccount()).toMatchObject({ uid: 'slow-user', superadmin: false, roles: null });
+
+      resolveToken({ claims: { superadmin: true } });
+      await vi.waitFor(() => {
+        expect(getAuthAccount()?.superadmin).toBe(true);
+      });
+      stop();
+    } finally {
+      vi.useRealTimers();
+      setAuthAccount(null);
+      warn.mockRestore();
     }
   });
 

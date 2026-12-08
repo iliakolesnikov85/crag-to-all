@@ -1,3 +1,4 @@
+import { isSafeDescriptionLink } from '@crag-to-all/shared-crag';
 import React, { useEffect, useId, useRef } from 'react';
 import {
   MdFormatBold,
@@ -19,10 +20,15 @@ function keepEditorSelection(event: React.MouseEvent) {
   event.preventDefault();
 }
 
+/** An http, https, or mailto URL, normalized; anything else is refused. */
 function linkUrl(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed || /^(javascript|data):/i.test(trimmed)) return null;
-  return trimmed;
+  let href: string;
+  try {
+    href = new URL(value.trim()).href;
+  } catch {
+    return null;
+  }
+  return isSafeDescriptionLink(href) ? href : null;
 }
 
 const RichTextInput: React.FC<RichTextInputProps> = ({ label, value, onChange }) => {

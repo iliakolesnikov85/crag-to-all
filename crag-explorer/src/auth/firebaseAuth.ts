@@ -20,6 +20,12 @@ import { readMemberships } from './memberships';
 import { getAuthAccount, isAuthReady, setAuthAccount, type AuthAccount } from './session';
 
 const AUTH_NOT_CONFIGURED = 'Sign-in is not configured.';
+/**
+ * How long a page load waits for the signed-in account's claims and
+ * memberships before the app opens with a basic account. Matches the other
+ * network fallbacks, so saved offline crags open on a weak signal.
+ */
+const ACCOUNT_READ_TIMEOUT_MS = 7000;
 
 let firebaseApp: FirebaseApp | null = null;
 let auth: Auth | null = null;
@@ -110,23 +116,40 @@ async function toAuthAccount(user: User): Promise<AuthAccount> {
   };
 }
 
+/** The account without claims or memberships: no superadmin, no crag roles. */
+function basicAuthAccount(user: User): AuthAccount {
+  return {
+    uid: user.uid,
+    email: user.email,
+    displayName: visibleDisplayName(user.displayName),
+    emailVerified: user.emailVerified === true,
+    superadmin: false,
+    roles: null,
+    getIdToken: () => user.getIdToken(),
+  };
+}
+
+/**
+ * The token refresh and the membership read can hang for a minute on a weak
+ * signal, and the crag list waits until sign-in is ready. So if they are not
+ * done in time, the page load goes on with the basic account, and the full one
+ * replaces it when it arrives.
+ */
 async function publishAuthAccount(user: User, generation: number): Promise<void> {
+  const isCurrent = () => generation === sessionGeneration;
+  const fallback = setTimeout(() => {
+    if (!isCurrent() || isAuthReady()) return;
+    console.warn('Sign-in claims are slow; continuing without them for now.');
+    setAuthAccount(basicAuthAccount(user));
+  }, ACCOUNT_READ_TIMEOUT_MS);
   try {
     const account = await toAuthAccount(user);
-    if (generation !== sessionGeneration) return;
-    setAuthAccount(account);
+    if (isCurrent()) setAuthAccount(account);
   } catch (error) {
     console.error('Failed to read sign-in claims:', error);
-    if (generation !== sessionGeneration) return;
-    setAuthAccount({
-      uid: user.uid,
-      email: user.email,
-      displayName: visibleDisplayName(user.displayName),
-      emailVerified: user.emailVerified === true,
-      superadmin: false,
-      roles: null,
-      getIdToken: () => user.getIdToken(),
-    });
+    if (isCurrent()) setAuthAccount(basicAuthAccount(user));
+  } finally {
+    clearTimeout(fallback);
   }
 }
 

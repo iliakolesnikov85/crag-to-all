@@ -10,6 +10,7 @@ import {
   DEFAULT_CRAG_COUNTRY,
   MAX_CRAG_IMAGES,
   ROUTE_TYPES,
+  sanitizeDescriptionHtml,
   validateCragCountry,
   validateCragExternalId,
   validateCragId,
@@ -128,9 +129,21 @@ const routeSchema = z.object({
   videos: z.array(routeVideoSchema).optional(),
 });
 
+/**
+ * Every visitor's browser renders this HTML, so only safe formatting is
+ * stored. The cap applies again after sanitizing, because escaping `<` makes
+ * the text longer.
+ */
+const descriptionHtmlSchema = nonemptyString(MAX_DESCRIPTION_HTML_LENGTH)
+  .transform(sanitizeDescriptionHtml)
+  .pipe(z.string().max(MAX_DESCRIPTION_HTML_LENGTH));
+
 const descriptionSchema = z.object({
   subheader: nonemptyString(MAX_NAME_LENGTH),
-  paragraphs: z.array(nonemptyString(MAX_DESCRIPTION_HTML_LENGTH)),
+  /** A paragraph that sanitizing leaves empty, such as a lone script, is dropped. */
+  paragraphs: z
+    .array(descriptionHtmlSchema)
+    .transform((paragraphs) => paragraphs.filter((paragraph) => paragraph.trim().length > 0)),
 });
 
 const trailSchema = z.object({
