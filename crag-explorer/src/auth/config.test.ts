@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { firebaseWebConfig, isAuthEnabled, useAuthEmulator } from './config';
+import { firebaseWebConfig, isAuthEnabled, isAuthEmulatorEnabled } from './config';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -9,7 +9,7 @@ describe('auth config', () => {
   it('uses the demo config on dev-local', () => {
     vi.stubEnv('VITE_DEV_LOCAL', 'true');
     vi.stubEnv('VITE_FIREBASE_API_KEY', 'real-api-key');
-    expect(useAuthEmulator()).toBe(true);
+    expect(isAuthEmulatorEnabled()).toBe(true);
     expect(firebaseWebConfig()).toEqual({
       apiKey: 'demo-api-key',
       authDomain: 'crag-to-all.firebaseapp.com',
@@ -23,7 +23,7 @@ describe('auth config', () => {
     vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', 'crag-to-all.firebaseapp.com');
     vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'crag-to-all');
     vi.stubEnv('VITE_FIREBASE_APP_ID', '1:123:web:abc');
-    expect(useAuthEmulator()).toBe(false);
+    expect(isAuthEmulatorEnabled()).toBe(false);
     expect(firebaseWebConfig()).toEqual({
       apiKey: 'real-api-key',
       authDomain: 'crag-to-all.firebaseapp.com',

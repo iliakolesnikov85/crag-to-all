@@ -72,6 +72,14 @@ function readAuthPort() {
   return 9099;
 }
 
+// firebase-tools starts the hub on 4400 unless firebase.json sets emulators.hub.port.
+function readHubPort() {
+  const config = readEmulatorConfig();
+  const port = config && config.emulators && config.emulators.hub && config.emulators.hub.port;
+  if (Number.isInteger(port)) return port;
+  return 4400;
+}
+
 function readAuthHost() {
   const host = readAuthSettings().host;
   if (typeof host === 'string' && host.trim()) return host.trim();
@@ -631,6 +639,63 @@ function storageReady() {
   });
 }
 
+// Same path firebase-tools uses for its hub locator (EmulatorHub.getLocatorFilePath).
+function hubLocatorPath(targetProjectId) {
+  return path.join(os.tmpdir(), `hub-${targetProjectId}.json`);
+}
+
+function originAnswers(origin, timeoutMs) {
+  return new Promise((resolve) => {
+    let request;
+    try {
+      request = http.get(origin, (response) => {
+        response.resume();
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+      return;
+    }
+    request.setTimeout(timeoutMs, () => {
+      request.destroy();
+      resolve(false);
+    });
+    request.on('error', () => resolve(false));
+  });
+}
+
+// firebase-tools deletes its hub locator only on a clean shutdown. This script stops
+// the emulator with child.kill(), which on Windows ends it at once, so the file stays
+// and every later start warns about "multiple instances". Delete the file when no hub
+// answers at the origins it lists. Keep it when one answers: then a second suite is
+// really running and the warning is true.
+// A file that lists no origins may be one a starting emulator is still writing, so
+// ask `fallbackOrigins`, the configured hub port, instead. A file that cannot be read
+// at all (locked, no permission) is left alone.
+async function removeStaleHubLocator(locatorPath, isAnswering, fallbackOrigins = []) {
+  let text;
+  try {
+    text = fs.readFileSync(locatorPath, 'utf8');
+  } catch {
+    return false;
+  }
+  let locator = null;
+  try {
+    locator = JSON.parse(text);
+  } catch {
+    // Checked below through fallbackOrigins.
+  }
+  const listed = locator && Array.isArray(locator.origins)
+    ? locator.origins.filter((origin) => typeof origin === 'string')
+    : [];
+  const origins = listed.length > 0 ? listed : fallbackOrigins;
+  // Ask all at once, so the wait is one timeout however many origins there are.
+  const answers = await Promise.all(origins.map((origin) => isAnswering(origin)));
+  if (answers.some(Boolean)) return false;
+  fs.rmSync(locatorPath, { force: true });
+  return true;
+}
+
 async function beginSave(options) {
   if (exporting) return null;
   exporting = true;
@@ -738,7 +803,7 @@ function ensureJava() {
   }
 }
 
-function main() {
+async function main() {
   ensureJava();
   storagePort = readStoragePort();
   authHost = readAuthHost();
@@ -749,6 +814,20 @@ function main() {
   fs.mkdirSync(liveDir, { recursive: true });
   committedCount = countExportObjects(path.join(liveDir, 'storage_export')) ?? 0;
   rememberSavedAuth();
+
+  try {
+    const locatorPath = hubLocatorPath(projectId);
+    const hubPort = readHubPort();
+    // Long enough for a live hub that is slow to answer. A dead one refuses the
+    // connection sooner: at once on macOS and Linux, after about 2 s on Windows.
+    const isAnswering = (origin) => originAnswers(origin, 3000);
+    const fallbackOrigins = [`http://127.0.0.1:${hubPort}`, `http://[::1]:${hubPort}`];
+    if (await removeStaleHubLocator(locatorPath, isAnswering, fallbackOrigins)) {
+      console.log(`Removed ${locatorPath}, left by an earlier emulator run that was stopped`);
+    }
+  } catch (error) {
+    console.warn('Could not check the emulator hub locator file:', error);
+  }
 
   const firebaseJs = path.join(pkgRoot, 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js');
   // Ctrl-C on Windows kills the process before --export-on-exit finishes, and that
@@ -800,7 +879,10 @@ function main() {
 }
 
 if (require.main === module) {
-  main();
+  main().catch((error) => {
+    console.error('Failed to start Firebase emulators:', error);
+    process.exit(1);
+  });
 }
 
 module.exports = {
@@ -814,5 +896,6 @@ module.exports = {
   nextAuthWatch,
   preservePreviousAuth,
   recoverExportDirs,
+  removeStaleHubLocator,
   writeExportMetadata,
 };

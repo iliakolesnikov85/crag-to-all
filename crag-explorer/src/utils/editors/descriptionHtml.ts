@@ -5,7 +5,7 @@ const BLOCK_HTML = /^<(p|ul|ol|div|blockquote|h[1-6])\b/i;
 function visibleText(html: string): string {
   // A parsed document is inert: its scripts, handlers, and images never run or load.
   const body = new DOMParser().parseFromString(html, 'text/html').body;
-  return (body.textContent ?? '').replace(/ /g, ' ').trim();
+  return (body.textContent ?? '').replace(/\u00a0/g, ' ').trim();
 }
 
 export const DESCRIPTION_NAME_MAX_LENGTH = 200;

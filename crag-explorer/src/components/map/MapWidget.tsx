@@ -33,6 +33,9 @@ const EMPTY_MARKERS: CragMapMarker[] = [];
 
 interface MapWidgetProps {
   cragData: CragData;
+  /** What the next map click adds. The page owns it, so its own Add sector button can start it. */
+  placement: MapPlacementMode | null;
+  onPlacementChange(placement: MapPlacementMode | null): void;
   onSectorGeoSaved?: (sector: Sector) => void;
   onSectorCreated?: (sector: Sector) => void;
 }
@@ -58,7 +61,13 @@ function cardPlacement(
   return { geo: live.currentGeo, hidden: false };
 }
 
-const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSectorCreated }) => {
+const MapWidget: React.FC<MapWidgetProps> = ({
+  cragData,
+  placement,
+  onPlacementChange,
+  onSectorGeoSaved,
+  onSectorCreated,
+}) => {
   const { crag } = useCrag();
   const online = useOnlineStatus();
   const isMobile = useIsMobileLayout();
@@ -72,7 +81,6 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
   const [openCard, setOpenCard] = useState<OpenCard | null>(null);
   const selectedId = openCard?.kind === 'sector' ? openCard.id : null;
   const selectedMarkerKey = openCard?.kind === 'marker' ? openCard.key : null;
-  const [placement, setPlacement] = useState<MapPlacementMode | null>(null);
   const placing = placement != null;
 
   const canEdit = useCanEditCrag({
@@ -141,6 +149,8 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
   const sectorPinEdit = useMemo<SectorMarkerEdit | null>(() => {
     if (!edit) return null;
     return { key: edit.target, geo: edit.currentGeo, dragging: edit.dragging };
+    // Not `edit`: it changes on every drag move, and the pin must not follow it then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit?.target, edit?.dragging, sectorPinGeo]);
   const markerPinGeo = markerEdit != null && !markerEdit.dragging ? markerEdit.currentGeo : null;
   const mapMarkerEdit = useMemo<MapMarkerEdit | null>(() => {
@@ -151,6 +161,8 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
       type: markerEdit.markerType,
       dragging: markerEdit.dragging,
     };
+    // Not `markerEdit`: it changes on every drag move, and the pin must not follow it then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markerEdit?.target, markerEdit?.dragging, markerEdit?.markerType, markerPinGeo]);
 
   const selectSector = useCallback((id: string) => {
@@ -160,13 +172,13 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
     setOpenCard({ kind: 'marker', key });
   }, []);
 
-  useSectorMarkers(map, markerSectors, sectorPinEdit, {
+  useSectorMarkers(map, markerSectors, selectedId, sectorPinEdit, {
     onSelect: selectSector,
     onDragStart: editor.beginDrag,
     onDrag: editor.moveTo,
     onDragEnd: editor.endDrag,
   });
-  useMapMarkers(map, markers, draftMarker, mapMarkerEdit, {
+  useMapMarkers(map, markers, draftMarker, selectedMarkerKey, mapMarkerEdit, {
     onSelect: selectMarker,
     onDragStart: markerEditor.beginDrag,
     onDrag: markerEditor.moveTo,
@@ -175,7 +187,7 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
   useStaticOverlays(map, cragData.trails);
   usePlacementMode(map, placing, {
     onPlace(geo) {
-      setPlacement(null);
+      onPlacementChange(null);
       if (placement === 'marker') {
         markerEditor.startDraft(geo);
         setOpenCard({ kind: 'marker', key: DRAFT_MARKER_KEY });
@@ -185,9 +197,14 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
       setOpenCard({ kind: 'sector', id: DRAFT_SECTOR_ID });
     },
     onCancel() {
-      setPlacement(null);
+      onPlacementChange(null);
     },
   });
+
+  // Placing starts from the toolbar or from the page, so close the open card here.
+  useEffect(() => {
+    if (placing) setOpenCard(null);
+  }, [placing]);
 
   // A click on the map background closes the card. While placing, that click drops the draft instead.
   useEffect(() => {
@@ -221,9 +238,8 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
   }, [markerEditTarget, selectedMarkerKey, markerSaving]);
 
   const togglePlacing = useCallback((mode: MapPlacementMode) => {
-    setPlacement((current) => (current === mode ? null : mode));
-    setOpenCard(null);
-  }, []);
+    onPlacementChange(placement === mode ? null : mode);
+  }, [placement, onPlacementChange]);
 
   const selectedSector = useMemo(() => {
     if (selectedId == null) return null;
@@ -246,6 +262,14 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
   const sectorCard = cardPlacement(edit, selectedId, selectedSector?.geo ?? null);
   const cardGeo = selectedMarker ? markerCard.geo : sectorCard.geo;
   const cardHidden = selectedMarker ? markerCard.hidden : sectorCard.hidden;
+  // An edited pin has move arrows around it, so the desktop card sits higher.
+  const cardEditing = selectedMarker
+    ? markerEdit != null && markerEdit.target === selectedMarker.key
+    : edit != null && edit.target === selectedId;
+  const cardClassName = [
+    selectedMarker ? 'sector-map-card--marker' : '',
+    cardEditing ? 'sector-map-card--editing' : '',
+  ].filter(Boolean).join(' ') || undefined;
 
   const card = selectedMarker ? (
     <MarkerMapInfo
@@ -296,7 +320,7 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
           <button
             type="button"
             className="map-placement-hint__cancel"
-            onClick={() => setPlacement(null)}
+            onClick={() => onPlacementChange(null)}
           >
             Cancel
           </button>
@@ -313,7 +337,7 @@ const MapWidget: React.FC<MapWidgetProps> = ({ cragData, onSectorGeoSaved, onSec
           geo={cardGeo}
           hidden={cardHidden}
           label={selectedMarker ? 'Map marker' : 'Sector details'}
-          className={selectedMarker ? 'sector-map-card--marker' : undefined}
+          className={cardClassName}
           onClose={closeCard}
         >
           {card}

@@ -28,6 +28,9 @@ export interface ConfirmOptions {
   destructive?: boolean;
 }
 
+// `confirm` shares a file with its provider, so editing it reloads the page in dev
+// instead of hot-swapping. Moving it would touch its 12 importers.
+// eslint-disable-next-line react-refresh/only-export-components
 export function confirm(options: ConfirmOptions): Promise<boolean> {
   if (!askConfirm) {
     throw new Error('confirm() requires ConfirmProvider');

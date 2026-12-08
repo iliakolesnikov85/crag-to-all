@@ -9,6 +9,7 @@ import {
 import { usePageHead } from '../../hooks/usePageHead';
 import type { Crag, CragData } from '../../types';
 import { siteOrigin } from '../../utils/browser/siteUrl';
+import { getFirebaseStorageUrl } from '../../utils/storage/firebaseStorage';
 
 interface SeoDynamicProps {
   /** The catalog entry. It names every page of the crag before its data loads. */
@@ -46,13 +47,19 @@ function pageText(
 }
 
 /**
- * Every page of a crag carries the crag's keywords and its JSON-LD place. On
- * the crag's main page the head equals the pre-rendered file the patch script
- * writes, because both come from `cragPageHead`.
+ * Every page of a crag carries the crag's keywords, its JSON-LD place, and its
+ * cover as the preview image. On the crag's main page the head equals the
+ * pre-rendered file the patch script writes, because both come from
+ * `cragPageHead` and read the same Storage bucket.
  */
 const SeoDynamic: React.FC<SeoDynamicProps> = ({ crag, cragData, currentRoute, currentSector }) => {
   usePageHead(
-    () => cragPageHead(crag, siteOrigin(), pageText(crag, cragData, currentSector, currentRoute)),
+    () => cragPageHead(
+      crag,
+      siteOrigin(),
+      getFirebaseStorageUrl,
+      pageText(crag, cragData, currentSector, currentRoute),
+    ),
     [crag, cragData, currentSector, currentRoute],
   );
   return null;

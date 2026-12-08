@@ -57,7 +57,7 @@ const firebaseMocks = vi.hoisted(() => {
       _next: (user: unknown) => void,
       _error?: (failure: unknown) => void,
     ) => () => undefined),
-    useAuthEmulator: vi.fn(() => true),
+    isAuthEmulatorEnabled: vi.fn(() => true),
     isAuthEnabled: vi.fn(() => true),
     firebaseWebConfig: vi.fn((): {
       apiKey: string;
@@ -101,7 +101,7 @@ const DEMO_WEB_CONFIG = {
 
 vi.mock('./config', () => ({
   AUTH_EMULATOR_URL: 'http://127.0.0.1:9099',
-  useAuthEmulator: firebaseMocks.useAuthEmulator,
+  isAuthEmulatorEnabled: firebaseMocks.isAuthEmulatorEnabled,
   isAuthEnabled: firebaseMocks.isAuthEnabled,
   firebaseWebConfig: firebaseMocks.firebaseWebConfig,
 }));
@@ -109,7 +109,7 @@ vi.mock('./config', () => ({
 describe('firebaseAuth', () => {
   it('connects the Auth emulator once and signs in against it', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    firebaseMocks.useAuthEmulator.mockReturnValue(true);
+    firebaseMocks.isAuthEmulatorEnabled.mockReturnValue(true);
     firebaseMocks.isAuthEnabled.mockReturnValue(true);
     firebaseMocks.firebaseWebConfig.mockReturnValue(DEMO_WEB_CONFIG);
 
@@ -247,7 +247,7 @@ describe('firebaseAuth', () => {
       expect(observer).toBeUndefined();
     } finally {
       firebaseMocks.authInstance.currentUser = null;
-      firebaseMocks.useAuthEmulator.mockReturnValue(true);
+      firebaseMocks.isAuthEmulatorEnabled.mockReturnValue(true);
       firebaseMocks.isAuthEnabled.mockReturnValue(true);
       firebaseMocks.firebaseWebConfig.mockReturnValue(DEMO_WEB_CONFIG);
       setAuthAccount(null);
@@ -309,7 +309,7 @@ describe('firebaseAuth', () => {
       projectId: 'crag-to-all',
       appId: '1:123:web:abc',
     };
-    firebaseMocks.useAuthEmulator.mockReturnValue(false);
+    firebaseMocks.isAuthEmulatorEnabled.mockReturnValue(false);
     firebaseMocks.isAuthEnabled.mockReturnValue(true);
     firebaseMocks.firebaseWebConfig.mockReturnValue(productionConfig);
     firebaseMocks.connectAuthEmulator.mockClear();
@@ -329,7 +329,7 @@ describe('firebaseAuth', () => {
         'secret1',
       );
     } finally {
-      firebaseMocks.useAuthEmulator.mockReturnValue(true);
+      firebaseMocks.isAuthEmulatorEnabled.mockReturnValue(true);
       firebaseMocks.isAuthEnabled.mockReturnValue(true);
       firebaseMocks.firebaseWebConfig.mockReturnValue(DEMO_WEB_CONFIG);
     }
@@ -337,7 +337,7 @@ describe('firebaseAuth', () => {
 
   it('does not contact Firebase Auth when sign-in is not configured', async () => {
     vi.resetModules();
-    firebaseMocks.useAuthEmulator.mockReturnValue(false);
+    firebaseMocks.isAuthEmulatorEnabled.mockReturnValue(false);
     firebaseMocks.isAuthEnabled.mockReturnValue(false);
     firebaseMocks.firebaseWebConfig.mockReturnValue(null);
     firebaseMocks.connectAuthEmulator.mockClear();
@@ -382,7 +382,7 @@ describe('firebaseAuth', () => {
       expect(firebaseMocks.signOut).not.toHaveBeenCalled();
       expect(firebaseMocks.onAuthStateChanged).not.toHaveBeenCalled();
     } finally {
-      firebaseMocks.useAuthEmulator.mockReturnValue(true);
+      firebaseMocks.isAuthEmulatorEnabled.mockReturnValue(true);
       firebaseMocks.isAuthEnabled.mockReturnValue(true);
       firebaseMocks.firebaseWebConfig.mockReturnValue(DEMO_WEB_CONFIG);
     }

@@ -15,7 +15,7 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import { AUTH_EMULATOR_URL, firebaseWebConfig, isAuthEnabled, useAuthEmulator } from './config';
+import { AUTH_EMULATOR_URL, firebaseWebConfig, isAuthEnabled, isAuthEmulatorEnabled } from './config';
 import { readMemberships } from './memberships';
 import { getAuthAccount, isAuthReady, setAuthAccount, type AuthAccount } from './session';
 
@@ -76,7 +76,7 @@ function getFirebaseAuth(): Auth {
   }
   if (auth) return auth;
   const next = getAuth(firebaseApplication());
-  if (useAuthEmulator()) {
+  if (isAuthEmulatorEnabled()) {
     try {
       connectAuthEmulator(next, AUTH_EMULATOR_URL, { disableWarnings: true });
     } catch (error) {

@@ -13,7 +13,8 @@ import {
 import { sectorMarkerKey, type SectorEditState } from '../../utils/map/sectorEditState';
 import Button from '../ui/Button';
 import PhotoLocationPrompt from '../sectors/PhotoLocationPrompt';
-import { keepPinEditFocus, MapCoordinates, MapCoordinatesEditor, onPinEditKeyDown } from './MapCoordinatesEditor';
+import { MapCoordinates, MapCoordinatesEditor } from './MapCoordinatesEditor';
+import { keepPinEditFocus, onPinEditKeyDown } from './pinEditKeys';
 import SectorTopoInput from '../sectors/SectorTopoInput';
 import { useTopoFile } from '../sectors/useTopoFile';
 import './SectorMapInfo.scss';

@@ -15,6 +15,7 @@ const {
   nextAuthWatch,
   preservePreviousAuth,
   recoverExportDirs,
+  removeStaleHubLocator,
   writeExportMetadata,
 } = require('./start-emulator');
 
@@ -328,5 +329,117 @@ test('exportAuthToDirectory leaves storage in place when the account export fail
   } finally {
     await closeServer(server);
     fs.rmSync(dirs.root, { recursive: true, force: true });
+  }
+});
+
+function writeHubLocator(contents) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'emulator-hub-'));
+  const locatorPath = path.join(dir, 'hub-test.json');
+  if (contents !== undefined) fs.writeFileSync(locatorPath, contents);
+  return { dir, locatorPath };
+}
+
+const HUB_LOCATOR = JSON.stringify({
+  version: 'test',
+  origins: ['http://127.0.0.1:4400', 'http://[::1]:4400'],
+});
+
+test('removeStaleHubLocator does nothing when there is no locator file', async () => {
+  const { dir, locatorPath } = writeHubLocator(undefined);
+  try {
+    assert.equal(await removeStaleHubLocator(locatorPath, async () => false), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('removeStaleHubLocator deletes a locator whose hub no longer answers', async () => {
+  const { dir, locatorPath } = writeHubLocator(HUB_LOCATOR);
+  const asked = [];
+  try {
+    const removed = await removeStaleHubLocator(locatorPath, async (origin) => {
+      asked.push(origin);
+      return false;
+    });
+    assert.equal(removed, true);
+    assert.equal(fs.existsSync(locatorPath), false);
+    assert.deepEqual(asked, ['http://127.0.0.1:4400', 'http://[::1]:4400']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('removeStaleHubLocator keeps the locator of a hub that still answers', async () => {
+  const { dir, locatorPath } = writeHubLocator(HUB_LOCATOR);
+  try {
+    const removed = await removeStaleHubLocator(
+      locatorPath,
+      async (origin) => origin === 'http://[::1]:4400',
+    );
+    assert.equal(removed, false);
+    assert.equal(fs.readFileSync(locatorPath, 'utf8'), HUB_LOCATOR);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const FALLBACK_ORIGINS = ['http://127.0.0.1:4400', 'http://[::1]:4400'];
+
+test('removeStaleHubLocator deletes a locator file it cannot parse when no hub answers', async () => {
+  const { dir, locatorPath } = writeHubLocator('{not json');
+  const asked = [];
+  try {
+    const removed = await removeStaleHubLocator(
+      locatorPath,
+      async (origin) => {
+        asked.push(origin);
+        return false;
+      },
+      FALLBACK_ORIGINS,
+    );
+    assert.equal(removed, true);
+    assert.equal(fs.existsSync(locatorPath), false);
+    assert.deepEqual(asked, FALLBACK_ORIGINS);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('removeStaleHubLocator keeps a half-written locator while the hub port answers', async () => {
+  for (const contents of ['{"version":"te', '{}', '']) {
+    const { dir, locatorPath } = writeHubLocator(contents);
+    try {
+      const removed = await removeStaleHubLocator(
+        locatorPath,
+        async (origin) => origin === 'http://127.0.0.1:4400',
+        FALLBACK_ORIGINS,
+      );
+      assert.equal(removed, false, `contents ${JSON.stringify(contents)}`);
+      assert.equal(fs.readFileSync(locatorPath, 'utf8'), contents);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('removeStaleHubLocator leaves a locator it cannot read', async () => {
+  // A directory at the path makes the read fail with EISDIR, as a locked file would with EBUSY.
+  const { dir, locatorPath } = writeHubLocator(undefined);
+  fs.mkdirSync(locatorPath);
+  let asked = false;
+  try {
+    const removed = await removeStaleHubLocator(
+      locatorPath,
+      async () => {
+        asked = true;
+        return false;
+      },
+      FALLBACK_ORIGINS,
+    );
+    assert.equal(removed, false);
+    assert.equal(asked, false);
+    assert.equal(fs.existsSync(locatorPath), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

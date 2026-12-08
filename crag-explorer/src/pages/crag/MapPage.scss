@@ -1,3 +1,12 @@
+$pin-ring:
+  0 0 0 2px #fff,
+  0 0 0 4px #1565c0,
+  0 0 0 7px rgba(21, 101, 192, 0.28);
+
+/* Four arrows centered on the pin, just outside the ring. */
+$pin-arrows-size: 76px;
+$pin-arrows: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 76'%3E%3Cg fill='%231565c0' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M38 3 L46 13 H30 Z'/%3E%3Cpath d='M38 73 L30 63 H46 Z'/%3E%3Cpath d='M3 38 L13 30 V46 Z'/%3E%3Cpath d='M73 38 L63 46 V30 Z'/%3E%3C/g%3E%3C/svg%3E");
+
 .map-page {
   display: flex;
   flex-direction: column;
@@ -129,7 +138,6 @@
     pointer-events: none;
   }
 
-  /* Ring marks the coordinate anchor (pie center), not the label under it. */
   .custom-marker--editing.leaflet-marker-icon {
     cursor: grab;
   }
@@ -138,12 +146,16 @@
     cursor: grabbing;
   }
 
+  /* Ring marks the selected pin. It circles the coordinate anchor (pie center),
+     not the label under it. An edited pin keeps it even after its card closes. */
+  .custom-marker--selected .pie-chart,
   .custom-marker--editing .pie-chart {
     border-radius: 50%;
-    box-shadow:
-      0 0 0 2px #fff,
-      0 0 0 4px #1565c0,
-      0 0 0 7px rgba(21, 101, 192, 0.28);
+    box-shadow: $pin-ring;
+  }
+
+  .map-marker {
+    position: relative;
   }
 
   .map-marker svg {
@@ -156,12 +168,29 @@
     border: none;
   }
 
+  .custom-marker--selected.map-marker-host .map-marker svg,
   .custom-marker--editing.map-marker-host .map-marker svg {
     border-radius: 50%;
-    box-shadow:
-      0 0 0 2px #fff,
-      0 0 0 4px #1565c0,
-      0 0 0 7px rgba(21, 101, 192, 0.28);
+    box-shadow: $pin-ring;
+  }
+
+  /* Move arrows around an edited pin. They belong to the icon, so they also
+     start a drag. */
+  .custom-marker--editing .marker-container::before,
+  .custom-marker--editing .map-marker::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: $pin-arrows-size;
+    height: $pin-arrows-size;
+    transform: translate(-50%, -50%);
+    background: $pin-arrows center / contain no-repeat;
+  }
+
+  /* Keep the sector name clear of the bottom arrow. */
+  .custom-marker--editing .label {
+    margin-top: 22px;
   }
 
   .leaflet-popup-content .map-popup-body {
@@ -201,6 +230,15 @@
     max-width: 420px;
     /* Icon sits above the map point; keep the card above the icon. */
     transform: translate(-50%, calc(-100% - 40px));
+  }
+
+  /* Clear the top move arrow and the notch below the card. */
+  .sector-map-card--editing {
+    transform: translate(-50%, calc(-100% - 48px));
+  }
+
+  .sector-map-card--marker.sector-map-card--editing {
+    transform: translate(-50%, calc(-100% - 64px));
   }
 
   .sector-map-card::after {

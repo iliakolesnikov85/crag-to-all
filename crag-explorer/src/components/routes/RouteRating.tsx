@@ -73,8 +73,4 @@ const RouteRating: React.FC<RouteRatingProps> = ({
   );
 };
 
-export function renderRouteRating(route: Pick<RouteRatingProps, 'rating' | 'ratingVotes'>) {
-  return <RouteRating rating={route.rating} ratingVotes={route.ratingVotes} />;
-}
-
 export default RouteRating;

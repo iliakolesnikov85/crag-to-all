@@ -144,7 +144,10 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET_v2: crag-to-all
+          # Cover URLs in the app and in the pre-rendered pages must use the same
+          # bucket. Both "Patch SEO pages" steps read the same variable; unset,
+          # the app and the patch script both use crag-to-all.
+          VITE_FIREBASE_STORAGE_BUCKET_v2: ${{ vars.FIREBASE_STORAGE_BUCKET_v2 }}
           VITE_SITE_URL: https://crags-for-all.web.app
         run: |
           if [ -z "$VITE_API_BASE_URL" ]; then
@@ -189,6 +192,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          FIREBASE_STORAGE_BUCKET_v2: ${{ vars.FIREBASE_STORAGE_BUCKET_v2 }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "Set the pre-prod secret FIREBASE_SERVICE_ACCOUNT to the deployer service account JSON."

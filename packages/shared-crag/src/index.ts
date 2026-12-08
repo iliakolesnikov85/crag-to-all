@@ -5,6 +5,7 @@ export * from './model/cragFields';
 export * from './model/countries';
 export * from './model/descriptionHtml';
 export * from './storage/storagePath';
+export * from './storage/storageUrl';
 export * from './storage/cragImages';
 export * from './map/geo';
 export * from './map/gpx';

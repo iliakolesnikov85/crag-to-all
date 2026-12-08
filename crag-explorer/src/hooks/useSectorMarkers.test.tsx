@@ -8,6 +8,12 @@ const CAVE: Sector = { id: 's1', name: 'Cave', version: 1, geo: { lat: 42.5, lon
 const WALL: Sector = { id: 's2', name: 'Wall', version: 1, geo: { lat: 42.6, lon: 45.3 }, routes: [], images: [] };
 const NO_GEO: Sector = { id: 's3', name: 'Lost', version: 1, geo: null, routes: [], images: [] };
 
+interface HookProps {
+  sectors: readonly Sector[];
+  edit: SectorMarkerEdit | null;
+  selectedKey?: string | null;
+}
+
 describe('useSectorMarkers', () => {
   let map: L.Map;
   let container: HTMLDivElement;
@@ -27,11 +33,22 @@ describe('useSectorMarkers', () => {
       .sort();
   }
 
-  function setup(sectors: readonly Sector[], edit: SectorMarkerEdit | null = null) {
-    return renderHook(
-      (props: { sectors: readonly Sector[]; edit: SectorMarkerEdit | null }) =>
-        useSectorMarkers(map, props.sectors, props.edit, callbacks),
-      { initialProps: { sectors, edit } },
+  function markerAt(lat: number): L.Marker | undefined {
+    return markersOnMap().find((marker) => marker.getLatLng().lat === lat);
+  }
+
+  function isSelected(marker: L.Marker | undefined): boolean {
+    return marker?.getElement()?.classList.contains('custom-marker--selected') ?? false;
+  }
+
+  function setup(
+    sectors: readonly Sector[],
+    edit: SectorMarkerEdit | null = null,
+    selectedKey: string | null = null,
+  ) {
+    return renderHook<void, HookProps>(
+      (props) => useSectorMarkers(map, props.sectors, props.selectedKey ?? null, props.edit, callbacks),
+      { initialProps: { sectors, edit, selectedKey } },
     );
   }
 
@@ -96,6 +113,31 @@ describe('useSectorMarkers', () => {
     expect(cave?.getLatLng()).toMatchObject({ lat: 42.5, lng: 45.2 });
     expect(cave?.dragging?.enabled()).toBe(false);
     expect(cave?.getElement()?.classList.contains('custom-marker--editing')).toBe(false);
+  });
+
+  it('marks only the selected marker and moves the mark with the selection', () => {
+    const hook = setup([CAVE, WALL], null, 's1');
+    expect(isSelected(markerAt(42.5))).toBe(true);
+    expect(isSelected(markerAt(42.6))).toBe(false);
+    expect(markerAt(42.5)?.getElement()?.classList.contains('custom-marker--editing')).toBe(false);
+    expect(markerAt(42.5)?.dragging?.enabled()).toBe(false);
+
+    hook.rerender({ sectors: [CAVE, WALL], edit: null, selectedKey: 's2' });
+    expect(isSelected(markerAt(42.5))).toBe(false);
+    expect(isSelected(markerAt(42.6))).toBe(true);
+
+    hook.rerender({ sectors: [CAVE, WALL], edit: null, selectedKey: null });
+    expect(isSelected(markerAt(42.5))).toBe(false);
+    expect(isSelected(markerAt(42.6))).toBe(false);
+  });
+
+  it('keeps the selection mark when the icon is replaced', () => {
+    const hook = setup([CAVE], null, 's1');
+
+    hook.rerender({ sectors: [{ ...CAVE, name: 'North Wall', version: 2 }], edit: null, selectedKey: 's1' });
+
+    expect(labels()).toEqual(['North Wall']);
+    expect(isSelected(markerAt(42.5))).toBe(true);
   });
 
   it('reports a click without letting it reach the map', () => {

@@ -14,6 +14,9 @@ interface AppOnlineContextValue {
   markNetworkOk: () => void;
 }
 
+// Context, provider, and hook share a file, so editing it reloads the page in dev
+// instead of hot-swapping. Splitting them would touch about 25 importers.
+// eslint-disable-next-line react-refresh/only-export-components
 export const AppOnlineContext = createContext<AppOnlineContextValue | null>(null);
 
 export function AppOnlineProvider({ children }: { children: React.ReactNode }) {
@@ -54,6 +57,7 @@ export function AppOnlineProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- see AppOnlineContext above
 export function useAppOnline(): AppOnlineContextValue {
   const ctx = useContext(AppOnlineContext);
   if (!ctx) {

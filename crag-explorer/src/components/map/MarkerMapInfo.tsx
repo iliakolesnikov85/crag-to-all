@@ -5,7 +5,8 @@ import type { MarkerEditor } from '../../hooks/useMarkerEditor';
 import { CRAG_MAP_MARKER_TYPES, type CragMapMarker } from '../../types';
 import { markerLabelFromType } from '../../utils/map/overlayLayers';
 import Button from '../ui/Button';
-import { keepPinEditFocus, MapCoordinates, MapCoordinatesEditor, onPinEditKeyDown } from './MapCoordinatesEditor';
+import { MapCoordinates, MapCoordinatesEditor } from './MapCoordinatesEditor';
+import { keepPinEditFocus, onPinEditKeyDown } from './pinEditKeys';
 import './MarkerMapInfo.scss';
 
 const MARKER_DRAG_HINT = 'You can drag the marker on the map to move it.';

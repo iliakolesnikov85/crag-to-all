@@ -1,0 +1,18 @@
+/* Same height as the Filters button next to it. */
+.btn.btn--icon-only.add-sector-btn {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  min-height: 2rem;
+
+  svg {
+    width: 1.5em;
+    height: 1.5em;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+/* While placing, the plus turns into a cross: a second click cancels. */
+.btn.btn--icon-only.add-sector-btn--active svg {
+  transform: rotate(45deg);
+}

@@ -3,9 +3,8 @@ import { Link } from 'react-router';
 import { MdCloudOff } from 'react-icons/md';
 import {
   buildHomepageSeo,
-  countryByCode,
   cragPagePath,
-  HOMEPAGE_GENERIC_HEADING,
+  HOMEPAGE_HEADING,
 } from '@crag-to-all/shared-crag';
 import { Crag } from '../types';
 import './Homepage.scss';
@@ -18,25 +17,16 @@ import OfflineStatusBadge, {
   OfflineBadgeState,
 } from '../components/offline/OfflineStatusBadge';
 import UnpublishedBadge from '../components/layout/UnpublishedBadge';
-import { countryFlagUrl } from '../utils/countryFlags';
+import { groupCragsByCountry } from '../utils/groupCragsByCountry';
 import { getCragGalleryThumbUrl } from '../utils/storage/firebaseStorage';
+
+const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`.replace(/\/{2,}/g, '/');
 
 interface HomepageProps {
   crags: Crag[];
 }
 
-interface CountryGroup {
-  key: string;
-  name: string;
-  flagUrl?: string;
-  matchesSite: boolean;
-  known: boolean;
-  crags: Crag[];
-}
-
 type CardImageCrag = Pick<Crag, 'id' | 'titleImage'>;
-
-const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`.replace(/\/{2,}/g, '/');
 
 function resolveBadgeState(
   isDownloaded: boolean,
@@ -74,45 +64,6 @@ function CragCardImage({ crag }: { crag: CardImageCrag }) {
   );
 }
 
-/** Last label of a hostname, such as "ge" from "roshkaclimb.ge". */
-function hostnameTld(hostname: string): string {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  if (!host || host === 'localhost' || host.includes(':')) return '';
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return '';
-  const labels = host.split('.').filter(Boolean);
-  if (labels.length < 2) return '';
-  return labels[labels.length - 1];
-}
-
-function groupCragsByCountry(crags: readonly Crag[], hostname: string): CountryGroup[] {
-  const tld = hostnameTld(hostname);
-  const groups = new Map<string, CountryGroup>();
-
-  for (const crag of crags) {
-    const country = crag.country ? countryByCode(crag.country) : undefined;
-    const key = country?.code ?? '';
-    let group = groups.get(key);
-    if (!group) {
-      group = {
-        key: country?.code ?? 'other',
-        name: country?.name ?? 'Other',
-        flagUrl: country ? countryFlagUrl(country.code) : undefined,
-        matchesSite: country != null && country.tld.toLowerCase() === tld,
-        known: country != null,
-        crags: [],
-      };
-      groups.set(key, group);
-    }
-    group.crags.push(crag);
-  }
-
-  return [...groups.values()].sort((a, b) => {
-    if (a.matchesSite !== b.matchesSite) return a.matchesSite ? -1 : 1;
-    if (a.known !== b.known) return a.known ? -1 : 1;
-    return a.name.localeCompare(b.name, 'en');
-  });
-}
-
 const Homepage: React.FC<HomepageProps> = ({ crags }) => {
   const isMobile = useIsMobileLayout();
   const online = useOnlineStatus();
@@ -121,12 +72,12 @@ const Homepage: React.FC<HomepageProps> = ({ crags }) => {
     () => groupCragsByCountry(crags, window.location.hostname),
     [crags],
   );
-  const seo = usePageHead(() => buildHomepageSeo(crags, siteOrigin()), [crags]);
+  usePageHead(() => buildHomepageSeo(crags, siteOrigin()), [crags]);
 
   return (
     <div className="page crag-selector">
       <div className="crag-selector-header">
-        <h1 className="crag-selector-header__title">{seo?.heading ?? HOMEPAGE_GENERIC_HEADING}</h1>
+        <h1 className="crag-selector-header__title">{HOMEPAGE_HEADING}</h1>
       </div>
 
       {groups.map((group) => (
@@ -224,7 +175,5 @@ const Homepage: React.FC<HomepageProps> = ({ crags }) => {
     </div>
   );
 };
-
-export { groupCragsByCountry };
 
 export default Homepage;

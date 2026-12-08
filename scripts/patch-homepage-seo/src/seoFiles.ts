@@ -8,6 +8,7 @@ import {
   renderSitemap,
   validateNewCragId,
   type Crag,
+  type StorageUrl,
 } from '@crag-to-all/shared-crag';
 import { injectHeadTags } from './injectHtml';
 
@@ -32,10 +33,10 @@ function hasPageId(crag: Pick<Crag, 'id'>): boolean {
  * A crag page is served at its own URL only, unlike the homepage file, so it
  * can carry its canonical link. The app updates that link in place.
  */
-function cragPage(shell: string, crag: Crag, origin: string): SeoFile {
+function cragPage(shell: string, crag: Crag, origin: string, storageUrl: StorageUrl): SeoFile {
   const url = `${origin}${cragPagePath(crag.id)}`;
   const tags = [
-    ...renderHeadTags(cragPageHead(crag, origin)),
+    ...renderHeadTags(cragPageHead(crag, origin, storageUrl)),
     `<link rel="canonical" href="${escapeHtml(url)}">`,
   ];
   return { path: `/${crag.id}/index.html`, url, content: injectHeadTags(shell, tags) };
@@ -92,9 +93,15 @@ export function managedFilePatterns(
 /**
  * The files for the published catalog: the homepage, a sitemap of the
  * homepage and each crag page, and the pages. Each page is the app shell with
- * the head tags the app writes for that path.
+ * the head tags the app writes for that path. `storageUrl` builds each crag
+ * cover's URL, so it must use the bucket the app reads.
  */
-export function buildSeoFiles(shell: string, crags: readonly Crag[], origin: string): SeoFiles {
+export function buildSeoFiles(
+  shell: string,
+  crags: readonly Crag[],
+  origin: string,
+  storageUrl: StorageUrl,
+): SeoFiles {
   const published = crags.filter(isPublishedCrag);
   const withPage = published.filter(hasPageId);
   const homepage = renderHeadTags(buildHomepageSeo(published, origin));
@@ -102,7 +109,7 @@ export function buildSeoFiles(shell: string, crags: readonly Crag[], origin: str
     files: [
       { path: '/index.html', url: `${origin}/index.html`, content: injectHeadTags(shell, homepage) },
       { path: '/sitemap.xml', url: `${origin}/sitemap.xml`, content: renderSitemap(origin, withPage) },
-      ...withPage.map((crag) => cragPage(shell, crag, origin)),
+      ...withPage.map((crag) => cragPage(shell, crag, origin, storageUrl)),
     ],
     cragPages: withPage.length,
     skippedIds: published.filter((crag) => !hasPageId(crag)).map((crag) => crag.id),

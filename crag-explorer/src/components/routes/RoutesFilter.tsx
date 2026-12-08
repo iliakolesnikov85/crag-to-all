@@ -12,12 +12,15 @@ interface RoutesFilterProps {
   sectors: Sector[];
   onFilteredRoutesChange?: (filteredRoutes: Route[]) => void;
   onFilteredSectorsChange?: (filteredSectors: Sector[]) => void;
+  /** Buttons shown right of Filters, such as Add sector. */
+  actions?: React.ReactNode;
 }
 
 const RoutesFilter: React.FC<RoutesFilterProps> = ({
   sectors,
   onFilteredRoutesChange,
   onFilteredSectorsChange,
+  actions,
 }) => {
   // Use shared filter state from context
   const {
@@ -143,6 +146,7 @@ const RoutesFilter: React.FC<RoutesFilterProps> = ({
             Filters{expandableFilterCount > 0 ? ` (${expandableFilterCount})` : ''}
           </span>
         </Button>
+        {actions ? <div className="filter-actions">{actions}</div> : null}
       </div>
 
       <div className={`filter-content ${isExpanded ? 'expanded' : ''}`}>

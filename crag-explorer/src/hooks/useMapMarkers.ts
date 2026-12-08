@@ -4,8 +4,7 @@ import type { CragMapMarker, CragMapMarkerType, LatLng } from '../types';
 import { bindPinDrag } from '../utils/map/bindPinDrag';
 import { DRAFT_MARKER_KEY, markerKeyFromIndex } from '../utils/map/markerEditState';
 import { createMapMarkerIcon } from '../utils/map/overlayLayers';
-
-const EDITING_CLASS = 'custom-marker--editing';
+import { syncPinState } from '../utils/map/pinState';
 
 interface MarkerEntry {
   marker: L.Marker;
@@ -42,13 +41,15 @@ export interface MapMarkerCallbacks {
 
 /**
  * One Leaflet marker per crag map marker, keyed by array index. Markers are
- * added, moved, and restyled in place. The edited marker follows `edit` and
- * can be dragged. A draft pin uses DRAFT_MARKER_KEY and is not in `markers`.
+ * added, moved, and restyled in place. The marker keyed `selectedKey` shows a
+ * ring. The edited marker follows `edit` and can be dragged. A draft pin uses
+ * DRAFT_MARKER_KEY and is not in `markers`.
  */
 export function useMapMarkers(
   map: L.Map | null,
   markers: readonly CragMapMarker[],
   draft: CragMapMarker | null,
+  selectedKey: string | null,
   edit: MapMarkerEdit | null,
   callbacks: MapMarkerCallbacks,
 ): void {
@@ -60,11 +61,12 @@ export function useMapMarkers(
   useEffect(() => {
     if (!map) return;
     const group = L.layerGroup().addTo(map);
+    const entries = entriesRef.current;
     groupRef.current = group;
     return () => {
       group.remove();
       groupRef.current = null;
-      entriesRef.current.clear();
+      entries.clear();
     };
   }, [map]);
 
@@ -113,9 +115,7 @@ export function useMapMarkers(
         }
       }
 
-      entry.marker.getElement()?.classList.toggle(EDITING_CLASS, edited);
-      if (edited) entry.marker.dragging?.enable();
-      else entry.marker.dragging?.disable();
+      syncPinState(entry.marker, { selected: key === selectedKey, edited });
     }
 
     for (const [key, entry] of entries) {
@@ -123,5 +123,5 @@ export function useMapMarkers(
       group.removeLayer(entry.marker);
       entries.delete(key);
     }
-  }, [map, markers, draft, edit]);
+  }, [map, markers, draft, selectedKey, edit]);
 }

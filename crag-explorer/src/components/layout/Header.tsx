@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router';
 import { MdCloudOff } from 'react-icons/md';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
-import AuthControls from '../auth/AuthControls';
+import SignInButton from '../auth/SignInButton';
 import HeaderOptions from './HeaderOptions';
 import './Header.scss';
 
@@ -38,7 +38,7 @@ const Header: React.FC = () => {
             <span className="app-header__offline-label">Offline</span>
           </span>
         )}
-        <AuthControls />
+        <SignInButton />
         <HeaderOptions />
       </div>
     </header>

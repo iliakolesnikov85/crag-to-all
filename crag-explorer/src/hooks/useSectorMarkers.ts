@@ -3,9 +3,8 @@ import * as L from 'leaflet';
 import type { LatLng, Sector } from '../types';
 import { bindPinDrag } from '../utils/map/bindPinDrag';
 import { createSectorMarkerIcon } from '../utils/map/overlayLayers';
+import { syncPinState } from '../utils/map/pinState';
 import { sectorMarkerKey } from '../utils/map/sectorEditState';
-
-const EDITING_CLASS = 'custom-marker--editing';
 
 interface MarkerEntry {
   marker: L.Marker;
@@ -35,11 +34,13 @@ export interface SectorMarkerCallbacks {
 /**
  * One Leaflet marker per sector with a location, keyed by sector id. Markers are
  * added, moved, relabelled, and removed in place so an edit survives data updates.
- * The edited marker follows `edit.geo` and can be dragged.
+ * The marker keyed `selectedKey` shows a ring. The edited marker follows `edit.geo`
+ * and can be dragged.
  */
 export function useSectorMarkers(
   map: L.Map | null,
   sectors: readonly Sector[],
+  selectedKey: string | null,
   edit: SectorMarkerEdit | null,
   callbacks: SectorMarkerCallbacks,
 ): void {
@@ -51,11 +52,12 @@ export function useSectorMarkers(
   useEffect(() => {
     if (!map) return;
     const group = L.layerGroup().addTo(map);
+    const entries = entriesRef.current;
     groupRef.current = group;
     return () => {
       group.remove();
       groupRef.current = null;
-      entriesRef.current.clear();
+      entries.clear();
     };
   }, [map]);
 
@@ -105,9 +107,7 @@ export function useSectorMarkers(
         }
       }
 
-      entry.marker.getElement()?.classList.toggle(EDITING_CLASS, edited);
-      if (edited) entry.marker.dragging?.enable();
-      else entry.marker.dragging?.disable();
+      syncPinState(entry.marker, { selected: key === selectedKey, edited });
     }
 
     for (const [key, entry] of entries) {
@@ -115,5 +115,5 @@ export function useSectorMarkers(
       group.removeLayer(entry.marker);
       entries.delete(key);
     }
-  }, [map, sectors, edit]);
+  }, [map, sectors, selectedKey, edit]);
 }

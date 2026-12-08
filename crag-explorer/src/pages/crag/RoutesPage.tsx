@@ -1,8 +1,8 @@
 import React from 'react';
 import { MdArrowDownward, MdArrowUpward, MdVideocam } from 'react-icons/md';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCanEditCrag } from '../../auth/useAuthSession';
-import { Pager, RoutesFilter } from '../../components';
+import { AddSectorButton, Pager, RoutesFilter } from '../../components';
 import RouteRating from '../../components/routes/RouteRating';
 import { useCrag } from '../../context/CragContext';
 import { useFilter } from '../../context/FilterContext';
@@ -12,6 +12,7 @@ import {
   type RouteListRow,
   type SortField,
 } from '../../utils/routes/routesSort';
+import { mapAddSectorPath } from '../../utils/map';
 import RoutesPageListOptionsMenu from '../../components/routes/RoutesPageListOptionsMenu';
 import useDetailsEditors from '../../components/editors/useDetailsEditors';
 import './RoutesPage.scss';
@@ -31,6 +32,7 @@ function sectorNamed(sectors: readonly Sector[], name: string): Sector | undefin
 const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
   const { crag, getUrl } = useCrag();
   const canEdit = useCanEditCrag(crag);
+  const navigate = useNavigate();
   const [actionError, setActionError] = React.useState<string | null>(null);
   const editors = useDetailsEditors({
     sectors,
@@ -95,6 +97,9 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
         sectors={sectors}
         onFilteredRoutesChange={setFilteredRoutes}
         onFilteredSectorsChange={setFilteredSectors}
+        actions={canEdit ? (
+          <AddSectorButton onClick={() => navigate(mapAddSectorPath(getUrl))} />
+        ) : null}
       />
 
       {actionError ? (

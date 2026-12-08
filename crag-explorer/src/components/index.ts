@@ -10,6 +10,7 @@ export { default as SavedCopyNotice } from './offline/SavedCopyNotice';
 export { default as GradeHistogram } from './routes/GradeHistogram';
 export { default as RouteRating } from './routes/RouteRating';
 export { default as RoutesFilter } from './routes/RoutesFilter';
+export { default as AddSectorButton } from './sectors/AddSectorButton';
 export { default as SectorView } from './sectors/SectorView';
 export { default as Button } from './ui/Button';
 export { default as LoadingScreen } from './ui/LoadingScreen';

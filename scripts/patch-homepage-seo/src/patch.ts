@@ -1,22 +1,6 @@
-import type { Crag } from '@crag-to-all/shared-crag';
+import type { Crag, StorageUrl } from '@crag-to-all/shared-crag';
 import { mapLimit } from './mapLimit';
 import { buildSeoFiles, managedFilePatterns, type SeoFile } from './seoFiles';
-
-interface PatchSeoPagesInput {
-  siteOrigin: string;
-  apiBaseUrl: string;
-  fetchImpl?: typeof fetch;
-  /** `exclude` holds the clone regexes: exactly the paths this run replaces or drops. */
-  publish: (files: readonly SeoFile[], exclude: readonly string[]) => Promise<void>;
-}
-
-interface PatchSeoPagesResult {
-  published: boolean;
-  /** How many crag pages the published catalog has. */
-  cragPages: number;
-  /** Published crags with no page, because their id cannot be a folder. */
-  skippedIds: string[];
-}
 
 const SHELL_PATH = '/index.html';
 /** Most live-copy requests in flight at once. */
@@ -106,6 +90,24 @@ async function matchesLive(
   return files.every((file, index) => live[index] === file.content);
 }
 
+export interface PatchSeoPagesInput {
+  siteOrigin: string;
+  apiBaseUrl: string;
+  /** Builds crag cover URLs. It must use the Storage bucket the app reads. */
+  storageUrl: StorageUrl;
+  fetchImpl?: typeof fetch;
+  /** `exclude` holds the clone regexes: exactly the paths this run replaces or drops. */
+  publish: (files: readonly SeoFile[], exclude: readonly string[]) => Promise<void>;
+}
+
+export interface PatchSeoPagesResult {
+  published: boolean;
+  /** How many crag pages the published catalog has. */
+  cragPages: number;
+  /** Published crags with no page, because their id cannot be a folder. */
+  skippedIds: string[];
+}
+
 /**
  * Writes the homepage, the sitemap, and one page per published crag into the
  * live site when the catalog changes any of them. When every file already
@@ -117,7 +119,7 @@ export async function patchSeoPages(input: PatchSeoPagesInput): Promise<PatchSeo
   const apiBase = input.apiBaseUrl.trim().replace(/\/+$/, '');
   const catalog = await loadCatalog(fetchImpl, apiBase);
   const shell = await loadShell(fetchImpl, origin);
-  const { files, cragPages, skippedIds } = buildSeoFiles(shell, catalog, origin);
+  const { files, cragPages, skippedIds } = buildSeoFiles(shell, catalog, origin, input.storageUrl);
   if (await matchesLive(fetchImpl, files, shell)) {
     return { published: false, cragPages, skippedIds };
   }
@@ -125,5 +127,3 @@ export async function patchSeoPages(input: PatchSeoPagesInput): Promise<PatchSeo
   await input.publish(files, managedFilePatterns(files, previousSitemap, origin));
   return { published: true, cragPages, skippedIds };
 }
-
-export type { PatchSeoPagesInput, PatchSeoPagesResult };

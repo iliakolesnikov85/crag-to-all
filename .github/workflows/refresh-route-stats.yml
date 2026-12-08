@@ -70,6 +70,8 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          # The same variable the explorer build in deploy.yml reads.
+          FIREBASE_STORAGE_BUCKET_v2: ${{ vars.FIREBASE_STORAGE_BUCKET_v2 }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "Set the pre-prod secret FIREBASE_SERVICE_ACCOUNT to the deployer service account JSON."

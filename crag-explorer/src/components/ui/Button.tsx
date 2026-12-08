@@ -33,6 +33,7 @@ type ButtonProps = {
   'aria-expanded'?: boolean | 'true' | 'false';
   'aria-controls'?: string;
   'aria-current'?: React.AriaAttributes['aria-current'];
+  'aria-pressed'?: boolean;
 };
 
 function buildClassName({
@@ -92,6 +93,7 @@ const Button: React.FC<ButtonProps> = ({
   'aria-expanded': ariaExpanded,
   'aria-controls': ariaControls,
   'aria-current': ariaCurrent,
+  'aria-pressed': ariaPressed,
 }) => {
   const classes = buildClassName({
     variant,
@@ -111,6 +113,7 @@ const Button: React.FC<ButtonProps> = ({
     'aria-expanded': ariaExpanded,
     'aria-controls': ariaControls,
     'aria-current': ariaCurrent,
+    'aria-pressed': ariaPressed,
   };
 
   if (as === 'a') {

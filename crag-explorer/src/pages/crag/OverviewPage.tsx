@@ -35,7 +35,11 @@ const OverviewPage: React.FC<OverviewPageProps> = ({ description, sectors }) => 
   const { crag, getUrl } = useCrag();
   const online = useOnlineStatus();
 
-  const gradeData = getGradeCounts(sectors.flatMap((sector) => sector.routes));
+  // Kept between renders so GradeHistogram can reuse its chart definition.
+  const gradeData = React.useMemo(
+    () => getGradeCounts(sectors.flatMap((sector) => sector.routes)),
+    [sectors],
+  );
 
   // Create a short version of the description (first section, first paragraph only)
   const getShortDescription = () => {

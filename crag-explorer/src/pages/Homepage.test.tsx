@@ -17,7 +17,8 @@ import {
   putOfflineManifest,
   type OfflineCragManifest,
 } from '../utils/offline';
-import Homepage, { groupCragsByCountry } from './Homepage';
+import { groupCragsByCountry } from '../utils/groupCragsByCountry';
+import Homepage from './Homepage';
 
 const DOWNLOADED: Crag = { id: SAMPLE_CRAG_ID, cragName: 'Test Crag', published: true };
 const UNDOWNLOADED: Crag = {
@@ -203,7 +204,7 @@ describe('Homepage country groups', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Free climbing guidebooks',
+      'Free Climbing Guidebooks',
     );
     const countryHeadings = screen.getAllByRole('heading', { level: 2 })
       .map((heading) => heading.textContent);
@@ -213,7 +214,7 @@ describe('Homepage country groups', () => {
     expect(flags[1]).toHaveAttribute('src', expect.stringContaining('flags/ge.svg'));
   });
 
-  it('uses one country in the heading when every published crag is there', () => {
+  it('keeps the guidebook title when every published crag is in one country', () => {
     const draft: Crag = {
       id: 'font',
       cragName: 'Font',
@@ -229,7 +230,7 @@ describe('Homepage country groups', () => {
       </AppOnlineProvider>,
     );
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Climbing in Georgia');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Free Climbing Guidebooks');
   });
 });
 

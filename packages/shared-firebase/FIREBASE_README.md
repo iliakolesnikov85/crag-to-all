@@ -19,9 +19,12 @@ For local development, one emulator process serves Storage and Authentication. T
 The emulators require **Java 21+** on PATH (`java -version`). Eclipse Temurin 21 works. Storage is the piece that needs Java.
 
 #### Start Emulator Only
+From the repository root, which installs this package first:
 ```bash
 npm run emulator:start
 ```
+
+Inside this package, the same script is `npm run dev-local:emulator:start`.
 
 | Service | Port |
 | --- | --- |
@@ -36,7 +39,7 @@ The Auth emulator does not send real email. Password-reset messages show up in t
 ### 3. Running the Scraper with Emulator
 
 #### Manual (Two terminals)
-Terminal 1:
+Terminal 1, from the repository root:
 ```bash
 npm run emulator:start
 ```
@@ -137,4 +140,4 @@ Current `storage.rules` strategy:
 - Check network connectivity (for production)
 
 ### Files or accounts missing after an emulator restart
-`emulator-data` is only as new as the last successful snapshot. On Windows, stopping the emulator with Ctrl-C used to kill the process before `--export-on-exit` wrote anything, so files uploaded in that session were gone on the next start. Snapshots are now taken while the emulator is running, and each snapshot includes Auth accounts alongside Storage. If the Auth emulator cannot be read, the Storage snapshot is still kept. Restart `npm run emulator:start` once so that saver is the process that is running.
+`emulator-data` is only as new as the last successful snapshot. On Windows, stopping the emulator with Ctrl-C used to kill the process before `--export-on-exit` wrote anything, so files uploaded in that session were gone on the next start. Snapshots are now taken while the emulator is running, and each snapshot includes Auth accounts alongside Storage. If the Auth emulator cannot be read, the Storage snapshot is still kept. Restart `npm run emulator:start` (from the repository root) once so that saver is the process that is running.

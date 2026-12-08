@@ -69,7 +69,7 @@ function fakeSignInWindow(): { popup: Window; close: () => void } {
   };
 }
 
-describe('AuthControls', () => {
+describe('SignInButton', () => {
   beforeEach(() => {
     vi.mocked(signInWithEmail).mockReset();
     vi.mocked(signInWithEmail).mockResolvedValue(undefined);
@@ -94,13 +94,15 @@ describe('AuthControls', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('shows the email after the session changes', () => {
+  it('swaps Sign in for the account button, without the email, after the session changes', () => {
     renderHeader();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     act(() => {
       setAuthAccount(ada);
     });
-    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Account menu' })).toHaveTextContent('A');
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(screen.queryByText('ada@example.com')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send verification email' })).not.toBeInTheDocument();
   });
@@ -122,7 +124,7 @@ describe('AuthControls', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
-      expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument();
     });
     expect(signInWithEmail).toHaveBeenCalledWith('ada@example.com', 'secret1');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -599,7 +601,7 @@ describe('AuthControls', () => {
     vi.mocked(signOutCurrentUser).mockImplementation(async () => {
       setAuthAccount(null);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
     await waitFor(() => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cragPageHead, renderHeadTags } from '@crag-to-all/shared-crag';
 import { headContent, insertPatchedHead, managedHeadTags } from '../../test/helpers';
 import { CRAG_DATA_PROTOCOL, type Crag, type CragData } from '../../types';
+import { getFirebaseStorageUrl } from '../../utils/storage/firebaseStorage';
 import SeoDynamic from './SeoDynamic';
 
 const crag: Crag = {
@@ -214,7 +215,32 @@ describe('SeoDynamic', () => {
       </MemoryRouter>,
     );
 
-    expect(managedHeadTags()).toEqual(renderHeadTags(cragPageHead(crag, window.location.origin)));
+    expect(managedHeadTags()).toEqual(
+      renderHeadTags(cragPageHead(crag, window.location.origin, getFirebaseStorageUrl)),
+    );
+  });
+
+  it('uses the gallery cover thumbnail as the preview image on every crag page', () => {
+    const cover = `${'a'.repeat(64)}.webp`;
+    render(
+      <MemoryRouter initialEntries={['/roshka/sector/boulders']}>
+        <SeoDynamic crag={{ ...crag, titleImage: cover }} cragData={cragData} currentSector="boulders" />
+      </MemoryRouter>,
+    );
+
+    expect(headContent('meta[property="og:image"]')).toBe(
+      `https://firebasestorage.googleapis.com/v0/b/crag-to-all/o/crags%2Froshka%2Fimages%2Fthumbs%2F${cover}?alt=media`,
+    );
+  });
+
+  it('uses the site image for a crag with no cover', () => {
+    render(
+      <MemoryRouter initialEntries={['/roshka']}>
+        <SeoDynamic crag={crag} cragData={cragData} />
+      </MemoryRouter>,
+    );
+
+    expect(headContent('meta[property="og:image"]')).toBe(`${window.location.origin}/header-bg.png`);
   });
 
   it('writes no URL tag the shell does not have', () => {

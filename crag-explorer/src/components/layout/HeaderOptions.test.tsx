@@ -49,7 +49,7 @@ function renderHeader() {
 }
 
 function openProfile(): HTMLElement {
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Profile Settings' }));
   return screen.getByRole('dialog', { name: 'Profile' });
 }
@@ -73,7 +73,7 @@ describe('HeaderOptions', () => {
     signInTestUser();
     renderHeader();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Manage Crags' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/crag-manage');
@@ -82,18 +82,45 @@ describe('HeaderOptions', () => {
   it('hides the menu when signed out', () => {
     renderHeader();
 
-    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
   });
 
   it('puts Sign out at the bottom with a separator above it', () => {
     setAuthAccount(visitor);
     renderHeader();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     const menu = screen.getByRole('menu');
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual(['Profile Settings', 'Sign out']);
-    expect(within(menu).getByRole('separator')).toBeInTheDocument();
+    // One under the name header, one above Sign out.
+    expect(within(menu).getAllByRole('separator')).toHaveLength(2);
+  });
+
+  it('shows the initials of the name on the button and the name in the menu', () => {
+    setAuthAccount({ ...visitor, displayName: 'Vera Ivanova' });
+    renderHeader();
+
+    const button = screen.getByRole('button', { name: 'Account menu' });
+    expect(button).toHaveTextContent('VI');
+    expect(button).toHaveAccessibleDescription('Vera Ivanova');
+    expect(screen.queryByText('testver@test1.ru')).not.toBeInTheDocument();
+
+    fireEvent.click(button);
+    const menu = screen.getByRole('menu', { name: 'Vera Ivanova' });
+    expect(within(menu).getByText('Vera Ivanova')).toBeInTheDocument();
+    expect(within(menu).queryByText('testver@test1.ru')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the email for the initial and the menu header', () => {
+    setAuthAccount({ ...visitor, displayName: null });
+    renderHeader();
+
+    const button = screen.getByRole('button', { name: 'Account menu' });
+    expect(button).toHaveTextContent('T');
+
+    fireEvent.click(button);
+    expect(within(screen.getByRole('menu')).getByText('testver@test1.ru')).toBeInTheDocument();
   });
 
   it('signs out from the menu', async () => {
@@ -103,11 +130,11 @@ describe('HeaderOptions', () => {
     });
     renderHeader();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
     });
     expect(signOutCurrentUser).toHaveBeenCalledTimes(1);
   });
@@ -119,7 +146,7 @@ describe('HeaderOptions', () => {
     vi.mocked(signOutCurrentUser).mockRejectedValue(failure);
     renderHeader();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign out. Try again.');
@@ -131,7 +158,7 @@ describe('HeaderOptions', () => {
     setAuthAccount(visitor);
     renderHeader();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     expect(screen.queryByRole('menuitem', { name: 'Manage Crags' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Profile Settings' }));
 
@@ -184,7 +211,7 @@ describe('HeaderOptions', () => {
 
     setAuthAccount(visitor);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument();
     });
     expect(screen.queryByRole('dialog', { name: 'Profile' })).not.toBeInTheDocument();
   });

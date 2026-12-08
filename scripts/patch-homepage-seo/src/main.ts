@@ -1,3 +1,4 @@
+import { DEFAULT_STORAGE_BUCKET, storageDownloadUrl } from '@crag-to-all/shared-crag';
 import { GoogleAuth } from 'google-auth-library';
 import { publishFiles } from './hosting';
 import { patchSeoPages } from './patch';
@@ -27,11 +28,15 @@ async function main(): Promise<void> {
   const credentials = requireEnv('GOOGLE_APPLICATION_CREDENTIALS');
   if (!apiBaseUrl || !credentials) return;
   const siteOrigin = process.env.SITE_ORIGIN?.trim() || DEFAULT_ORIGIN;
+  // Same name as in crag-api. The workflows pass the build its value as
+  // VITE_FIREBASE_STORAGE_BUCKET_v2, and the app falls back to the same default.
+  const storageBucket = process.env.FIREBASE_STORAGE_BUCKET_v2?.trim() || DEFAULT_STORAGE_BUCKET;
 
   try {
     const result = await patchSeoPages({
       siteOrigin,
       apiBaseUrl,
+      storageUrl: (path) => storageDownloadUrl(storageBucket, path),
       publish: (files, exclude) => publishFiles({
         siteId: SITE_ID,
         files,

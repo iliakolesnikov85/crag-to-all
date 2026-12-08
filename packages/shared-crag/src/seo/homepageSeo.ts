@@ -11,6 +11,8 @@ import {
   type PageSeoText,
 } from './pageSeo';
 import { gradeSpanText } from '../routes/routeStats';
+import { cragGalleryThumbPath } from '../storage/storagePath';
+import type { StorageUrl } from '../storage/storageUrl';
 import type { Crag, CragRouteStats, RouteType } from '../model/types';
 
 const TITLE_NAME_LIMIT = 3;
@@ -18,7 +20,7 @@ const TITLE_NAME_LIMIT = 3;
 const DESCRIPTION_PREFIX = 'Free climbing guidebooks';
 const DESCRIPTION_TAIL = 'Topos, GPS, grades and seasons.';
 
-/** Served from `crag-explorer/public`. */
+/** The site's preview image, served from `crag-explorer/public`. */
 const IMAGE_PATH = '/header-bg.png';
 
 function normalizeOrigin(origin: string): string {
@@ -142,7 +144,6 @@ function attraction(crag: Crag, origin: string): Record<string, unknown> {
 function buildJsonLd(
   crags: readonly Crag[],
   origin: string,
-  heading: string,
   description: string,
 ): Record<string, unknown>[] {
   const website: Record<string, unknown> = {
@@ -159,7 +160,7 @@ function buildJsonLd(
     {
       '@context': 'https://schema.org',
       '@type': 'ItemList',
-      name: heading,
+      name: HOMEPAGE_HEADING,
       description,
       url: `${origin}/`,
       numberOfItems: crags.length,
@@ -172,19 +173,32 @@ function buildJsonLd(
   ];
 }
 
-/** The homepage h1 when the published crags are not all in one country. */
-export const HOMEPAGE_GENERIC_HEADING = 'Free climbing guidebooks';
+/**
+ * The preview image of a crag's pages: the thumbnail of its gallery cover, or
+ * the site image when it has none. The thumbnail is at most 800 px on its
+ * longer side, large enough for a link card. The full-size copy goes up to
+ * 2048 px, and some apps, such as WhatsApp, show no image for a file that heavy.
+ */
+function cragImageUrl(
+  crag: Pick<Crag, 'id' | 'titleImage'>,
+  origin: string,
+  storageUrl: StorageUrl,
+): string {
+  return crag.titleImage
+    ? storageUrl(cragGalleryThumbPath(crag.id, crag.titleImage))
+    : siteImageUrl(origin);
+}
+
+/** The homepage h1, and the name of the crag list in its JSON-LD. */
+export const HOMEPAGE_HEADING = 'Free Climbing Guidebooks';
 
 /** Describes the site without naming a crag: the homepage with no crags, or a page with no head of its own. */
 export const SITE_DESCRIPTION = `${DESCRIPTION_PREFIX}. ${DESCRIPTION_TAIL}`;
 
-/** Keywords hold the search phrases of every published crag, such as "Roshka bouldering". */
-export interface HomepageSeo extends PageHeadTags {
-  /** The page's h1, such as "Climbing in Georgia". */
-  heading: string;
-}
-
-/** The social preview image every page uses. */
+/**
+ * The site's social preview image. The homepage uses it, and so does any page
+ * with no image of its own, such as a crag with no cover.
+ */
 export function siteImageUrl(origin: string): string {
   return `${normalizeOrigin(origin)}${IMAGE_PATH}`;
 }
@@ -210,37 +224,41 @@ export function cragJsonLd(crag: Crag, origin: string): Record<string, unknown> 
 /**
  * The head of a page of one crag. The app writes it for each crag page, and
  * the patch script writes it into the crag's pre-rendered page, so both carry
- * the same tags. `text` defaults to the crag's own title and description; a
- * sector or route page passes its own.
+ * the same tags, as long as both pass the same `storageUrl`. The preview image
+ * is the crag's cover, or the site image when it has none. `text` defaults to
+ * the crag's own title and description; a sector or route page passes its own.
  */
 export function cragPageHead(
   crag: Crag,
   origin: string,
+  storageUrl: StorageUrl,
   text: PageSeoText = buildCragSeo(crag),
 ): PageHeadTags {
   return {
     title: text.title,
     description: text.description,
     keywords: cragKeywords(crag),
-    image: siteImageUrl(origin),
+    image: cragImageUrl(crag, origin, storageUrl),
     jsonLd: [cragJsonLd(crag, origin)],
   };
 }
 
-/** Homepage title, description, heading, keywords, and JSON-LD for the published crags. */
-export function buildHomepageSeo(crags: readonly Crag[], origin: string): HomepageSeo {
+/**
+ * Homepage title, description, keywords, and JSON-LD for the published crags.
+ * Keywords hold the search phrases of every published crag, such as "Roshka bouldering".
+ * The preview image is always the site image, never a crag's cover.
+ */
+export function buildHomepageSeo(crags: readonly Crag[], origin: string): PageHeadTags {
   const published = crags.filter(isPublishedCrag);
   const siteOrigin = normalizeOrigin(origin);
   const country = singleCountry(published);
   const phrase = sitePhrase(published.map((crag) => dominantType(crag.routeStats)));
-  const heading = country ? `Climbing in ${country.name}` : HOMEPAGE_GENERIC_HEADING;
   const description = buildDescription(published);
   return {
     title: buildTitle(published, phrase, country?.name),
     description,
-    heading,
     image: siteImageUrl(siteOrigin),
     keywords: [...new Set(published.flatMap(cragKeywords))],
-    jsonLd: buildJsonLd(published, siteOrigin, heading, description),
+    jsonLd: buildJsonLd(published, siteOrigin, description),
   };
 }

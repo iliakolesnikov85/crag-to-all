@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { MdMenu } from 'react-icons/md';
+import { MdPerson } from 'react-icons/md';
 import { useNavigate } from 'react-router';
 import { signOutCurrentUser } from '../../auth/firebaseAuth';
 import { useAuthSession } from '../../auth/useAuthSession';
+import { accountInitials, accountLabel } from '../auth/accountLabel';
 import ProfileDialog from '../auth/ProfileDialog';
 import OptionsMenu from '../ui/OptionsMenu';
 import './HeaderOptions.scss';
@@ -33,11 +34,15 @@ function HeaderOptions() {
   if (!account && profileOpen) setProfileOpen(false);
   if (!account) return null;
 
+  const label = accountLabel(account);
+  const initials = accountInitials(account);
+
   return (
     <div className="header-options">
       <OptionsMenu
-        label="Menu"
+        label="Account menu"
         overlay
+        header={<span title={label}>{label}</span>}
         items={[
           { label: 'Profile Settings', onSelect: () => setProfileOpen(true) },
           ...(account.superadmin === true
@@ -46,12 +51,21 @@ function HeaderOptions() {
           { label: 'Sign out', onSelect: () => void signOut(), separatorBefore: true },
         ]}
         renderButton={({ open, ...buttonProps }) => (
+          // The title names the account to screen readers and on hover, since the
+          // initials alone do not.
           <button
             type="button"
             className={`header-options__button${open ? ' is-open' : ''}`}
+            title={label}
             {...buttonProps}
           >
-            <MdMenu aria-hidden="true" />
+            {initials ? (
+              <span className="header-options__initials" aria-hidden="true">
+                {initials}
+              </span>
+            ) : (
+              <MdPerson aria-hidden="true" />
+            )}
           </button>
         )}
       />

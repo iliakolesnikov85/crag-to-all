@@ -2,12 +2,17 @@ import {
   cragPageHead,
   renderHeadTags,
   renderSitemap,
+  storageDownloadUrl,
   type Crag,
 } from '@crag-to-all/shared-crag';
 import { describe, expect, it } from 'vitest';
 import { buildSeoFiles, cragPagePathsInSitemap, managedFilePatterns } from './seoFiles';
 
 const ORIGIN = 'https://crags-for-all.web.app';
+const COVER = `${'a'.repeat(64)}.webp`;
+const SITE_IMAGE = `<meta property="og:image" content="${ORIGIN}/header-bg.png">`;
+
+const storageUrl = (path: string) => storageDownloadUrl('crag-to-all', path);
 
 const SHELL = `<!DOCTYPE html>
 <html lang="en">
@@ -26,6 +31,7 @@ const ROSHKA: Crag = {
   published: true,
   country: 'GE',
   routeStats: { routeCount: 8, typeCounts: { Boulder: 8 } },
+  titleImage: COVER,
 };
 const SHULAVERI: Crag = { id: 'shulaveri', cragName: 'Shulaveri', published: true, country: 'GE' };
 const HIDDEN: Crag = { id: 'hidden', cragName: 'Hidden', published: false };
@@ -34,7 +40,7 @@ const NOT_A_SLUG: Crag = { id: 'Upper Wall', cragName: 'Upper Wall', published: 
 
 describe('buildSeoFiles', () => {
   const catalog = [ROSHKA, HIDDEN, SHULAVERI, RESERVED, NOT_A_SLUG];
-  const { files, cragPages, skippedIds } = buildSeoFiles(SHELL, catalog, ORIGIN);
+  const { files, cragPages, skippedIds } = buildSeoFiles(SHELL, catalog, ORIGIN, storageUrl);
   const byPath = new Map(files.map((file) => [file.path, file]));
   const roshka = byPath.get('/roshka/index.html');
 
@@ -53,7 +59,7 @@ describe('buildSeoFiles', () => {
   });
 
   it('gives a crag page the head the app writes for it, and its own canonical link', () => {
-    for (const tag of renderHeadTags(cragPageHead(ROSHKA, ORIGIN))) {
+    for (const tag of renderHeadTags(cragPageHead(ROSHKA, ORIGIN, storageUrl))) {
       expect(roshka?.content).toContain(tag);
     }
     expect(roshka?.content).toContain(`<link rel="canonical" href="${ORIGIN}/roshka">`);
@@ -62,14 +68,22 @@ describe('buildSeoFiles', () => {
     expect(roshka?.content).toContain('/assets/index-abc123.js');
   });
 
+  it('previews a crag page with its cover thumbnail, and the homepage and a crag with no cover with the site image', () => {
+    const cover = storageUrl(`crags/roshka/images/thumbs/${COVER}`);
+    expect(roshka?.content).toContain(`<meta property="og:image" content="${cover}">`);
+    expect(roshka?.content).not.toContain(SITE_IMAGE);
+    expect(byPath.get('/shulaveri/index.html')?.content).toContain(SITE_IMAGE);
+    expect(byPath.get('/index.html')?.content).toContain(SITE_IMAGE);
+  });
+
   it('gives the homepage no canonical, because every other path serves it too', () => {
     expect(byPath.get('/index.html')?.content).not.toContain('rel="canonical"');
   });
 
   it('writes the same files again from a shell it already patched', () => {
     const patchedShell = byPath.get('/index.html')?.content ?? '';
-    expect(buildSeoFiles(patchedShell, catalog, ORIGIN).files).toEqual(files);
-    expect(buildSeoFiles(roshka?.content ?? '', catalog, ORIGIN).files).toEqual(files);
+    expect(buildSeoFiles(patchedShell, catalog, ORIGIN, storageUrl).files).toEqual(files);
+    expect(buildSeoFiles(roshka?.content ?? '', catalog, ORIGIN, storageUrl).files).toEqual(files);
   });
 
   it('counts the crag pages', () => {

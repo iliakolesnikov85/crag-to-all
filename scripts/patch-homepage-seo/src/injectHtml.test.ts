@@ -2,14 +2,14 @@ import {
   buildHomepageSeo,
   renderHeadTags,
   type Crag,
-  type HomepageSeo,
+  type PageHeadTags,
 } from '@crag-to-all/shared-crag';
 import { describe, expect, it } from 'vitest';
 import { injectHeadTags } from './injectHtml';
 
 const ORIGIN = 'https://crags-for-all.web.app';
 
-function inject(html: string, seo: HomepageSeo): string {
+function inject(html: string, seo: PageHeadTags): string {
   return injectHeadTags(html, renderHeadTags(seo));
 }
 

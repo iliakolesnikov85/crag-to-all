@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { patchSector } from '../../api/client';
 import { setAuthAccount } from '../../auth/session';
@@ -53,16 +53,22 @@ function withIds(sectors: Sector[]): Sector[] {
   }));
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
 function renderRoutes(
   sectors: Sector[] = sampleCragData.sectors,
   crag: typeof cragValue | typeof readOnlyCrag = cragValue,
 ) {
   return render(
     withQueryClient(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/routes']}>
         <CragContext.Provider value={crag}>
           <FilterHarness>
             <RoutesPage sectors={sectors} />
+            <LocationProbe />
           </FilterHarness>
         </CragContext.Provider>
       </MemoryRouter>,
@@ -170,6 +176,18 @@ describe('RoutesPage options', () => {
 
     expect(screen.queryByRole('columnheader', { name: 'Options' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Options for Classic' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add sector' })).not.toBeInTheDocument();
+  });
+
+  it('opens the map in sector placement from Add sector', () => {
+    renderRoutes();
+
+    const add = screen.getByRole('button', { name: 'Add sector' });
+    expect(add).not.toHaveAttribute('aria-pressed');
+
+    fireEvent.click(add);
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/map?add=sector');
   });
 
   it('shows an error when the sector cannot be edited', () => {

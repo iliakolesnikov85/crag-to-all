@@ -26,11 +26,16 @@
   width: 2.5rem;
   height: 2.5rem;
   padding: 0;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
-  color: #0f172a;
+  border: none;
+  border-radius: 50%;
+  background: #5c6bc0;
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+  transition: box-shadow 0.15s ease;
 
   svg {
     width: 1.45rem;
@@ -39,12 +44,17 @@
 
   &:hover:not(:disabled),
   &.is-open {
-    background: #fff;
-    border-color: rgba(15, 23, 42, 0.2);
+    box-shadow: 0 0 0 4px rgba(92, 107, 192, 0.25);
   }
 
   &:focus-visible {
     outline: 2px solid #667eea;
     outline-offset: 2px;
   }
+}
+
+.header-options__initials {
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  user-select: none;
 }

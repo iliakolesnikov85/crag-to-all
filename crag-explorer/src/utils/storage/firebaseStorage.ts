@@ -2,7 +2,10 @@ import {
   cragGalleryImagePath,
   cragGalleryThumbPath,
   cragStoragePath,
+  DEFAULT_STORAGE_BUCKET,
+  FIREBASE_STORAGE_ORIGIN,
   opentopoPackPath,
+  storageDownloadUrl,
 } from '@crag-to-all/shared-crag';
 
 /**
@@ -13,13 +16,11 @@ import {
  * `VITE_FIREBASE_STORAGE_BUCKET_v2` selects the bucket; unset uses `crag-to-all`.
  */
 
-const FIREBASE_BUCKET = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET_v2?.trim() || 'crag-to-all';
+const FIREBASE_BUCKET = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET_v2?.trim() || DEFAULT_STORAGE_BUCKET;
 
 const DEV_LOCAL = import.meta.env.VITE_DEV_LOCAL === 'true';
 
-const FIREBASE_BASE_URL = DEV_LOCAL
-  ? `http://localhost:9199/v0/b/${FIREBASE_BUCKET}/o`
-  : `https://firebasestorage.googleapis.com/v0/b/${FIREBASE_BUCKET}/o`;
+const STORAGE_ORIGIN = DEV_LOCAL ? 'http://localhost:9199' : FIREBASE_STORAGE_ORIGIN;
 
 if (DEV_LOCAL) {
   console.log('Using local Firebase Storage at http://localhost:9199');
@@ -33,8 +34,7 @@ if (DEV_LOCAL) {
  * @returns The public Firebase Storage URL
  */
 export function getFirebaseStorageUrl(filePath: string): string {
-  const encodedPath = encodeURIComponent(filePath);
-  return `${FIREBASE_BASE_URL}/${encodedPath}?alt=media`;
+  return storageDownloadUrl(FIREBASE_BUCKET, filePath, STORAGE_ORIGIN);
 }
 
 /**

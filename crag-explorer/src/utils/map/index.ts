@@ -1,4 +1,9 @@
 export {
+  ADD_SECTOR_PARAM,
+  mapAddSectorPath,
+  wantsSectorPlacement,
+} from './addSectorParam';
+export {
   applyInitialMapView,
   attachBaseLayers,
   buildBaseLayerOptions,

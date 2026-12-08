@@ -88,12 +88,14 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
     >
       <MdHome size={18} />
     </button>
+    {/* Toggles keep their name and report the state with aria-pressed. The Map
+        page has its own "Add sector" next to Filters, so this one says "on map". */}
     {canAdd && (
       <button
         type="button"
         className={`map-toolbar__button${placing === 'sector' ? ' map-toolbar__button--active' : ''}`}
-        title={placing === 'sector' ? 'Cancel adding sector' : 'Add sector'}
-        aria-label={placing === 'sector' ? 'Cancel adding sector' : 'Add sector'}
+        title={placing === 'sector' ? 'Cancel adding sector' : 'Add sector on map'}
+        aria-label="Add sector on map"
         aria-pressed={placing === 'sector'}
         onClick={() => onTogglePlacing('sector')}
       >
@@ -111,7 +113,7 @@ const MapToolbar: React.FC<MapToolbarProps> = ({
         type="button"
         className={`map-toolbar__button${placing === 'marker' ? ' map-toolbar__button--active' : ''}`}
         title={placing === 'marker' ? 'Cancel adding marker' : 'Add marker'}
-        aria-label={placing === 'marker' ? 'Cancel adding marker' : 'Add marker'}
+        aria-label="Add marker"
         aria-pressed={placing === 'marker'}
         onClick={() => onTogglePlacing('marker')}
       >

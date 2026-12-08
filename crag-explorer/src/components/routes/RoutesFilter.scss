@@ -79,6 +79,14 @@
         font-weight: 600;
       }
     }
+
+    .filter-actions {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 8px;
+      margin-left: 8px;
+    }
   }
 
   .filter-content {

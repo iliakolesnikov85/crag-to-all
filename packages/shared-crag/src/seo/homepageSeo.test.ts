@@ -11,6 +11,11 @@ import { buildCragSeo } from './pageSeo';
 import type { Crag } from '../model/types';
 
 const ORIGIN = 'https://crags-for-all.web.app';
+const STORAGE = 'https://storage.example';
+const COVER = `${'a'.repeat(64)}.webp`;
+
+/** Keeps the path readable in assertions. */
+const storageUrl = (path: string) => `${STORAGE}/${path}`;
 
 function crag(partial: Pick<Crag, 'id' | 'cragName'> & Partial<Crag>): Crag {
   return { published: true, ...partial };
@@ -23,13 +28,20 @@ function attraction(seo: ReturnType<typeof buildHomepageSeo>, name: string) {
 }
 
 describe('buildHomepageSeo', () => {
+  it('uses the site image, not a crag cover', () => {
+    const seo = buildHomepageSeo([
+      crag({ id: 'roshka', cragName: 'Roshka', titleImage: COVER }),
+    ], ORIGIN);
+
+    expect(seo.image).toBe(`${ORIGIN}/header-bg.png`);
+  });
+
   it('uses a plain title when nothing is published', () => {
     const seo = buildHomepageSeo([
       crag({ id: 'draft', cragName: 'Draft', published: false, country: 'GE' }),
     ], ORIGIN);
 
     expect(seo.title).toBe('Crag Explorer');
-    expect(seo.heading).toBe('Free climbing guidebooks');
     expect(seo.description).toBe(
       'Free climbing guidebooks. Topos, GPS, grades and seasons.',
     );
@@ -100,7 +112,6 @@ describe('buildHomepageSeo', () => {
     expect(seo.title).toBe(
       'Climbing in Georgia - Free Bouldering Guides | Roshka, Shulaveri',
     );
-    expect(seo.heading).toBe('Climbing in Georgia');
     expect(seo.description).toContain('Roshka (bouldering, Georgia, 40 routes)');
     expect(seo.description).toContain('Shulaveri (bouldering, Georgia, 12 routes)');
     expect(seo.description.endsWith('Topos, GPS, grades and seasons.')).toBe(true);
@@ -203,7 +214,6 @@ describe('buildHomepageSeo', () => {
     expect(seo.title).toBe(
       'Free Bouldering and Sport Climbing Guidebooks | Roshka, Font, Third',
     );
-    expect(seo.heading).toBe('Free climbing guidebooks');
     expect(seo.title).not.toContain('Fourth');
   });
 
@@ -242,16 +252,15 @@ describe('buildHomepageSeo', () => {
     expect(seo.description.endsWith('…')).toBe(true);
   });
 
-  it('keeps the site name the same whatever the catalog holds', () => {
+  it('keeps the site and list names the same whatever the catalog holds', () => {
     const georgia = buildHomepageSeo([
       crag({ id: 'roshka', cragName: 'Roshka', country: 'GE' }),
     ], ORIGIN);
     const empty = buildHomepageSeo([], ORIGIN);
 
-    expect(georgia.heading).toBe('Climbing in Georgia');
     expect(georgia.jsonLd[0].name).toBe('Crag Explorer');
     expect(empty.jsonLd[0].name).toBe('Crag Explorer');
-    expect(georgia.jsonLd[1].name).toBe('Climbing in Georgia');
+    expect(georgia.jsonLd[1].name).toBe('Free Climbing Guidebooks');
   });
 
   it('omits a grade range that the catalog could not fold', () => {
@@ -368,8 +377,8 @@ describe('cragPageHead', () => {
     routeStats: { routeCount: 3, typeCounts: { Boulder: 3 } },
   });
 
-  it('uses the crag text, keywords, image, and JSON-LD place by default', () => {
-    const head = cragPageHead(roshka, `${ORIGIN}/`);
+  it('uses the crag text, keywords, site image, and JSON-LD place by default', () => {
+    const head = cragPageHead(roshka, `${ORIGIN}/`, storageUrl);
     const text = buildCragSeo(roshka);
 
     expect(head).toEqual({
@@ -381,12 +390,21 @@ describe('cragPageHead', () => {
     });
   });
 
-  it('keeps the crag keywords and place for a page with its own text', () => {
-    const head = cragPageHead(roshka, ORIGIN, { title: 'Sector', description: 'A sector.' });
+  it('uses the gallery cover thumbnail as the image when the crag has one', () => {
+    const head = cragPageHead({ ...roshka, titleImage: COVER }, ORIGIN, storageUrl);
+
+    expect(head.image).toBe(`${STORAGE}/crags/roshka/images/thumbs/${COVER}`);
+  });
+
+  it('keeps the crag keywords, image, and place for a page with its own text', () => {
+    const covered = { ...roshka, titleImage: COVER };
+    const head = cragPageHead(covered, ORIGIN, storageUrl, { title: 'Sector', description: 'A sector.' });
+    const own = cragPageHead(covered, ORIGIN, storageUrl);
 
     expect(head.title).toBe('Sector');
     expect(head.description).toBe('A sector.');
-    expect(head.keywords).toEqual(cragPageHead(roshka, ORIGIN).keywords);
-    expect(head.jsonLd).toEqual(cragPageHead(roshka, ORIGIN).jsonLd);
+    expect(head.keywords).toEqual(own.keywords);
+    expect(head.image).toEqual(own.image);
+    expect(head.jsonLd).toEqual(own.jsonLd);
   });
 });

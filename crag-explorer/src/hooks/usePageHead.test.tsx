@@ -5,6 +5,8 @@ import { headContent, insertPatchedHead } from '../test/helpers';
 import { usePageHead, useSiteHead, type PageHead } from './usePageHead';
 
 const Page: React.FC<{ build: () => PageHead; deps?: unknown[] }> = ({ build, deps = [] }) => {
+  // A test harness: each test passes its own deps through, as callers of the hook do.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const head = usePageHead(build, deps);
   return <h1>{head?.title ?? 'No head'}</h1>;
 };
@@ -116,6 +118,19 @@ describe('usePageHead', () => {
     expect(document.title).toBe('Roshka Climbing Guide');
     expect(headContent('meta[name="description"]')).toBe('Granite.');
     expect(canonicalHref()).toBe(`${window.location.origin}/roshka`);
+  });
+
+  it('writes the head\'s own preview image, or the site image when it has none', () => {
+    const { unmount } = renderPage(() => ({
+      title: 'Roshka Climbing Guide',
+      description: 'Granite.',
+      image: 'https://storage.example/cover.webp',
+    }));
+    expect(headContent('meta[property="og:image"]')).toBe('https://storage.example/cover.webp');
+    unmount();
+
+    renderPage(() => ({ title: 'About', description: 'About the site.' }));
+    expect(headContent('meta[property="og:image"]')).toBe(`${window.location.origin}/header-bg.png`);
   });
 
   it('builds the head again only when a dependency changes', () => {

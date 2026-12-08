@@ -26,6 +26,17 @@
   }
 }
 
+.options-menu__header {
+  max-width: 20rem;
+  padding: 0.55rem 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #222;
+}
+
 .options-menu__separator {
   height: 1px;
   margin: 0.25rem 0;

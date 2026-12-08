@@ -14,8 +14,14 @@
   position: relative;
   z-index: 2;
 
-  @container app-header (max-width: 30rem) {
+  // Narrow bars keep the title: the Offline badge drops its label (it keeps
+  // its icon, title, and aria-label) and the title gets a bit smaller.
+  @container app-header (max-width: 24rem) {
     .app-header__name {
+      font-size: 1.1rem;
+    }
+
+    .app-header__offline-label {
       display: none;
     }
   }
@@ -52,6 +58,9 @@
 }
 
 .app-header__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 1.45rem;
   font-weight: 700;
   line-height: 1.2;
@@ -65,16 +74,15 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.65rem;
-  flex: 1 1 auto;
-  min-width: 0;
+  // Never squeeze the buttons; the title gives way first if space runs out.
+  flex: 1 0 auto;
 }
 
-.app-header .auth-controls {
-  flex: 1 1 auto;
-  min-width: 0;
+.app-header .sign-in-button {
+  flex: 0 0 auto;
 }
 
-.app-header .auth-controls .btn {
+.app-header .sign-in-button .btn {
   height: 2.5rem;
   min-height: 2.5rem;
 }

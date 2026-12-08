@@ -62,6 +62,25 @@ describe('OptionsMenu keyboard', () => {
     expect(button).toHaveFocus();
   });
 
+  it('shows a header above the items and still focuses the first item', () => {
+    render(
+      <OptionsMenu
+        label="Account"
+        overlay
+        header="Ada Lovelace"
+        items={[{ label: 'Sign out', onSelect: vi.fn() }]}
+        renderButton={({ open: _open, ...buttonProps }) => <button type="button" {...buttonProps} />}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+    const menu = screen.getByRole('menu', { name: 'Ada Lovelace' });
+    expect(menu).toHaveTextContent('Ada Lovelace');
+    expect(screen.getByRole('separator')).toBeInTheDocument();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Sign out']);
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveFocus();
+  });
+
   it('runs the focused item and closes the menu', () => {
     const onSelect = renderMenu();
     openMenu();

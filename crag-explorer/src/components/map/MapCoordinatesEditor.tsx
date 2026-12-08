@@ -1,8 +1,8 @@
-import React from 'react';
 import { MdEdit, MdLocationOn } from 'react-icons/md';
 import type { LatLng } from '../../types';
 import { formatSectorCoordinatePair } from '../../utils/map/sectorCoordinates';
 import Button from '../ui/Button';
+import { keepPinEditFocus, onPinEditKeyDown } from './pinEditKeys';
 import './MapCoordinatesEditor.scss';
 
 function coordinateInputClass(invalid: boolean): string {
@@ -26,29 +26,6 @@ export interface PinLocationActions {
   commitDraft(): void;
   apply(): void;
   cancel(): void;
-}
-
-/** Blur would commit the draft and re-render before click, so the button can move
- * out from under the pointer. Keeping focus lets Apply and Cancel receive the click. */
-export function keepPinEditFocus(event: React.MouseEvent<HTMLElement>): void {
-  event.preventDefault();
-}
-
-export function onPinEditKeyDown(
-  event: React.KeyboardEvent<HTMLElement>,
-  actions: { apply(): void; cancel(): void },
-  blockApply = false,
-): void {
-  // Esc must cancel the edit without also leaving map fullscreen.
-  event.stopPropagation();
-  if (event.key === 'Enter') {
-    if (event.target instanceof HTMLTextAreaElement) return;
-    event.preventDefault();
-    if (!blockApply) actions.apply();
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    actions.cancel();
-  }
 }
 
 export function MapCoordinatesEditor({

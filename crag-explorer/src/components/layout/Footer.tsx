@@ -11,13 +11,13 @@ const Footer: React.FC = () => {
             Created by Roshka Team
           </Link>
           <span className="footer-separator">•</span>
-          <a 
-            href="https://cursor.sh" 
-            target="_blank" 
+          <a
+            href="https://github.com/iliakolesnikov85/crag-to-all"
+            target="_blank"
             rel="noopener noreferrer"
             className="footer-link"
           >
-            Powered by Cursor
+            GitHub
           </a>
         </div>
       </div>

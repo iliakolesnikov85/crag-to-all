@@ -25,6 +25,8 @@ interface OptionsMenuProps {
   className?: string;
   /** Draw the menu on the document so a scrolling or clipped parent cannot cut it off. */
   overlay?: boolean;
+  /** Text shown above the items, with a separator below it. Not focusable. It also names the menu. */
+  header?: React.ReactNode;
   renderButton: (state: OptionsMenuButtonState) => React.ReactNode;
 }
 
@@ -54,9 +56,11 @@ function OptionsMenu({
   disabled = false,
   className,
   overlay = false,
+  header,
   renderButton,
 }: OptionsMenuProps) {
   const menuId = useId().replace(/:/g, '');
+  const headerId = `${menuId}-header`;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -145,9 +149,17 @@ function OptionsMenu({
       id={menuId}
       className={overlay ? 'options-menu__panel options-menu__panel--overlay' : 'options-menu__panel'}
       role="menu"
+      // Screen readers skip plain text inside a menu, so the header is read as its name.
+      aria-labelledby={header ? headerId : undefined}
       ref={panelRef}
       onKeyDown={handlePanelKeyDown}
     >
+      {header ? (
+        <>
+          <div id={headerId} className="options-menu__header">{header}</div>
+          <div className="options-menu__separator" role="separator" />
+        </>
+      ) : null}
       {items.map((item) => (
         <div key={item.label}>
           {item.separatorBefore ? (

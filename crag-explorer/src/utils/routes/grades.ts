@@ -22,7 +22,7 @@ export function getGradeColor(grade: string): string {
     case '7A': return '#E53935'; // red
     case '7B': return '#222';    // black
     case '7C': return 'rgb(230, 153, 189)';
-    default:
+    default: {
       if (parseInt(grade[0]) <= 5) {
         return '#FFFFFF';
       }
@@ -34,6 +34,7 @@ export function getGradeColor(grade: string): string {
       for (let i = 0; i < grade.length; i++) hash = grade.charCodeAt(i) + ((hash << 5) - hash);
       const h = Math.abs(hash) % 360;
       return `hsl(${h}, 60%, 75%)`;
+    }
   }
 }
 
@@ -41,7 +42,7 @@ export function getGradeColor(grade: string): string {
 export function getGradeCounts(routes: Array<{ grade: string }>): { grade: string; count: number }[] {
   const gradeCounts: Record<string, number> = {};
   routes.forEach(route => {
-    let base = getBaseGrade(route.grade);
+    const base = getBaseGrade(route.grade);
     if (!base || base.trim() === '') return;
     gradeCounts[base] = (gradeCounts[base] || 0) + 1;
   });

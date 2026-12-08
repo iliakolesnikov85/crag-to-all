@@ -6,6 +6,8 @@ import { buildSeoFiles, type SeoFile } from './seoFiles';
 const ORIGIN = 'https://crags-for-all.web.app';
 const API = 'https://api.example';
 
+const storageUrl = (path: string) => `https://storage.example/${path}`;
+
 const SHELL = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -50,7 +52,7 @@ function fakeFetch(catalog: readonly Crag[], live: LiveSite): typeof fetch {
 
 /** The site as the last run left it for this catalog. */
 function patchedSite(catalog: readonly Crag[]): LiveSite {
-  const { files } = buildSeoFiles(SHELL, catalog, ORIGIN);
+  const { files } = buildSeoFiles(SHELL, catalog, ORIGIN, storageUrl);
   return Object.fromEntries(files.map((file) => [file.url, file.content]));
 }
 
@@ -61,6 +63,7 @@ async function run(catalog: readonly Crag[], live: LiveSite) {
   const result = await patchSeoPages({
     siteOrigin: `${ORIGIN}/`,
     apiBaseUrl: `${API}/`,
+    storageUrl,
     publish,
     fetchImpl: fakeFetch(catalog, live),
   });
@@ -133,6 +136,7 @@ describe('patchSeoPages', () => {
       patchSeoPages({
         siteOrigin: ORIGIN,
         apiBaseUrl: API,
+        storageUrl,
         publish,
         fetchImpl: fakeFetch([ROSHKA, hidden], live),
       }),
@@ -145,6 +149,13 @@ describe('patchSeoPages', () => {
     const renamed = { ...ROSHKA, cragName: 'Roshka Boulders' };
 
     expect((await run([renamed], live)).result.published).toBe(true);
+  });
+
+  it('publishes when a crag gets a new cover', async () => {
+    const live = patchedSite([ROSHKA]);
+    const covered = { ...ROSHKA, titleImage: `${'b'.repeat(64)}.webp` };
+
+    expect((await run([covered], live)).result.published).toBe(true);
   });
 
   it('counts a redirect from a crag URL as a page that needs writing', async () => {
@@ -169,6 +180,7 @@ describe('patchSeoPages', () => {
     await expect(patchSeoPages({
       siteOrigin: ORIGIN,
       apiBaseUrl: API,
+      storageUrl,
       publish,
       fetchImpl: fakeFetch([ROSHKA], { [`${ORIGIN}/index.html`]: '<html><body>plain</body></html>' }),
     })).rejects.toThrow('Homepage shell has no head to patch');
@@ -180,6 +192,7 @@ describe('patchSeoPages', () => {
     await expect(patchSeoPages({
       siteOrigin: ORIGIN,
       apiBaseUrl: API,
+      storageUrl,
       publish,
       fetchImpl: fakeFetch([ROSHKA], {
         [`${ORIGIN}/index.html`]: new Response(null, { status: 301, headers: { Location: '/' } }),
@@ -193,6 +206,7 @@ describe('patchSeoPages', () => {
     await expect(patchSeoPages({
       siteOrigin: ORIGIN,
       apiBaseUrl: API,
+      storageUrl,
       publish,
       fetchImpl: async () => jsonResponse({ error: 'down' }, 500),
     })).rejects.toThrow('Crag catalog returned 500');

@@ -32,7 +32,7 @@ function renderPageHead(head: PageHead): string {
     title: head.title,
     description: head.description,
     keywords: head.keywords ?? [],
-    image: siteImageUrl(siteOrigin()),
+    image: head.image ?? siteImageUrl(siteOrigin()),
     jsonLd: head.jsonLd ?? [],
   }).join('');
 }
@@ -105,6 +105,8 @@ export interface PageHead {
   title: string;
   description: string;
   keywords?: PageHeadTags['keywords'];
+  /** Absolute URL of the social preview image. Defaults to the site image. */
+  image?: PageHeadTags['image'];
   jsonLd?: PageHeadTags['jsonLd'];
   /**
    * For a page search engines should not index, such as not found, which
@@ -130,7 +132,9 @@ export interface PageHead {
  */
 export function usePageHead<T extends PageHead>(build: () => T, deps: DependencyList): T | undefined {
   const { pathname } = useLocation();
-  // The caller's deps cover everything `build` reads.
+  // The caller's deps cover everything `build` reads. ESLint checks them at each
+  // call site (`additionalHooks` in .eslintrc.cjs), so it can skip them here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const built = useMemo(() => buildHead(build), deps);
   useEffect(() => {
     try {
