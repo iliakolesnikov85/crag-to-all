@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { imageAspectRatio } from '../../utils/media/imageAspectRatio';
 import './GalleryPhoto.scss';
 
 interface GalleryPhotoProps {
@@ -7,6 +8,8 @@ interface GalleryPhotoProps {
   alt: string;
   className?: string;
   loading?: 'lazy' | 'eager';
+  /** Width over height of whichever source loaded. */
+  onLoad?: (aspectRatio: number) => void;
 }
 
 function unavailableText(): string {
@@ -18,7 +21,7 @@ function unavailableText(): string {
  * thumbnail is saved, so the other photos end on a placeholder. Give it a `key`
  * per photo so a new photo starts again from the first source.
  */
-function GalleryPhoto({ sources, alt, className, loading }: GalleryPhotoProps) {
+function GalleryPhoto({ sources, alt, className, loading, onLoad }: GalleryPhotoProps) {
   const [failed, setFailed] = useState(0);
   const classes = ['gallery-photo', className].filter(Boolean).join(' ');
 
@@ -37,6 +40,10 @@ function GalleryPhoto({ sources, alt, className, loading }: GalleryPhotoProps) {
       alt={alt}
       loading={loading}
       decoding="async"
+      onLoad={(event) => {
+        const ratio = imageAspectRatio(event.currentTarget);
+        if (ratio !== null) onLoad?.(ratio);
+      }}
       onError={() => setFailed((count) => count + 1)}
     />
   );

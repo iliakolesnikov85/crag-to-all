@@ -35,6 +35,22 @@ describe('Modal', () => {
     expect(document.documentElement.classList.contains('scroll-locked')).toBe(true);
   });
 
+  it('marks a flush dialog so a phone drops the body padding', () => {
+    const { rerender } = render(
+      <Modal open title="Photo" onClose={() => {}} wide flush>
+        <p>Photo</p>
+      </Modal>,
+    );
+    expect(screen.getByRole('dialog', { name: 'Photo' })).toHaveClass('modal-panel--flush');
+
+    rerender(
+      <Modal open title="Photo" onClose={() => {}} wide>
+        <p>Photo</p>
+      </Modal>,
+    );
+    expect(screen.getByRole('dialog', { name: 'Photo' })).not.toHaveClass('modal-panel--flush');
+  });
+
   it('calls onClose for Escape, the backdrop, and the close button', () => {
     const onClose = vi.fn();
     render(

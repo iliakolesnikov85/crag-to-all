@@ -5,6 +5,13 @@ import { createElement, type ReactNode } from 'react';
 import { createAppQueryClient } from '../api/queryClient';
 import { ConfirmProvider } from '../context/ConfirmContext';
 
+interface PatchedHeadValues {
+  title: string;
+  description: string;
+  keywords?: PageHeadTags['keywords'];
+  jsonLd?: PageHeadTags['jsonLd'];
+}
+
 export function withQueryClient(children: ReactNode, client: QueryClient = createAppQueryClient()): ReactNode {
   return createElement(
     QueryClientProvider,
@@ -35,11 +42,11 @@ export function okResponse(body: BodyInit = '', init: ResponseInit = {}): Respon
   return new Response(body, { status: 200, ...init });
 }
 
-interface PatchedHeadValues {
-  title: string;
-  description: string;
-  keywords?: PageHeadTags['keywords'];
-  jsonLd?: PageHeadTags['jsonLd'];
+/** jsdom loads no images, so give this one a size and fire its load event. */
+export function loadImage(image: HTMLElement, naturalWidth: number, naturalHeight: number): void {
+  Object.defineProperty(image, 'naturalWidth', { configurable: true, value: naturalWidth });
+  Object.defineProperty(image, 'naturalHeight', { configurable: true, value: naturalHeight });
+  fireEvent.load(image);
 }
 
 /**

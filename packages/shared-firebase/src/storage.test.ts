@@ -45,6 +45,23 @@ describe('FirebaseStorageService', () => {
     expect(remove).toHaveBeenLastCalledWith({ ignoreNotFound: undefined });
   });
 
+  it('saves an image to show in the browser, not to download', async () => {
+    const save = vi.fn(async (_data: Buffer, _options: unknown) => {});
+    bucket.file.mockReturnValue({ save });
+
+    await getFirebaseStorage().uploadImage('crags/roshka/gallery/photo.webp', Buffer.from('webp'));
+
+    expect(bucket.file).toHaveBeenLastCalledWith('crags/roshka/gallery/photo.webp');
+    expect(save).toHaveBeenLastCalledWith(Buffer.from('webp'), {
+      resumable: false,
+      metadata: {
+        contentType: 'image/webp',
+        cacheControl: 'public, max-age=31536000, immutable',
+        contentDisposition: 'inline',
+      },
+    });
+  });
+
   it('reads a file size as a number, and gives undefined only for a missing file', async () => {
     const getMetadata = vi.fn();
     bucket.file.mockReturnValue({ getMetadata });

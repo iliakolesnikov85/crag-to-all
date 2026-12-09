@@ -28,6 +28,8 @@ interface ModalProps {
   closeOnBackdrop?: boolean;
   /** Photo dialogs need more than the default form width. */
   wide?: boolean;
+  /** Photo viewers fill the panel edge to edge on a phone, with no body padding. */
+  flush?: boolean;
   /** Short prompts stay a small dialog on a phone. */
   compact?: boolean;
   /** Id of the text that explains this dialog. Focused actions repeat it. */
@@ -89,6 +91,7 @@ const Modal: React.FC<ModalProps> = ({
   footer,
   closeOnBackdrop = true,
   wide = false,
+  flush = false,
   compact = false,
   describedBy,
 }) => {
@@ -152,6 +155,7 @@ const Modal: React.FC<ModalProps> = ({
   const panelClass = [
     'modal-panel',
     wide ? 'modal-panel--wide' : '',
+    flush ? 'modal-panel--flush' : '',
     compact ? 'modal-panel--compact' : '',
   ].filter(Boolean).join(' ');
 

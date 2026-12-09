@@ -10,5 +10,41 @@
     color: #4c63d2;
     font-weight: 600;
     text-align: center;
-  } 
+  }
+
+  &__chart {
+    width: 100%;
+
+    svg {
+      display: block;
+      font-size: 12px;
+    }
+  }
+
+  &__tick {
+    line {
+      stroke: #dcdcdc;
+      stroke-dasharray: 3 3;
+      shape-rendering: crispEdges;
+    }
+
+    text {
+      fill: #555;
+    }
+  }
+
+  // Outlined like the grade pie markers, so white (5 and below) bars show on the card.
+  &__bar rect {
+    stroke: rgba(34, 34, 34, 0.6);
+    stroke-width: 1;
+  }
+
+  &__grade {
+    fill: #555;
+  }
+
+  &__count {
+    fill: #333;
+    font-weight: 600;
+  }
 }

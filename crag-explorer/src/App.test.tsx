@@ -27,11 +27,6 @@ vi.mock('./components/map/MapWidget', () => ({
   default: () => null,
 }));
 
-// The overview's chart needs ResizeObserver, which jsdom does not have.
-vi.mock('./components/routes/GradeHistogram', () => ({
-  default: () => null,
-}));
-
 /** Moves the rendered app to another path, as an in-app link would. */
 let navigateApp: NavigateFunction = () => {};
 

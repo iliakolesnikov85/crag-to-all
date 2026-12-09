@@ -6,7 +6,7 @@ import { canManageCrag } from '../../api/permissions';
 import { createAppQueryClient, queryKeys } from '../../api/queryClient';
 import { CragContext } from '../../context/CragContext';
 import { sampleCragData } from '../../test/fixtures/cragData';
-import { chooseConfirm, setNavigatorOnLine, withQueryClient } from '../../test/helpers';
+import { chooseConfirm, loadImage, setNavigatorOnLine, withQueryClient } from '../../test/helpers';
 import type { Crag, CragData, CragImage } from '../../types';
 import { getCragGalleryImageUrl, getCragGalleryThumbUrl } from '../../utils/storage/firebaseStorage';
 import { TOPO_TYPE_ERROR } from '../../utils/media/topoImage';
@@ -113,6 +113,32 @@ describe('PhotosPage', () => {
 
     fireEvent.keyDown(document, { key: 'ArrowLeft' });
     expect(screen.getByRole('dialog', { name: 'Photo 1 of 2' })).toBeInTheDocument();
+  });
+
+  it('links to the full-size photo in a new tab', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Shulaveri, photo 2 of 2' }));
+
+    const link = within(screen.getByRole('dialog')).getByRole('link', { name: 'Open original' });
+    expect(link).toHaveAttribute('href', getCragGalleryImageUrl(CRAG_ID, B));
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('zooms the full photo once it loads, and a new photo starts unzoomed', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Shulaveri, photo 1 of 2' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Photo 1 of 2' });
+    expect(within(dialog).queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument();
+    loadImage(within(dialog).getByRole('img'), 1600, 1200);
+    expect(within(dialog).getByRole('button', { name: 'Zoom in' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Photo 2 of 2' })).queryByRole('button', { name: 'Zoom in' }),
+    ).not.toBeInTheDocument();
   });
 
   it('falls back to the thumbnail, then says the photo is not saved offline', () => {

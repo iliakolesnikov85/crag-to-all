@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
 import type { CragImage } from '../../types';
 import { getCragGalleryImageUrl, getCragGalleryThumbUrl } from '../../utils/storage/firebaseStorage';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
+import OpenOriginalLink from '../zoom/OpenOriginalLink';
+import ZoomPanViewport from '../zoom/ZoomPanViewport';
 import GalleryPhoto from './GalleryPhoto';
 import './PhotoViewerModal.scss';
 
@@ -18,7 +20,22 @@ interface PhotoViewerModalProps {
   onClose: () => void;
 }
 
-/** Full-size gallery photo with previous and next. Arrow keys step through the photos. */
+interface ZoomablePhotoProps {
+  sources: readonly string[];
+  alt: string;
+}
+
+/** Give it a `key` per photo, so a new photo starts unzoomed and loads its own size. */
+function ZoomablePhoto({ sources, alt }: ZoomablePhotoProps) {
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+  return (
+    <ZoomPanViewport aspectRatio={aspectRatio}>
+      <GalleryPhoto className="photo-viewer__photo" sources={sources} alt={alt} onLoad={setAspectRatio} />
+    </ZoomPanViewport>
+  );
+}
+
+/** Full-size gallery photo with zoom, previous and next. Arrow keys step through the photos. */
 function PhotoViewerModal({
   cragId,
   photoLabel,
@@ -47,6 +64,7 @@ function PhotoViewerModal({
       title={current === null ? 'Photo' : `Photo ${current + 1} of ${count}`}
       onClose={onClose}
       wide
+      flush
       footer={
         current === null ? undefined : (
           <div className="photo-viewer__nav">
@@ -58,6 +76,7 @@ function PhotoViewerModal({
             >
               <MdChevronLeft aria-hidden="true" /> Previous
             </Button>
+            {image ? <OpenOriginalLink href={getCragGalleryImageUrl(cragId, image.imageFile)} /> : null}
             <Button
               type="button"
               variant="secondary"
@@ -72,9 +91,8 @@ function PhotoViewerModal({
     >
       {image && current !== null ? (
         <div className="photo-viewer">
-          <GalleryPhoto
+          <ZoomablePhoto
             key={image.imageFile}
-            className="photo-viewer__photo"
             sources={[
               getCragGalleryImageUrl(cragId, image.imageFile),
               getCragGalleryThumbUrl(cragId, image.imageFile),

@@ -1,0 +1,14 @@
+/*
+ * A phone footer has no room for the label next to Previous and Next, so only
+ * the icon shows. The label stays in the page as the link's accessible name.
+ */
+@media (max-width: 480px) {
+  .open-original__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

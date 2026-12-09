@@ -70,7 +70,10 @@ export class FirebaseStorageService {
       resumable: false,
       metadata: {
         contentType: guessImageContentType(filePath),
-        cacheControl: IMAGE_OBJECT_CACHE_CONTROL
+        cacheControl: IMAGE_OBJECT_CACHE_CONTROL,
+        // The app's "Open original" link shows the picture in a new tab. With no
+        // disposition set, the Storage emulator serves it as a download.
+        contentDisposition: 'inline'
       }
     });
   }

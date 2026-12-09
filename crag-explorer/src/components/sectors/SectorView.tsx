@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  MdArrowForward,
   MdCalendarMonth,
   MdDirectionsWalk,
   MdExplore,
@@ -7,13 +8,20 @@ import {
   MdTerrain,
   MdVideocam,
   MdWbSunny,
+  MdZoomOutMap,
 } from 'react-icons/md';
-import { lowestLinePoint, pointsToBezierPath, type LinePoint } from '@crag-to-all/shared-crag';
+import type { LinePoint } from '@crag-to-all/shared-crag';
 import RouteOptionsMenu from '../routes/RouteOptionsMenu';
 import RouteRating from '../routes/RouteRating';
+import Button from '../ui/Button';
+import TopoFigure from './TopoFigure';
 import TopoOptionsMenu from './TopoOptionsMenu';
+import TopoViewerModal from './TopoViewerModal';
 import { Route, Sector } from '../../types';
 import './SectorView.scss';
+
+/** Scraped tag for routes with videos. The linked video chip stands in for it. */
+const VIDEO_BETA_TAG = 'Video beta';
 
 interface SectorViewProps {
   cragId: string;
@@ -64,6 +72,8 @@ const SectorView: React.FC<SectorViewProps> = ({
 }) => {
 
   const [highlighted, setHighlighted] = useState<number[]>([]);
+  /** Index into the topos on screen, or null when the zoomed viewer is closed. */
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   // Scroll to top when component mounts
   useEffect(() => {
@@ -84,34 +94,70 @@ const SectorView: React.FC<SectorViewProps> = ({
   const defaultLink = (_to: string, children: React.ReactNode, _title?: string) => <span>{children}</span>;
   const renderLink = createLink || defaultLink;
 
-  const renderTagChip = (tag: string) => <span className="tag-chip">{tag}</span>;
-
-  const renderVideoLink = (routeForLink: Route) => {
-    if (printMode || (routeForLink.videos?.length ?? 0) === 0) return null;
+  const renderVideoChip = (routeForLink: Route) => {
     const betaVideosPath = `/beta-videos/${encodeURIComponent(sector.name.toLowerCase())}/${encodeURIComponent(routeForLink.name.toLowerCase())}`;
+    // Outside the link, so a click opens the videos without highlighting the route row.
     return (
       <span className="beta-video-link" onClick={(event) => event.stopPropagation()}>
         {renderLink(
           betaVideosPath,
-          <MdVideocam className="beta-video-icon" aria-hidden="true" />,
+          <span className="tag-chip tag-chip--video-beta">
+            <MdVideocam className="beta-video-icon" aria-hidden="true" />
+            {VIDEO_BETA_TAG}
+            <span className="tag-chip__arrow" aria-hidden="true"><MdArrowForward /></span>
+          </span>,
           'Watch beta videos',
         )}
       </span>
     );
   };
 
+  const renderRouteTags = (routeForTags: Route) => {
+    const showVideoChip = !printMode && (routeForTags.videos?.length ?? 0) > 0;
+    const allTags = routeForTags.tags ?? [];
+    const tags = showVideoChip ? allTags.filter((tag) => tag !== VIDEO_BETA_TAG) : allTags;
+    if (!showVideoChip && tags.length === 0) return null;
+    return (
+      <div className="route-tags">
+        {showVideoChip ? renderVideoChip(routeForTags) : null}
+        {tags.map((tag, tagIndex) => (
+          <span key={tagIndex} className="tag-chip">{tag}</span>
+        ))}
+      </div>
+    );
+  };
+
   const title = route?.name || sector.name;
-  const titleVideoLink = route ? renderVideoLink(route) : null;
 
   const renderRouteHeight = (height: number | undefined) => (
     typeof height === 'number' ? <div className="route-height">Height: {height} m</div> : null
   );
 
+  const topos = sector.images
+    .filter(image => !route || route.images.some(img => img.imageFile === image.imageFile))
+    .map((image, imageIdx) => {
+      // Find all routes that reference this image
+      const routesForImage: (Route & { routeIndex?: number; line?: LinePoint[]; sourceIndex: number })[] = sector.routes
+        .map((route, sourceIndex) => {
+          const imgRef = route.images.find(img => img.imageFile === image.imageFile);
+          return { ...route, routeIndex: imgRef?.routeIndex, line: imgRef?.line, sourceIndex };
+        })
+        .filter(x => x.routeIndex !== undefined)
+        .sort((a, b) => (a!.routeIndex as number) - (b!.routeIndex as number));
+      const lines = routesForImage.map((rt, rtIdx) => ({
+        line: rt.line,
+        highlighted: highlighted[imageIdx] === rtIdx || Boolean(route && route.name === rt.name),
+      }));
+      const src = imagesPaths ? imagesPaths[imageIdx] : (getImageUrl ? getImageUrl(cragId, image.imageFile) : '');
+      return { image, routesForImage, lines, src };
+    });
+  const viewerTopo = viewerIndex === null || printMode ? undefined : topos[viewerIndex];
+
   return (
     <div className={`sector-view ${printMode ? 'print-mode' : ''} ${route ? 'route-view' : ''}`}>
       {headerActions || headerAlert ? (
         <div className="sector-view-header">
-          <h2>{title}{titleVideoLink}</h2>
+          <h2>{title}</h2>
           {headerActions}
           {headerAlert ? (
             <p className="sector-view-header__alert" role="alert">
@@ -120,7 +166,7 @@ const SectorView: React.FC<SectorViewProps> = ({
           ) : null}
         </div>
       ) : (
-        <h2>{title}{titleVideoLink}</h2>
+        <h2>{title}</h2>
       )}
       {route ? <div className="sector-link-container">Sector: {renderLink(`/sector/${encodeURIComponent(sector.name.toLowerCase())}`, sector.name)}</div> : null}
       <div className="sector-info">
@@ -175,78 +221,37 @@ const SectorView: React.FC<SectorViewProps> = ({
           </div>
           {route.description && <div className="route-desc">{route.description}</div>}
           {renderRouteHeight(route.height)}
-          {route.tags && route.tags.length > 0 && (
-            <div className="route-tags">
-              {route.tags.map((tag, index) => (
-                <React.Fragment key={index}>{renderTagChip(tag)}</React.Fragment>
-              ))}
-            </div>
-          )}
+          {renderRouteTags(route)}
         </div>
       )}
       <div className="topos-list">
-        {sector.images.filter(image => !route || route.images.some(img => img.imageFile === image.imageFile)).map((image, imageIdx) => {
-          // Find all routes that reference this image
-          const routesForImage: (Route & { routeIndex?: number; line?: LinePoint[]; sourceIndex: number })[] = sector.routes
-            .map((route, sourceIndex) => {
-              const imgRef = route.images.find(img => img.imageFile === image.imageFile);
-              return { ...route, routeIndex: imgRef?.routeIndex, line: imgRef?.line, sourceIndex };
-            })
-            .filter(x => x.routeIndex !== undefined)
-            .sort((a, b) => (a!.routeIndex as number) - (b!.routeIndex as number));
+        {topos.map(({ image, routesForImage, lines, src }, imageIdx) => {
           return (
             <React.Fragment key={imageIdx}>
               <div className="topo-block">
                 <div className="topo-image-container">
-                  <div className="topo-image-wrapper">
-                    <img
-                      className="topo-image"
-                      src={imagesPaths ? imagesPaths[imageIdx] : (getImageUrl ? getImageUrl(cragId, image.imageFile) : '')}
-                      alt={`Topo ${imageIdx + 1}`}
-                    />
-                    {/* SVG overlay for route lines */}
-                    {routesForImage.some((rt) => (rt.line?.length ?? 0) >= 2) && (
-                      <svg
-                        className="topo-svg-overlay"
-                        viewBox="0 0 1 1"
-                        preserveAspectRatio="none"
-                        style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+                  <TopoFigure
+                    src={src}
+                    alt={`Topo ${imageIdx + 1}`}
+                    lines={lines}
+                    showNumbers={!route}
+                    onNumberClick={(routeIdx) => onRouteClick(imageIdx, routeIdx)}
+                    onImageClick={printMode ? undefined : () => setViewerIndex(imageIdx)}
+                  >
+                    {printMode ? null : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        iconOnly
+                        className="topo-zoom-button"
+                        aria-label={`Zoom topo ${imageIdx + 1}`}
+                        onClick={() => setViewerIndex(imageIdx)}
                       >
-                        {routesForImage.map((rt, rtIdx) => {
-                          const points = rt.line;
-                          if (!points || points.length < 2) return null;
-                          const isHighlighted = highlighted[imageIdx] === rtIdx || (route && route.name === rt.name);
-                          return (
-                            <path
-                              key={`line-${rtIdx}`}
-                              className={`route-line${isHighlighted ? ' route-line--highlighted' : ''}`}
-                              d={pointsToBezierPath(points)}
-                            />
-                          );
-                        })}
-                      </svg>
+                        <MdZoomOutMap aria-hidden="true" />
+                      </Button>
                     )}
-                    {/* Route numbers container */}
-                    {!route && <div className="route-numbers-container">
-                      {routesForImage.map((rt, routeIdx) => {
-                        const label = rt.line ? lowestLinePoint(rt.line) : undefined;
-                        if (!label) return null;
-                        return (
-                          <div
-                            key={`route-${routeIdx}`}
-                            className="route-number-overlay"
-                            onClick={() => onRouteClick(imageIdx, routeIdx)}
-                            style={{
-                              left: `${label.x * 100}%`,
-                              top: `${label.y * 100}%`,
-                            }}
-                          >
-                            {routeIdx + 1}
-                          </div>
-                        );
-                      })}
-                    </div>}
-                  </div>
+                  </TopoFigure>
                 </div>
                 {!route && <div className="topo-routes">
                   <div className="topo-routes-header">
@@ -277,7 +282,6 @@ const SectorView: React.FC<SectorViewProps> = ({
                                 <div className="route-title-main">
                                   <span className="route-number">{routeIdx + 1}. </span>
                                   <span className="route-name">{renderLink(`/sector/${encodeURIComponent(sector.name.toLowerCase())}/${encodeURIComponent(route!.name.toLowerCase())}`, route!.name)}</span>
-                                  {renderVideoLink(route!)}
                                   {route!.grade ? <span className="route-name">,</span> : null}
                                   {route!.grade && <span className="route-grade"> {route!.grade}</span>}
                                   <RouteRating rating={route!.rating} ratingVotes={route!.ratingVotes} />
@@ -315,13 +319,7 @@ const SectorView: React.FC<SectorViewProps> = ({
                               {route!.description && <div className="route-desc">{route!.description}</div>}
                               {renderRouteHeight(route!.height)}
                             </div>
-                            {route!.tags && route!.tags.length > 0 && (
-                              <div className="route-tags">
-                                {route!.tags.map((tag, tagIndex) => (
-                                  <React.Fragment key={tagIndex}>{renderTagChip(tag)}</React.Fragment>
-                                ))}
-                              </div>
-                            )}
+                            {renderRouteTags(route!)}
                           </li>
                         ))}
                       </ul>
@@ -337,6 +335,18 @@ const SectorView: React.FC<SectorViewProps> = ({
           );
         })}
       </div>
+      {viewerTopo && viewerIndex !== null ? (
+        <TopoViewerModal
+          key={viewerTopo.image.imageFile}
+          title={`Topo ${viewerIndex + 1} of ${topos.length}`}
+          src={viewerTopo.src}
+          alt={`Topo ${viewerIndex + 1}`}
+          lines={viewerTopo.lines}
+          showNumbers={!route}
+          onNumberClick={(routeIdx) => onRouteClick(viewerIndex, routeIdx)}
+          onClose={() => setViewerIndex(null)}
+        />
+      ) : null}
     </div>
   );
 };

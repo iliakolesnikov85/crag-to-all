@@ -84,6 +84,15 @@
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
   }
 
+  /* Clips the content to the rounded border, since nothing pads it in. */
+  .modal-panel--flush {
+    overflow: hidden;
+  }
+
+  .modal-panel--flush .modal-body {
+    padding: 0;
+  }
+
   .modal-backdrop--compact {
     align-items: center;
     justify-content: center;
