@@ -12,15 +12,13 @@ import type {
   Route,
   Sector,
 } from '../types';
+import { ApiError, readRequestId } from './apiError';
+import { apiUrl } from './apiUrl';
 import { getAccessToken } from './auth';
 
 const CRAGS_PATH = '/api/crags';
 /** Pause before the one retry of a read whose connection failed. */
 const CONNECTION_RETRY_DELAY_MS = 1000;
-
-function apiOrigin(): string {
-  return (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
-}
 
 function cragDocumentPath(cragId: string): string {
   return `${CRAGS_PATH}/${encodeURIComponent(cragId)}`;
@@ -43,6 +41,19 @@ async function readErrorMessage(
     console.warn('Could not read API error response:', error);
   }
   return fallback;
+}
+
+/** An `ApiError` with the body's message, or `fallback`. */
+async function readApiError(
+  response: Response,
+  fallback: string,
+  conflictMessage?: string,
+): Promise<ApiError> {
+  return failedResponse(response, await readErrorMessage(response, fallback, conflictMessage));
+}
+
+function failedResponse(response: Response, message: string): ApiError {
+  return new ApiError(message, response.status, readRequestId(response));
 }
 
 function isSectorGeo(geo: unknown): geo is LatLng | null {
@@ -122,9 +133,7 @@ async function uploadImageFile(path: string, file: File): Promise<string> {
     body,
   });
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to upload image (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to upload image (${response.status})`);
   }
   const uploaded = (await response.json()) as { imageFile?: unknown };
   if (typeof uploaded.imageFile !== 'string' || !uploaded.imageFile.trim()) {
@@ -308,12 +317,6 @@ export interface VerifiedAccount {
   name: string | null;
 }
 
-/** Resolve an API path. An empty VITE_API_BASE_URL keeps the path relative so the dev proxy can forward it. */
-export function apiUrl(path: string): string {
-  const normalized = path.startsWith('/') ? path : `/${path}`;
-  return `${apiOrigin()}${normalized}`;
-}
-
 export function getCragsApiUrl(): string {
   return apiUrl(CRAGS_PATH);
 }
@@ -327,13 +330,10 @@ export function getCragGpxUrl(cragId: string): string {
 }
 
 /** The catalog endpoint answered with an error status. The network was reached. */
-export class IndexHttpError extends Error {
-  readonly status: number;
-
-  constructor(status: number) {
-    super(indexHttpMessage(status));
+export class IndexHttpError extends ApiError {
+  constructor(status: number, requestId: string | null = null) {
+    super(indexHttpMessage(status), status, requestId);
     this.name = 'IndexHttpError';
-    this.status = status;
   }
 }
 
@@ -356,7 +356,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 export async function listCrags(init: RequestInit = {}): Promise<Crag[]> {
   const response = await apiGetWithOneRetry(CRAGS_PATH, init);
   if (!response.ok) {
-    throw new IndexHttpError(response.status);
+    throw new IndexHttpError(response.status, readRequestId(response));
   }
   return response.json() as Promise<Crag[]>;
 }
@@ -376,7 +376,7 @@ export async function getCrag(
     ? await apiGetWithOneRetry(path, init)
     : await apiFetchWithHeadersTimeout(path, init, options.headersTimeoutMs);
   if (!response.ok) {
-    throw new Error(`Failed to fetch crag data (${response.status})`);
+    throw failedResponse(response, `Failed to fetch crag data (${response.status})`);
   }
   return response.json() as Promise<CragData>;
 }
@@ -395,7 +395,7 @@ export async function getCragContentHash(
     ? await apiGetWithOneRetry(path, init)
     : await apiFetchWithHeadersTimeout(path, init, options.headersTimeoutMs);
   if (!response.ok) {
-    throw new Error(`Failed to fetch crag content hash (${response.status})`);
+    throw failedResponse(response, `Failed to fetch crag content hash (${response.status})`);
   }
   const body = (await response.json()) as { contentHash?: unknown };
   if (typeof body.contentHash !== 'string') {
@@ -408,7 +408,7 @@ export async function getCragContentHash(
 export async function getCragGpx(cragId: string): Promise<Blob> {
   const response = await apiFetch(`${cragDocumentPath(cragId)}/gpx`);
   if (!response.ok) {
-    throw new Error(`Failed to fetch crag GPX (${response.status})`);
+    throw failedResponse(response, `Failed to fetch crag GPX (${response.status})`);
   }
   return response.blob();
 }
@@ -424,9 +424,7 @@ export async function patchCrag(
     body: JSON.stringify({ version, ...patch }),
   });
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to save crag (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to save crag (${response.status})`);
   }
   const body = (await response.json()) as {
     description?: unknown;
@@ -470,9 +468,7 @@ export async function patchCragSettings(
     body: JSON.stringify({ version, ...patch }),
   });
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to save crag (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to save crag (${response.status})`);
   }
   const body = (await response.json()) as {
     cragName?: unknown;
@@ -512,18 +508,14 @@ export async function createCrag(input: CragCreateInput): Promise<void> {
     body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to create crag (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to create crag (${response.status})`);
   }
 }
 
 export async function deleteCrag(cragId: string): Promise<void> {
   const response = await apiFetch(cragDocumentPath(cragId), { method: 'DELETE' });
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to delete crag (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to delete crag (${response.status})`);
   }
 }
 
@@ -542,12 +534,10 @@ export async function patchSector(
     },
   );
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(
-        response,
-        `Failed to save sector (${response.status})`,
-        'This sector was updated somewhere else. Reload the page and try again.',
-      ),
+    throw await readApiError(
+      response,
+      `Failed to save sector (${response.status})`,
+      'This sector was updated somewhere else. Reload the page and try again.',
     );
   }
   return readSectorResponse(response);
@@ -581,9 +571,7 @@ export async function createSector(
     body: JSON.stringify(sector),
   });
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to create sector (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to create sector (${response.status})`);
   }
   return readSectorResponse(response);
 }
@@ -591,9 +579,7 @@ export async function createSector(
 export async function listCragMembers(cragId: string): Promise<CragMember[]> {
   const response = await apiFetch(`${cragDocumentPath(cragId)}/members`);
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to load crag members (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to load crag members (${response.status})`);
   }
   const body = (await response.json()) as unknown;
   if (!Array.isArray(body)) {
@@ -606,9 +592,7 @@ export async function lookupVerifiedAccount(cragId: string, email: string): Prom
   const params = new URLSearchParams({ email: email.trim() });
   const response = await apiFetch(`${cragDocumentPath(cragId)}/accounts?${params.toString()}`);
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to look up that email (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to look up that email (${response.status})`);
   }
   return readVerifiedAccount(await response.json());
 }
@@ -627,9 +611,7 @@ export async function upsertCragMember(
     },
   );
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to save crag member (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to save crag member (${response.status})`);
   }
 }
 
@@ -639,9 +621,7 @@ export async function deleteCragMember(cragId: string, userId: string): Promise<
     { method: 'DELETE' },
   );
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to remove crag member (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to remove crag member (${response.status})`);
   }
 }
 
@@ -651,8 +631,6 @@ export async function deleteSector(cragId: string, sectorId: string): Promise<vo
     { method: 'DELETE' },
   );
   if (!response.ok) {
-    throw new Error(
-      await readErrorMessage(response, `Failed to delete sector (${response.status})`),
-    );
+    throw await readApiError(response, `Failed to delete sector (${response.status})`);
   }
 }

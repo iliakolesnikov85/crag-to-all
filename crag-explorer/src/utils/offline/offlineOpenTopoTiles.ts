@@ -10,6 +10,7 @@ import {
   type BBox,
   type OpenTopoTilePackInfo,
 } from '@crag-to-all/shared-crag';
+import { reportError } from '../../api/errorReporter';
 import { CragData } from '../../types';
 import {
   getCragOpenTopoPackUrl,
@@ -209,6 +210,13 @@ export async function syncCragOpenTopoTiles(
       }
     }
   } else {
+    if (failedCount > 0) {
+      // Usually a full storage quota.
+      reportError(new Error('Could not save every map tile'), 'offline-tiles', {
+        cragId,
+        context: { cachedCount, failedCount, tileCount: remote.tileCount },
+      });
+    }
     console.warn(
       `OpenTopo tile sync for ${cragId} incomplete: cached ${cachedCount}/${remote.tileCount} tiles${
         failedCount ? ` (${failedCount} write failures)` : ''

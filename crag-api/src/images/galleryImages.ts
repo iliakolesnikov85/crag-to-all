@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
 import { badRequest } from '../http/errors';
+import { logWarn } from '../log/logger';
 
 const FULL_MAX_PX = 2048;
 const THUMB_MAX_PX = 800;
@@ -69,7 +70,7 @@ function readFailure(error: unknown, maxMegapixels: number): unknown {
   if (message.includes(PIXEL_LIMIT_ERROR)) {
     return badRequest(`image must be at most ${maxMegapixels} megapixels`);
   }
-  console.warn('Could not read an uploaded gallery image:', error);
+  logWarn('Could not read an uploaded gallery image', {}, error);
   return badRequest('Could not read this image');
 }
 

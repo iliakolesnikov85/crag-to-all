@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { reportError } from '../api/errorReporter';
 import { getAuthAccount, isAuthReady, isSignedIn, setAuthAccount, setAuthPending } from './session';
 import {
   createAccount,
@@ -98,6 +99,8 @@ const DEMO_WEB_CONFIG = {
   authDomain: 'crag-to-all.firebaseapp.com',
   projectId: 'crag-to-all',
 };
+
+vi.mock('../api/errorReporter', () => ({ reportError: vi.fn() }));
 
 vi.mock('./config', () => ({
   AUTH_EMULATOR_URL: 'http://127.0.0.1:9099',
@@ -225,6 +228,7 @@ describe('firebaseAuth', () => {
       expect(isSignedIn()).toBe(true);
       expect(getAuthAccount()?.roles).toBeNull();
       expect(error).toHaveBeenCalledWith('Failed to read crag membership:', expect.any(Error));
+      expect(reportError).toHaveBeenCalledWith(expect.any(Error), 'auth', { context: { step: 'memberships' } });
       observer?.({
         uid: 'user-2',
         email: 'bea@example.com',

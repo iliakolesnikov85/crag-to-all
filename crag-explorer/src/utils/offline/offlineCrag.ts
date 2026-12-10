@@ -9,6 +9,7 @@ import {
   getCragContentHash,
   getCragGpxUrl,
 } from '../../api/client';
+import { APP_VERSION_ERROR_NAME, reportError } from '../../api/errorReporter';
 import { CragData, type OpenTopoTilePackInfo } from '../../types';
 import { getCragGalleryThumbUrl, getCragImageUrl } from '../storage/firebaseStorage';
 import {
@@ -60,6 +61,14 @@ function mapTilesState(
     return 'partial';
   }
   return 'previous';
+}
+
+/**
+ * A protocol mismatch that a reload or a re-sync fixes. The error reporter
+ * skips it: every protocol change causes it on clients running the old app.
+ */
+function appVersionError(message: string, cause?: unknown): Error {
+  return Object.assign(new Error(message), { name: APP_VERSION_ERROR_NAME, cause });
 }
 
 function enrichCragData(data: CragData): CragData {
@@ -204,10 +213,11 @@ async function syncPack(
     raw = await getCrag(cragId, { cache: 'no-store' });
   } catch (error) {
     console.error('Failed to fetch latest crag data:', error);
+    reportError(error, 'offline-sync', { cragId, context: { step: 'fetch' } });
     throw new Error(FETCH_LATEST_FAILED);
   }
   const status = cragDataProtocolStatus(raw);
-  if (status === 'newer') throw new Error(APP_UPDATE_NEEDED);
+  if (status === 'newer') throw appVersionError(APP_UPDATE_NEEDED);
   if (status === 'older') throw new Error(SERVER_DATA_OUTDATED);
 
   // Save exactly what the server sent. enrichCragData changes routes in place.
@@ -280,6 +290,7 @@ async function syncPack(
         `OpenTopo tile sync failed for crag "${cragId}", keeping previous copy:`,
         error,
       );
+      reportError(error, 'offline-tiles', { cragId });
     }
 
     // The hash covers the tile pack. Saving it with missing or partial tiles
@@ -309,6 +320,7 @@ async function syncPack(
     // sync has already pruned tiles outside the new bbox, so if the manifest
     // write then fails, the old manifest's tile pack has holes until the next
     // update fetches the tiles again.
+    reportError(error, 'offline-sync', { cragId, context: { step: existing ? 'update' : 'download' } });
     if (!existing) await caches.delete(cacheName);
     throw error;
   }
@@ -424,6 +436,7 @@ export async function loadCragDataJson(cragId: string): Promise<LoadedCragData> 
   // timeout would turn a slow but working load into an error.
   const packOpens = manifest?.protocolVersion === CRAG_DATA_PROTOCOL;
   let failure = LOAD_FAILED;
+  let fetchError: unknown;
 
   try {
     const raw = await getCrag(
@@ -438,6 +451,7 @@ export async function loadCragDataJson(cragId: string): Promise<LoadedCragData> 
       `Crag "${cragId}" has protocol ${String(raw.protocolVersion)}, this app reads ${CRAG_DATA_PROTOCOL}; trying offline pack`,
     );
   } catch (error) {
+    fetchError = error;
     console.warn(
       `Network fetch failed for crag "${cragId}", trying offline pack:`,
       error,
@@ -445,10 +459,17 @@ export async function loadCragDataJson(cragId: string): Promise<LoadedCragData> 
   }
 
   // Without a manifest there is no pack. Do not open (and so create) a cache.
-  if (!manifest) throw new Error(failure);
+  // The cause lets the error reporter skip a plain network failure.
+  if (!manifest) {
+    throw failure === APP_UPDATE_NEEDED
+      ? appVersionError(failure, fetchError)
+      : Object.assign(new Error(failure), { cause: fetchError });
+  }
 
   const cache = await caches.open(getOfflineCacheName(cragId));
   const cached = await cache.match(getCragApiUrl(cragId));
+  // No cause on purpose: a sync saves the manifest after the JSON, so a
+  // manifest without its JSON is a broken pack, worth a report even offline.
   if (!cached?.ok) throw new Error(failure);
 
   const raw: unknown = await cached.json();
@@ -457,7 +478,7 @@ export async function loadCragDataJson(cragId: string): Promise<LoadedCragData> 
   if (status === 'current') return { data: enrichCragData(raw as CragData), fromSavedCopy: true };
   // A newer server means only a reload helps: a re-sync would refuse its data.
   const resyncHelps = status === 'older' && failure !== APP_UPDATE_NEEDED;
-  throw new Error(resyncHelps ? PACK_FROM_OLDER_APP : APP_UPDATE_NEEDED);
+  throw appVersionError(resyncHelps ? PACK_FROM_OLDER_APP : APP_UPDATE_NEEDED, fetchError);
 }
 
 /** Sum byte sizes of responses in this crag's offline Cache Storage. */

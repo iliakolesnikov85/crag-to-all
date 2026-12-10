@@ -43,11 +43,11 @@ async function assertSectorNameAvailable(
   }
 }
 
-function rethrowSectorWriteError(error: unknown, action: string): never {
+/** Any other error goes on to the central handler, which logs it. */
+function rethrowSectorWriteError(error: unknown): never {
   if (isDuplicateKeyError(error)) {
     throw alreadyExists(SECTOR_NAME_TAKEN);
   }
-  console.error(`Failed to ${action} sector:`, error);
   throw error;
 }
 
@@ -105,11 +105,17 @@ async function nextSectorOrder(db: Db, cragId: string): Promise<number> {
   return latest.order + 1;
 }
 
+/** A sector as the API returns it, before and after a write. */
+export interface SectorChange {
+  before: Sector;
+  after: Sector;
+}
+
 export async function addSector(
   db: Db,
   cragId: string,
   sector: SectorWriteInput,
-): Promise<Sector> {
+): Promise<Sector & { id: string }> {
   const sectorId = randomUUID();
   await assertSectorNameAvailable(db, cragId, sectorId, sector.name);
   const order = await nextSectorOrder(db, cragId);
@@ -117,9 +123,9 @@ export async function addSector(
   try {
     await sectorsCol(db).insertOne(doc);
   } catch (error) {
-    rethrowSectorWriteError(error, 'insert');
+    rethrowSectorWriteError(error);
   }
-  return toSector(doc);
+  return { ...toSector(doc), id: sectorId };
 }
 
 export async function replaceSector(
@@ -128,7 +134,7 @@ export async function replaceSector(
   sectorId: string,
   version: number,
   sector: SectorWriteInput,
-): Promise<Sector> {
+): Promise<SectorChange> {
   const existing = await sectorsCol(db).findOne({ _id: sectorId, cragId });
   if (!existing) throw notFound('sector');
   if (existing.version !== version) {
@@ -146,14 +152,14 @@ export async function replaceSector(
       next,
     );
   } catch (error) {
-    rethrowSectorWriteError(error, 'replace');
+    rethrowSectorWriteError(error);
   }
   if (result.matchedCount === 0) {
     const current = await sectorsCol(db).findOne({ _id: sectorId, cragId });
     if (!current) throw notFound('sector');
     throw versionConflict(current.version);
   }
-  return toSector(next);
+  return { before: toSector(existing), after: toSector(next) };
 }
 
 export async function patchSector(
@@ -162,7 +168,7 @@ export async function patchSector(
   sectorId: string,
   version: number,
   patch: SectorPatch,
-): Promise<Sector> {
+): Promise<SectorChange> {
   const existing = await sectorsCol(db).findOne({ _id: sectorId, cragId });
   if (!existing) throw notFound('sector');
   if (existing.version !== version) {
@@ -229,17 +235,19 @@ export async function patchSector(
       { returnDocument: 'after' },
     );
   } catch (error) {
-    rethrowSectorWriteError(error, 'update');
+    rethrowSectorWriteError(error);
   }
   if (!updated) {
     const current = await sectorsCol(db).findOne({ _id: sectorId, cragId });
     if (!current) throw notFound('sector');
     throw versionConflict(current.version);
   }
-  return toSector(updated);
+  return { before: toSector(existing), after: toSector(updated) };
 }
 
-export async function deleteSector(db: Db, cragId: string, sectorId: string): Promise<void> {
-  const result = await sectorsCol(db).deleteOne({ _id: sectorId, cragId });
-  if (result.deletedCount === 0) throw notFound('sector');
+/** Returns the deleted sector. */
+export async function deleteSector(db: Db, cragId: string, sectorId: string): Promise<Sector> {
+  const deleted = await sectorsCol(db).findOneAndDelete({ _id: sectorId, cragId });
+  if (!deleted) throw notFound('sector');
+  return toSector(deleted);
 }

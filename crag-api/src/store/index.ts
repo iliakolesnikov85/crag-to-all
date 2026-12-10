@@ -1,3 +1,10 @@
+export {
+  AUDIT_CURSOR_PATTERN,
+  insertAuditEntry,
+  listAuditEntries,
+  type AuditQuery,
+  type StoredAuditPage,
+} from './audit';
 export { ensureIndexes } from './collections';
 export {
   createCrag,

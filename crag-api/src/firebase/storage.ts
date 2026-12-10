@@ -7,16 +7,10 @@ import type { BackupStorage, ImageStorage } from '../types';
  */
 const BACKUP_CONTENT_TYPE = 'application/gzip';
 
+/** A failed upload rejects. The upload route logs it, with the crag and path. */
 export function createFirebaseImageStorage(): ImageStorage {
   return {
-    async uploadImage(storagePath, data) {
-      try {
-        await getFirebaseStorage().uploadImage(storagePath, data);
-      } catch (error) {
-        console.error(`Failed to upload ${storagePath} to Firebase Storage:`, error);
-        throw error;
-      }
-    },
+    uploadImage: (storagePath, data) => getFirebaseStorage().uploadImage(storagePath, data),
   };
 }
 

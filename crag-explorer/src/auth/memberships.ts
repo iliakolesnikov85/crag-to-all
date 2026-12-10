@@ -1,9 +1,8 @@
 import type { CragMemberRole } from '@crag-to-all/shared-crag';
+import { ApiError, readRequestId } from '../api/apiError';
+import { apiUrl } from '../api/apiUrl';
 
-function membershipsUrl(): string {
-  const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
-  return `${base}/api/me/memberships`;
-}
+const MEMBERSHIPS_PATH = '/api/me/memberships';
 
 function isMemberRole(role: unknown): role is CragMemberRole {
   return role === 'owner' || role === 'admin';
@@ -11,11 +10,15 @@ function isMemberRole(role: unknown): role is CragMemberRole {
 
 /** Crag id → role for the signed-in user. Called once, with the new ID token. */
 export async function readMemberships(idToken: string): Promise<Record<string, CragMemberRole>> {
-  const response = await fetch(membershipsUrl(), {
+  const response = await fetch(apiUrl(MEMBERSHIPS_PATH), {
     headers: { Authorization: `Bearer ${idToken}` },
   });
   if (!response.ok) {
-    throw new Error(`Failed to read crag membership (${response.status})`);
+    throw new ApiError(
+      `Failed to read crag membership (${response.status})`,
+      response.status,
+      readRequestId(response),
+    );
   }
   const body = (await response.json()) as { memberships?: unknown };
   if (!Array.isArray(body.memberships)) {

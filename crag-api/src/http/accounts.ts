@@ -1,3 +1,4 @@
+import { logError } from '../log/logger';
 import type { AuthAccountProfile, AuthDirectory, CragMemberResponse, CragMemberView } from '../types';
 import {
   accountsFailed,
@@ -14,7 +15,7 @@ function verifiedAccountMissing(): HttpError {
   });
 }
 
-function profileByUid(profiles: readonly AuthAccountProfile[]): Map<string, AuthAccountProfile> {
+export function profileByUid(profiles: readonly AuthAccountProfile[]): Map<string, AuthAccountProfile> {
   return new Map(profiles.map((profile) => [profile.uid, profile]));
 }
 
@@ -31,7 +32,7 @@ export async function attachAccountProfiles(
   try {
     profiles = await directory.getByUids(members.map((member) => member.userId));
   } catch (error) {
-    console.error('Failed to read Auth profiles for crag members:', error);
+    logError('Failed to read Auth profiles for crag members', {}, error);
     throw accountsFailed();
   }
   const byUid = profileByUid(profiles);
@@ -55,14 +56,14 @@ export async function lookupVerifiedAccount(
   email: string,
 ): Promise<{ uid: string; email: string; name: string | null }> {
   if (!directory) {
-    console.error('Rejected an account lookup because no Auth directory is configured');
+    logError('Rejected an account lookup because no Auth directory is configured');
     throw accountsUnavailable();
   }
   let profile: AuthAccountProfile | null;
   try {
     profile = await directory.findByEmail(email);
   } catch (error) {
-    console.error('Failed to look up a Firebase account by email:', error);
+    logError('Failed to look up a Firebase account by email', {}, error);
     throw accountsFailed();
   }
   if (!profile || profile.emailVerified !== true || !profile.email) {

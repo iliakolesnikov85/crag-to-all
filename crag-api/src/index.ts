@@ -3,7 +3,14 @@ import { createApp } from './http/app';
 import { createFirebaseAuthDirectory, createFirebaseIdTokenVerifier } from './firebase/auth';
 import { getConfig } from './config';
 import { createFirebaseImageStorage } from './firebase/storage';
+import { logError, logInfo } from './log/logger';
 import { ensureIndexes } from './store';
+
+/** Logs it for Error Reporting, then stops as Node would: an unknown state is not safe to serve from. */
+function stopOnUnhandled(message: string, error: unknown): void {
+  logError(message, {}, error);
+  process.exit(1);
+}
 
 async function main(): Promise<void> {
   const config = getConfig();
@@ -14,7 +21,7 @@ async function main(): Promise<void> {
   try {
     client = await connectMongo(config.mongo);
   } catch (error) {
-    console.error('crag-api is stopping because MongoDB did not connect:', error);
+    logError('crag-api is stopping because MongoDB did not connect', {}, error);
     process.exitCode = 1;
     return;
   }
@@ -28,24 +35,20 @@ async function main(): Promise<void> {
     accounts: createFirebaseAuthDirectory(),
   });
   const server = app.listen(config.port, () => {
-    console.log(`crag-api listening on http://localhost:${config.port}`);
+    logInfo(`crag-api listening on http://localhost:${config.port}`, { port: config.port });
     if (config.firebase.useEmulator) {
-      console.log(
-        `Image uploads use Storage emulator at ${config.firebase.storageEmulatorHost}`,
-      );
-      console.log(
-        `ID tokens are verified by the Auth emulator at ${config.firebase.authEmulatorHost}`,
-      );
+      logInfo(`Image uploads use Storage emulator at ${config.firebase.storageEmulatorHost}`);
+      logInfo(`ID tokens are verified by the Auth emulator at ${config.firebase.authEmulatorHost}`);
     }
   });
 
   const shutdown = async (signal: string) => {
-    console.log(`Received ${signal}, shutting down`);
+    logInfo(`Received ${signal}, shutting down`);
     server.close();
     try {
       await client.close();
     } catch (error) {
-      console.error('Error closing MongoDB client:', error);
+      logError('Failed to close the MongoDB client', {}, error);
     }
     process.exit(0);
   };
@@ -57,5 +60,12 @@ async function main(): Promise<void> {
     void shutdown('SIGTERM');
   });
 }
+
+process.on('unhandledRejection', (reason) => {
+  stopOnUnhandled('crag-api is stopping after an unhandled promise rejection', reason);
+});
+process.on('uncaughtException', (error) => {
+  stopOnUnhandled('crag-api is stopping after an uncaught exception', error);
+});
 
 void main();

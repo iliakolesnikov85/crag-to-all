@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/apiError';
 import { readMemberships } from './memberships';
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
+function jsonResponse(body: unknown, status = 200, headers?: HeadersInit): Response {
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 describe('readMemberships', () => {
@@ -32,9 +33,17 @@ describe('readMemberships', () => {
     await expect(readMemberships('id-token')).resolves.toEqual({});
   });
 
-  it('throws when the request fails', async () => {
-    vi.mocked(fetch).mockResolvedValue(jsonResponse({ error: 'unauthorized' }, 401));
-    await expect(readMemberships('id-token')).rejects.toThrow('Failed to read crag membership (401)');
+  it('throws an ApiError with the request id when the request fails', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse({ error: 'internal_error' }, 500, { 'X-Request-Id': 'req-1' }),
+    );
+    const failure: unknown = await readMemberships('id-token').catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({
+      message: 'Failed to read crag membership (500)',
+      status: 500,
+      requestId: 'req-1',
+    });
   });
 
   it('throws when the request does not complete', async () => {

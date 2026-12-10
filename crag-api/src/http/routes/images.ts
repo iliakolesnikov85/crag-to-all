@@ -1,6 +1,7 @@
 import { cragGalleryImagePath, cragGalleryThumbPath } from '@crag-to-all/shared-crag';
 import type { Db } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
+import { recordAudit } from '../../audit/record';
 import { processGalleryImage } from '../../images/galleryImages';
 import {
   cragImageStoragePath,
@@ -8,6 +9,7 @@ import {
   parseUploadedImage,
   readUploadedImage,
 } from '../../images/topoImages';
+import { logError } from '../../log/logger';
 import { requireManagedCrag, requireWritableCrag } from '../../store';
 import type {
   GalleryImageUploadResponse,
@@ -44,9 +46,15 @@ export function imageRoutes(
       try {
         await storage.uploadImage(storagePath, uploaded.buffer);
       } catch (error) {
-        console.error(`Failed to upload image for crag ${cragId}:`, error);
+        logError('Failed to upload a topo image', { cragId, storagePath }, error);
         throw storageFailed();
       }
+      await recordAudit(db, req, res, {
+        action: 'image.upload',
+        cragId,
+        target: { type: 'image', id: uploaded.imageFile },
+        meta: { storagePath, bytes: uploaded.buffer.length },
+      });
       const body: ImageUploadResponse = {
         imageFile: uploaded.imageFile,
         storagePath,
@@ -75,9 +83,15 @@ export function imageRoutes(
           storage.uploadImage(cragGalleryThumbPath(cragId, imageFile), thumb),
         ]);
       } catch (error) {
-        console.error(`Failed to upload gallery image for crag ${cragId}:`, error);
+        logError('Failed to upload a gallery photo', { cragId, imageFile }, error);
         throw storageFailed();
       }
+      await recordAudit(db, req, res, {
+        action: 'gallery.upload',
+        cragId,
+        target: { type: 'image', id: imageFile },
+        meta: { uploadedBytes: buffer.length, fullBytes: full.length, thumbBytes: thumb.length },
+      });
       const body: GalleryImageUploadResponse = { imageFile };
       res.status(201).json(body);
     }),

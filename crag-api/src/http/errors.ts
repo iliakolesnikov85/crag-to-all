@@ -1,7 +1,56 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ZodError } from 'zod';
+import { currentRequestContext, logError } from '../log/logger';
 
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
+
+interface ExposedClientError {
+  status: number;
+  code: string;
+  message: string;
+}
+
+/** body-parser's error for a body over the route's limit. */
+function isPayloadTooLarge(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { type?: unknown }).type === 'entity.too.large'
+  );
+}
+
+/**
+ * The router's error for a path parameter that is not valid percent-encoding,
+ * such as `/api/crags/%E0%A4%A`. It has status 400 but no `expose`.
+ */
+function isBadPathEncoding(err: unknown): boolean {
+  return err instanceof URIError && (err as { status?: unknown }).status === 400;
+}
+
+/** Answers with `payload`. A 5xx body also names the request, so a report can quote it. */
+function sendError(res: Response, status: number, payload: Record<string, unknown>): void {
+  if (typeof payload.error === 'string') res.locals.errorCode = payload.error;
+  const requestId = currentRequestContext()?.requestId;
+  res.status(status).json(status >= 500 && requestId ? { ...payload, requestId } : payload);
+}
+
+/**
+ * An http-errors 4xx marked safe to show, such as body-parser's for an
+ * unsupported charset or encoding (415) or an aborted body (400). Its `type`,
+ * such as `charset.unsupported`, becomes the code `charset_unsupported`.
+ */
+function readExposedClientError(err: unknown): ExposedClientError | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const { status, statusCode, expose, type, message } = err as Record<string, unknown>;
+  const code = typeof status === 'number' ? status : statusCode;
+  if (expose !== true || typeof code !== 'number' || !Number.isInteger(code)) return undefined;
+  if (code < 400 || code > 499) return undefined;
+  return {
+    status: code,
+    code: typeof type === 'string' && type ? type.replace(/\W+/g, '_') : 'invalid_request',
+    message: typeof message === 'string' ? message : `HTTP ${code}`,
+  };
+}
 
 function isMulterError(
   err: unknown,
@@ -101,38 +150,56 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   if (err instanceof HttpError) {
-    res.status(err.status).json(err.payload);
+    sendError(res, err.status, err.payload);
     return;
   }
   if (isMulterError(err)) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      res.status(413).json({
+      sendError(res, 413, {
         error: 'payload_too_large',
         message: 'Image must be at most 10MB',
       });
       return;
     }
-    res.status(400).json({ error: 'invalid_request', message: err.message });
+    sendError(res, 400, { error: 'invalid_request', message: err.message });
+    return;
+  }
+  if (isPayloadTooLarge(err)) {
+    sendError(res, 413, { error: 'payload_too_large', message: 'Request body is too large' });
     return;
   }
   if (err instanceof ZodError) {
     const issue = err.issues[0];
     const path = issue?.path.join('.') ?? '';
     const detail = issue?.message ?? 'Invalid request';
-    res.status(400).json({
+    sendError(res, 400, {
       error: 'invalid_request',
       message: path ? `${path}: ${detail}` : detail,
     });
     return;
   }
   if (err instanceof SyntaxError && 'body' in err) {
-    res.status(400).json({ error: 'invalid_json', message: 'Request body is not valid JSON' });
+    sendError(res, 400, { error: 'invalid_json', message: 'Request body is not valid JSON' });
+    return;
+  }
+  if (isBadPathEncoding(err)) {
+    sendError(res, 400, { error: 'invalid_request', message: 'Request path is not valid' });
     return;
   }
   if (isDuplicateKeyError(err)) {
-    res.status(409).json({ error: 'already_exists', message: 'A document with that id already exists' });
+    sendError(res, 409, {
+      error: 'already_exists',
+      message: 'A document with that id already exists',
+    });
     return;
   }
-  console.error('Unhandled API error:', err);
-  res.status(500).json({ error: 'internal_error' });
+  // After the cases above, which give some of these errors a clearer answer.
+  // The request line logs the code as a warning.
+  const clientError = readExposedClientError(err);
+  if (clientError) {
+    sendError(res, clientError.status, { error: clientError.code, message: clientError.message });
+    return;
+  }
+  logError('Unhandled API error', {}, err);
+  sendError(res, 500, { error: 'internal_error' });
 }

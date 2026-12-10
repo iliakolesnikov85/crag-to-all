@@ -1,5 +1,6 @@
 import type { Db } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
+import { recordAudit } from '../../audit/record';
 import {
   deleteMember,
   listCallerMemberships,
@@ -58,7 +59,15 @@ export function memberRoutes(
       const cragId = parseCragId(req.params.cragId);
       const userId = parseMemberUserId(req.params.userId);
       const role = parseMemberRole(req.body);
-      res.json(await upsertMember(db, cragId, userId, role, loadedCaller(req)));
+      const { member, previousRole } = await upsertMember(db, cragId, userId, role, loadedCaller(req));
+      await recordAudit(db, req, res, {
+        action: 'member.upsert',
+        cragId,
+        target: { type: 'member', id: userId },
+        ...(previousRole ? { before: { role: previousRole } } : {}),
+        after: { role: member.role },
+      });
+      res.json(member);
     }),
   );
 
@@ -68,7 +77,13 @@ export function memberRoutes(
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
       const userId = parseMemberUserId(req.params.userId);
-      await deleteMember(db, cragId, userId, loadedCaller(req));
+      const role = await deleteMember(db, cragId, userId, loadedCaller(req));
+      await recordAudit(db, req, res, {
+        action: 'member.delete',
+        cragId,
+        target: { type: 'member', id: userId },
+        before: { role },
+      });
       res.status(204).send();
     }),
   );

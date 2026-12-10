@@ -36,6 +36,10 @@ export default defineConfig({
           '**/*.{js,css,html,ico,svg,webp,jpg,jpeg,png,woff2}',
         ],
         // Keep Workbox's default skips, and do not precache country flags.
+        // header-bg.png is only the link preview image (og:image): no page
+        // shows it, and it would add 700 KB to every first visit. Remove it
+        // from this list if a page starts to show it, or it will be missing
+        // offline.
         globIgnores: [
           '**/node_modules/**/*',
           'sw.js',
@@ -44,11 +48,18 @@ export default defineConfig({
           '**/*.map',
           '**/*.{map,LICENSE.txt}',
           'flags/**',
+          'header-bg.png',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
   ],
+  build: {
+    // Maps for decoding error report stacks by hand. Hosting does not serve
+    // them (firebase.json ignores *.map); the deploy workflow keeps them as an
+    // artifact named by commit.
+    sourcemap: 'hidden',
+  },
   css: {
     preprocessorOptions: {
       scss: {

@@ -1,6 +1,7 @@
 import { generateGPX } from '@crag-to-all/shared-crag';
 import type { Db } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
+import { recordAudit } from '../../audit/record';
 import {
   createCrag,
   deleteCrag,
@@ -11,6 +12,7 @@ import {
   requireManagedCrag,
 } from '../../store';
 import { cragContentHash } from '../../store/contentHash';
+import { toCragResponse } from '../../store/convertors';
 import type { CragContentPatchInput, CragDocument, IdTokenVerifier } from '../../types';
 import { asyncHandler, readOnly } from '../errors';
 import { bearerAuth, loadedCrag, requireCragAccess, requireSuperadmin } from '../middleware';
@@ -92,6 +94,12 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
     requireSuperadmin(),
     asyncHandler(async (req, res) => {
       const created = await createCrag(db, parseCreateCrag(req.body));
+      await recordAudit(db, req, res, {
+        action: 'crag.create',
+        cragId: created.id,
+        target: { type: 'crag', id: created.id, label: created.cragName },
+        after: created,
+      });
       res.status(201).location(`/api/crags/${created.id}`).json(created);
     }),
   );
@@ -105,7 +113,15 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
       const patch = parseCragContentPatch(req.body);
       const crag = loadedCrag(req);
       assertContentPatchAllowed(crag, patch);
-      res.json(await patchCrag(db, crag, patch));
+      const updated = await patchCrag(db, crag, patch);
+      await recordAudit(db, req, res, {
+        action: 'crag.update',
+        cragId: crag._id,
+        target: { type: 'crag', id: crag._id, label: updated.cragName },
+        before: toCragResponse(crag),
+        after: updated,
+      });
+      res.json(updated);
     }),
   );
 
@@ -120,7 +136,15 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
       if (patch.name !== undefined && crag.source === 'external') {
         throw readOnly('An extracted crag is read-only');
       }
-      res.json(await patchCrag(db, crag, patch));
+      const updated = await patchCrag(db, crag, patch);
+      await recordAudit(db, req, res, {
+        action: 'crag.settings',
+        cragId: crag._id,
+        target: { type: 'crag', id: crag._id, label: updated.cragName },
+        before: toCragResponse(crag),
+        after: updated,
+      });
+      res.json(updated);
     }),
   );
 
@@ -129,7 +153,18 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
     authenticate,
     requireSuperadmin(),
     asyncHandler(async (req, res) => {
-      await deleteCrag(db, parseCragId(req.params.cragId));
+      const { crag, members } = await deleteCrag(db, parseCragId(req.params.cragId));
+      await recordAudit(db, req, res, {
+        action: 'crag.delete',
+        cragId: crag._id,
+        target: { type: 'crag', id: crag._id, label: crag.name },
+        before: {
+          ...toCragResponse(crag),
+          // The API leaves it out, but it names the upstream crag an extracted crag came from.
+          ...(crag.externalId ? { externalId: crag.externalId } : {}),
+          members: members.map(({ userId, role }) => ({ userId, role })),
+        },
+      });
       res.status(204).send();
     }),
   );

@@ -27,7 +27,8 @@ async function queryCragData(cragId: string, online: boolean): Promise<LoadedCra
         `Crag "${cragId}" failed to load while offline:`,
         error,
       );
-      throw new Error(OFFLINE_CRAG_MESSAGE);
+      // The cause lets the error reporter skip a plain network failure.
+      throw Object.assign(new Error(OFFLINE_CRAG_MESSAGE), { cause: error });
     }
     if (error instanceof Error) throw error;
     throw new Error('Failed to load crag data');

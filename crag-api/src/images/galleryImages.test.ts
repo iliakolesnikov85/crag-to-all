@@ -2,6 +2,7 @@ import { CRAG_IMAGE_FILE_PATTERN } from '@crag-to-all/shared-crag';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../http/errors';
+import { setLogSink, type LogRecord } from '../log/logger';
 import { processGalleryImage } from './galleryImages';
 
 /** A landscape JPEG whose EXIF says to rotate it 90° clockwise for display, with a GPS tag. */
@@ -111,10 +112,21 @@ describe('processGalleryImage', () => {
   });
 
   it('answers 400 for bytes that only look like an image, and logs why', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const truncated = (await phonePhoto(300, 200)).subarray(0, 64);
-    await expectBadRequest(processGalleryImage(truncated), 'Could not read this image');
-    expect(warn).toHaveBeenCalledWith('Could not read an uploaded gallery image:', expect.any(Error));
+    const records: LogRecord[] = [];
+    setLogSink((record) => records.push(record));
+    try {
+      const truncated = (await phonePhoto(300, 200)).subarray(0, 64);
+      await expectBadRequest(processGalleryImage(truncated), 'Could not read this image');
+    } finally {
+      setLogSink(null);
+    }
+    expect(records).toEqual([
+      expect.objectContaining({
+        severity: 'WARNING',
+        message: 'Could not read an uploaded gallery image',
+        error: expect.any(Error),
+      }),
+    ]);
   });
 
   it('keeps running out of memory a server error, not a 400 that blames the image', async () => {

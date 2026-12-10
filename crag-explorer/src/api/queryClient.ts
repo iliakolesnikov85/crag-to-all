@@ -1,4 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { reportError } from './errorReporter';
 
 const queryDefaults = {
   queries: {
@@ -13,8 +14,26 @@ const queryDefaults = {
   },
 };
 
+/**
+ * Reports a failed query or mutation that is a bug, such as "returned an
+ * unexpected response". The reporter skips API error responses, which
+ * crag-api has logged, and network failures.
+ */
 function buildQueryClient(): QueryClient {
-  return new QueryClient({ defaultOptions: queryDefaults });
+  return new QueryClient({
+    defaultOptions: queryDefaults,
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        reportError(error, 'query', { context: { queryKey: String(query.queryKey[0]) } });
+      },
+    }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) => {
+        const mutationKey = mutation.options.mutationKey?.[0];
+        reportError(error, 'mutation', mutationKey ? { context: { mutationKey: String(mutationKey) } } : {});
+      },
+    }),
+  });
 }
 
 export const queryKeys = {

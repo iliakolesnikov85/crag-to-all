@@ -23,6 +23,12 @@ npm run build
 
 Start `crag-api` on port 3010 before `npm run dev`. Production builds set `VITE_API_BASE_URL` once the API is public. Storage URLs use `VITE_FIREBASE_STORAGE_BUCKET_v2` (default `crag-to-all`). Reads stay anonymous.
 
+## Error reporting
+
+The app sends errors to crag-api's `POST /api/client-errors`, which logs them for Error Reporting under `crag-explorer`. It sends uncaught errors, unhandled rejections, render errors, failed queries and mutations, offline download and map tile failures, and sign-in failures. It skips API error responses, which crag-api has already logged, network failures, aborts, and Firebase Auth errors a user causes, such as a wrong password. Each error is sent once per page load. Reports wait in localStorage while offline, at most 20 for up to 7 days, and go out when the browser is back online or the app next opens. A render error shows Try again and Reload in place of the page, and the header still works. Moving to another page clears it.
+
+Each report names the build's `VITE_APP_RELEASE`: the deploy workflow sets the commit SHA, and local builds say `dev`. Builds write hidden source maps. Hosting does not serve them, and the deploy workflow keeps them for 90 days as the artifact `explorer-sourcemaps-<sha>`.
+
 ## Sign in
 
 Local editing with the Auth emulator is three processes. From the repo root, start the emulators, then the API:

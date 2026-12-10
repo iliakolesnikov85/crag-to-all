@@ -5,6 +5,7 @@ import type { CragData, OpenTopoTilePackInfo } from '../../types';
 import { CRAG_DATA_PROTOCOL } from '../../types';
 import { getAccessToken } from '../../api/auth';
 import { getCragApiUrl, getCragGpxUrl } from '../../api/client';
+import { APP_VERSION_ERROR_NAME } from '../../api/errorReporter';
 import {
   SAMPLE_CRAG_ID,
   SAMPLE_IMAGE_FILE,
@@ -41,6 +42,8 @@ const NEW_IMAGE_FILE = 'new-hash.jpg';
 const SERVER_HASH = 'server-hash';
 const APP_UPDATE_NEEDED = /needs a newer version of the app/;
 const PACK_FROM_OLDER_APP = /saved for offline use by an older version of the app/;
+/** The error reporter skips errors with this name. */
+const APP_VERSION_ERROR = { name: APP_VERSION_ERROR_NAME };
 
 const NETWORK_TIMEOUT_MS = 7000;
 
@@ -297,11 +300,12 @@ describe('loadCragDataJson', () => {
 
   it('throws when the network fails and no pack is saved, without creating a cache', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+    const offline = new Error('offline');
+    vi.mocked(fetch).mockRejectedValue(offline);
 
-    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(
-      'Failed to load crag data',
-    );
+    const failure = loadCragDataJson(SAMPLE_CRAG_ID);
+    await expect(failure).rejects.toThrow('Failed to load crag data');
+    await expect(failure).rejects.toMatchObject({ cause: offline });
     expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
   });
 
@@ -324,7 +328,9 @@ describe('loadCragDataJson', () => {
       jsonResponse(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1)),
     );
 
-    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(APP_UPDATE_NEEDED);
+    const failure = loadCragDataJson(SAMPLE_CRAG_ID);
+    await expect(failure).rejects.toThrow(APP_UPDATE_NEEDED);
+    await expect(failure).rejects.toMatchObject(APP_VERSION_ERROR);
   });
 
   it('keeps a pack from an older protocol and asks for a re-sync', async () => {
@@ -332,9 +338,12 @@ describe('loadCragDataJson', () => {
     await seedPack(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL - 1), {
       protocolVersion: CRAG_DATA_PROTOCOL - 1,
     });
-    vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+    const offline = new Error('offline');
+    vi.mocked(fetch).mockRejectedValue(offline);
 
-    await expect(loadCragDataJson(SAMPLE_CRAG_ID)).rejects.toThrow(PACK_FROM_OLDER_APP);
+    const failure = loadCragDataJson(SAMPLE_CRAG_ID);
+    await expect(failure).rejects.toThrow(PACK_FROM_OLDER_APP);
+    await expect(failure).rejects.toMatchObject({ ...APP_VERSION_ERROR, cause: offline });
     expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
     expect((await cachedJson())?.protocolVersion).toBe(CRAG_DATA_PROTOCOL - 1);
   });
@@ -506,7 +515,9 @@ describe('syncCragOffline', () => {
   it('asks for an app update when the server sends a newer protocol', async () => {
     mockSyncFetches(withProtocol(sampleCragData, CRAG_DATA_PROTOCOL + 1));
 
-    await expect(syncCragOffline(SAMPLE_CRAG_ID, () => {})).rejects.toThrow(APP_UPDATE_NEEDED);
+    const failure = syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    await expect(failure).rejects.toThrow(APP_UPDATE_NEEDED);
+    await expect(failure).rejects.toMatchObject(APP_VERSION_ERROR);
     expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
     expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
   });

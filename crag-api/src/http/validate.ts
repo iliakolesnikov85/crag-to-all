@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  AUDIT_ACTIONS,
+  CLIENT_ERROR_MAX_MESSAGE,
+  CLIENT_ERROR_MAX_NAME,
+  CLIENT_ERROR_MAX_PATH,
+  CLIENT_ERROR_MAX_STACK,
   CRAG_EXTERNAL_ID_FORBIDDEN_MESSAGE,
   CRAG_EXTERNAL_ID_REQUIRED_MESSAGE,
   CRAG_ID_MAX_LENGTH,
@@ -16,10 +21,12 @@ import {
   validateCragId,
   validateCragName,
   validateNewCragId,
+  type ClientErrorReport,
   type CragFieldCheck,
   type Route,
 } from '@crag-to-all/shared-crag';
 import { z, ZodError } from 'zod';
+import { AUDIT_CURSOR_PATTERN, type AuditQuery } from '../store';
 import type {
   CragContentPatchInput,
   CragCreateInput,
@@ -34,6 +41,13 @@ const MAX_NAME_LENGTH = 200;
 const MAX_TEXT_LENGTH = 2000;
 /** One HTML document per description section, same cap as a route description. */
 const MAX_DESCRIPTION_HTML_LENGTH = 20_000;
+const AUDIT_PAGE_DEFAULT = 50;
+const AUDIT_PAGE_MAX = 100;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const CLIENT_ERROR_MAX_SHORT_TEXT = 200;
+const CLIENT_ERROR_MAX_CONTEXT_KEYS = 20;
+const CLIENT_ERROR_MAX_CONTEXT_TEXT = 500;
 
 const cragIdSchema = z
   .string()
@@ -261,9 +275,68 @@ const sectorGeoPatchSchema = z
     { message: 'PATCH body must include at least one sector field besides version' },
   );
 
+/** A date or date-time string, such as `2026-12-01` or `2026-12-01T08:00:00Z`. A date alone is in UTC. */
+const auditDateSchema = z
+  .string()
+  .trim()
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'must be a date');
+
+/** Query string of `GET /api/audit`. Unknown parameters are rejected, so a typo never drops a filter. */
+const auditQuerySchema = z.strictObject({
+  cragId: nonemptyString(CRAG_ID_MAX_LENGTH).optional(),
+  uid: nonemptyString(128).optional(),
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  targetId: nonemptyString(500).optional(),
+  from: auditDateSchema.transform((value) => new Date(value)).optional(),
+  to: auditDateSchema.transform(auditEndDate).optional(),
+  cursor: z.string().regex(AUDIT_CURSOR_PATTERN, 'is not a cursor from a previous page').optional(),
+  limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).default(AUDIT_PAGE_DEFAULT),
+});
+
+const clientErrorContextSchema = z
+  .record(
+    z.string().max(64),
+    z.union([clippedString(CLIENT_ERROR_MAX_CONTEXT_TEXT), z.number(), z.boolean(), z.null()]),
+  )
+  .refine(
+    (context) => Object.keys(context).length <= CLIENT_ERROR_MAX_CONTEXT_KEYS,
+    `must have at most ${CLIENT_ERROR_MAX_CONTEXT_KEYS} keys`,
+  );
+
+/**
+ * Body of `POST /api/client-errors`. Long text is trimmed, not rejected, so a
+ * report is never lost for being a little too long. Unknown fields are dropped,
+ * so an older server accepts a newer client's report.
+ */
+const clientErrorSchema = z.object({
+  kind: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'must be a short lowercase name'),
+  name: clippedString(CLIENT_ERROR_MAX_NAME).optional(),
+  message: clippedString(CLIENT_ERROR_MAX_MESSAGE),
+  stack: clippedString(CLIENT_ERROR_MAX_STACK).optional(),
+  componentStack: clippedString(CLIENT_ERROR_MAX_STACK).optional(),
+  path: clippedString(CLIENT_ERROR_MAX_PATH).optional(),
+  cragId: clippedString(CLIENT_ERROR_MAX_SHORT_TEXT).optional(),
+  release: clippedString(64).optional(),
+  online: z.boolean().optional(),
+  standalone: z.boolean().optional(),
+  requestId: clippedString(64).optional(),
+  occurredAt: clippedString(40).optional(),
+  context: clientErrorContextSchema.optional(),
+});
+
 // The schemas above call these at load time. Function declarations are hoisted.
 function nonemptyString(max: number) {
   return z.string().trim().min(1).max(max);
+}
+
+function clippedString(max: number) {
+  return z.string().transform((value) => value.slice(0, max));
+}
+
+/** `to` is inclusive, so a date alone stands for that whole day: its last millisecond. */
+function auditEndDate(value: string): Date {
+  const date = new Date(value);
+  return DATE_ONLY_PATTERN.test(value) ? new Date(date.getTime() + DAY_MS - 1) : date;
 }
 
 function formatIssue(error: ZodError): string {
@@ -394,7 +467,17 @@ function parseReplaceSector(body: unknown): { version: number; sector: SectorWri
   return { version, sector: toSectorWrite(sectorBody) };
 }
 
+function parseAuditQuery(query: unknown): AuditQuery {
+  return parseWith(auditQuerySchema, query);
+}
+
+function parseClientErrorReport(body: unknown): ClientErrorReport {
+  return parseWith(clientErrorSchema, body);
+}
+
 export {
+  parseAuditQuery,
+  parseClientErrorReport,
   parseCragContentPatch,
   parseCragId,
   parseCragSettingsPatch,

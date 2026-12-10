@@ -12,6 +12,15 @@ declare global {
        */
       writableCrag?: CragDocument;
     }
+
+    interface Locals {
+      /** Set by `errorHandler`. Written on the request's log line. */
+      errorCode?: string;
+      /** Set by `recordAudit`. A saved change without it logs a warning. */
+      auditRecorded?: boolean;
+      /** Set by a route that changes nothing, so it needs no audit entry. */
+      auditExempt?: boolean;
+    }
   }
 }
 

@@ -1,8 +1,34 @@
 import type { Request, RequestHandler } from 'express';
 import type { Db } from '@crag-to-all/shared-firebase';
+import { currentRequestContext, logError, logWarn } from '../log/logger';
 import type { AuthCaller, CragDocument, IdTokenVerifier } from '../types';
 import { asyncHandler, forbidden, unauthorized } from './errors';
 import { parseCragId } from './validate';
+
+/** Firebase Auth codes for a token the client must replace: expired, revoked, or of a disabled or deleted account. */
+const CLIENT_TOKEN_CODES: ReadonlySet<string> = new Set([
+  'auth/id-token-expired',
+  'auth/id-token-revoked',
+  'auth/user-disabled',
+  'auth/user-not-found',
+]);
+const MALFORMED_TOKEN_CODE = 'auth/argument-error';
+/** A token for another Firebase project. Every token fails this way when crag-api names the wrong project. */
+const WRONG_PROJECT = /incorrect "(aud|iss)"/;
+
+/**
+ * True when the client sent a bad token. False when crag-api could not check
+ * it, as when Google's public keys do not download or the project is wrong:
+ * then every write fails, so it must reach Error Reporting. Firebase gives a
+ * failed key download the same code as a malformed token, but only the
+ * messages about the token itself name the ID token.
+ */
+function isClientTokenError(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  if (typeof code !== 'string' || typeof message !== 'string') return false;
+  if (CLIENT_TOKEN_CODES.has(code)) return true;
+  return code === MALFORMED_TOKEN_CODE && message.includes('ID token') && !WRONG_PROJECT.test(message);
+}
 
 function readBearerToken(header: string | undefined): string | null {
   if (!header) return null;
@@ -43,17 +69,42 @@ export function bearerAuth(auth: IdTokenVerifier | undefined, allowAnonymous: bo
       throw unauthorized();
     }
     if (!auth) {
-      console.error('Rejected a request because no ID token verifier is configured');
+      logError('Rejected a request because no ID token verifier is configured');
       throw unauthorized();
     }
     try {
       req.caller = await auth.verifyIdToken(token);
     } catch (error) {
-      console.error('Rejected a request because the ID token could not be verified:', error);
+      // The logged error carries Firebase's code, such as `auth/id-token-expired`.
+      if (isClientTokenError(error)) {
+        logWarn('Rejected a request because the ID token could not be verified', {}, error);
+      } else {
+        logError('Could not verify an ID token', {}, error);
+      }
       throw unauthorized();
     }
+    const context = currentRequestContext();
+    if (context) context.uid = req.caller.uid;
     next();
   });
+}
+
+/**
+ * The caller of a bearer token, or null. A missing, malformed, or rejected
+ * token is anonymous, never an error: for routes anyone may call, such as
+ * client error reports.
+ */
+export async function readOptionalCaller(
+  auth: IdTokenVerifier | undefined,
+  header: string | undefined,
+): Promise<AuthCaller | null> {
+  const token = readBearerToken(header);
+  if (!token || !auth) return null;
+  try {
+    return await auth.verifyIdToken(token);
+  } catch {
+    return null;
+  }
 }
 
 /** Sets `req.writableCrag` once `requireCrag` allows this caller. */

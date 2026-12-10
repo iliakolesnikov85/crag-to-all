@@ -7,11 +7,11 @@ import { createApp } from '../http/app';
 import { ensureIndexes } from '../store';
 import type { AuthCaller, AuthDirectory, IdTokenVerifier, ImageStorage } from '../types';
 
-/** Accepts only `Bearer test-token`, as a superadmin. */
+/** Accepts only `Bearer test-token`, as a superadmin. Rejects others as firebase-admin rejects a malformed token. */
 const auth: IdTokenVerifier = {
   async verifyIdToken(idToken) {
     if (idToken !== TEST_TOKEN) {
-      throw new Error('invalid token');
+      throw Object.assign(new Error('Decoding Firebase ID token failed.'), { code: 'auth/argument-error' });
     }
     return {
       uid: 'test-user',
@@ -119,6 +119,7 @@ export function useApiServer() {
     await db.collection('crags').deleteMany({});
     await db.collection('sectors').deleteMany({});
     await db.collection('crag_members').deleteMany({});
+    await db.collection('audit_log').deleteMany({});
     uploaded.clear();
   });
 

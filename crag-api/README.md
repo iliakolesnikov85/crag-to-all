@@ -121,10 +121,53 @@ For each explorer crag, it builds `crags/<id>/tiles/opentopo/pack.zip` from Open
 | POST | `/api/crags/:cragId/images` | bearer | Multipart field `image`; Admin SDK upload to `crags/{cragId}/topo-images/{sha256}.{ext}` |
 | POST | `/api/crags/:cragId/gallery` | bearer | Multipart field `image`; gallery photo saved as WebP to `crags/{cragId}/images/{name}.webp` (max 2048 px) and `crags/{cragId}/images/thumbs/{name}.webp` (max 800 px), with a new random `{name}` each time. Allowed on extracted crags too |
 | GET | `/api/crags/:cragId/gpx` | anonymous | GPX built from current Mongo state (`application/gpx+xml`; no Storage write) |
+| GET | `/api/health` | anonymous | `{ status: "ok" }` when MongoDB answers a ping, **503** `{ status: "unavailable" }` otherwise. For the uptime check |
+| GET | `/api/audit` | bearer | Superadmin only. The audit trail, newest first: `{ entries, nextCursor }`. See [Logging and audit](#logging-and-audit) |
+| POST | `/api/client-errors` | optional | One explorer error (`ClientErrorReport` in shared-crag), logged for Error Reporting. **204**. A valid token adds the uid; a missing or bad one is not an error. Body at most 16 KB (**413**). At most 30 reports a minute per address and 120 per instance (**429** with `Retry-After`). The address is the one App Hosting puts in `x-fah-client-ip`, never `X-Forwarded-For`, which the sender can write |
 
 `POST .../images` checks the bearer token before reading the multipart body. A request without a valid token is **401**, and the file is not stored. A successful upload returns `{ imageFile, storagePath }`. The explorer still loads images from Storage URLs using `imageFile`.
 
 `POST .../gallery` takes the same file as a topo upload: at most 10 MB, and a JPEG, PNG, WebP, or GIF by its first bytes. A baseline JPEG may have up to 100 megapixels, a progressive JPEG or any other format up to 25, because only a baseline JPEG decodes at a reduced size. It turns the photo upright from its EXIF orientation and stores two WebP copies with no metadata, so a phone photo's GPS position is not published. Both get the same new name, 64 random hex digits and `.webp`, and it returns `{ imageFile }`. The same photo uploaded twice is stored twice. The upload only stores the files: save them to the crag with `PATCH /api/crags/:cragId` and `images: [{ imageFile, type? }]`, in display order. Each `imageFile` must be a gallery upload name, may appear once, and at most one image may have `type: "title"`. That image is the crag's cover: the catalog returns its `imageFile` as `titleImage`. A crag with no images leaves `images` out of `GET /api/crags/:cragId`. Removing a photo from `images` does not delete its files from Storage.
+
+## Logging and audit
+
+### Logs
+
+On App Hosting, where `K_SERVICE` is set, or with `LOG_FORMAT=json`, crag-api writes each log entry as one JSON line, which Cloud Logging stores. Errors go to stderr, the rest to stdout. Locally it writes readable text. `LOG_LEVEL` (`info`, `warning`, `error`, or `silent`) hides the levels below it. Tests run at `error`. Scripts and jobs still log with `console`.
+
+Every request gets an id. It is in the `X-Request-Id` response header, in every **500** body as `requestId`, and on every line the request logs, with the caller's `uid` once the token is verified. When the request is done, crag-api logs one line with the method, the route pattern, the status, the time taken, the `cragId`, and the error code. It logs the pattern, never the URL, so query values such as the account lookup's email stay out. A request that matches no route, such as a 404 or a body the parser rejects, logs its path without the query instead. The line is INFO below 400 and WARNING from 400. To see one request, search Logs Explorer for `jsonPayload.requestId="<id>"`.
+
+### Errors
+
+ERROR lines carry the fields Error Reporting reads, so it groups them, counts them, and emails on a new one. crag-api's own errors are listed under the service `crag-api`, with the App Hosting revision as the version. Expected failures, such as a bad body, a version conflict, or a rejected token, are not errors: the request line names their code.
+
+Explorer errors from `POST /api/client-errors` are listed under `crag-explorer`, with the build's commit as the version. A release that is not a lowercase commit hash or `dev` is listed as `unknown`. Error Reporting parses Chrome and Edge stacks. A Safari or Firefox stack is kept in `clientStack`, and its top frame is the reported location. To read a minified stack, download the source maps for that commit from the deploy workflow's `explorer-sourcemaps-<sha>` artifact.
+
+### Audit trail
+
+Each change that succeeds writes one document to the `audit_log` collection before the response goes out:
+
+- `action`: `crag.create`, `crag.update`, `crag.settings`, `crag.delete`, `sector.create`, `sector.replace`, `sector.update`, `sector.delete`, `member.upsert`, `member.delete`, `image.upload`, or `gallery.upload`.
+- `actor`: the caller's `uid`, `email`, and `superadmin`, as the token named them.
+- `cragId`, and `target`: the crag, sector, member, or image, with its name at the time.
+- For an update, `changes` and the `versions` before and after. A changed field is kept whole before and after. Routes and gallery images are compared one by one, so an edited route is one small change, labelled with its name.
+- For a create or a delete, a `snapshot` of the crag, sector, or role as the API returns it. A deleted crag's snapshot also lists its member rows and its `externalId`, if it has one.
+- For an upload, the file sizes in `meta`.
+- `requestId`, which matches the request's log lines.
+
+In `changes`, a value over 16 KB is replaced by `{ omitted: true, bytes }`. A snapshot is kept whole while the entry fits. An entry over 256 KB keeps the field names, replaces the values with their sizes (a snapshot first keeps its fields under 16 KB), and is marked `truncated`. If the write fails, crag-api logs an error and the request still succeeds, since the change is already saved. Failed attempts, such as a **403** or a **409**, are only in the request log. A write that succeeds with no audit entry logs the warning `A change was saved without an audit entry`, which means a route is missing its audit call.
+
+Restores leave `audit_log` alone. Entries are never deleted for now.
+
+`GET /api/audit` takes the filters `cragId`, `uid`, `action`, `targetId`, `from`, and `to` (dates, inclusive; a date with no time is a UTC day, so `from=2026-12-01&to=2026-12-01` is all of that day), and `limit` (1 to 100, default 50). Pass `nextCursor` back as `cursor` for the next, older page. Each entry adds `id`, `ts` as an ISO string, and `actorAccount`, the actor's current Auth name and email, or null when it cannot be read. Unknown parameters are **400**.
+
+### Console setup
+
+Set these up once in the `crag-to-all` project. None needs code.
+
+- Error Reporting: turn on notifications for new errors, by email.
+- Cloud Monitoring: an uptime check that sends `GET /api/health` to the App Hosting URL every 15 minutes, with an email alert when it fails.
+- Atlas: an alert on the cluster's storage size, since `audit_log` grows with every change.
 
 ## Tests
 

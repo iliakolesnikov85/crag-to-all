@@ -1,5 +1,6 @@
 // Component exports
 export { default as AppShell } from './layout/AppShell';
+export { default as ErrorBoundary } from './layout/ErrorBoundary';
 export { default as Footer } from './layout/Footer';
 export { default as Header } from './layout/Header';
 export { default as Navigation } from './layout/Navigation';

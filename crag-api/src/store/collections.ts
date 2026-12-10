@@ -1,3 +1,4 @@
+import type { AuditEntry } from '@crag-to-all/shared-crag';
 import type { Db } from '@crag-to-all/shared-firebase';
 import { isDuplicateKeyError } from '../http/errors';
 import type { CragDocument, CragMemberDocument, SectorDocument } from '../types';
@@ -5,6 +6,7 @@ import type { CragDocument, CragMemberDocument, SectorDocument } from '../types'
 const CRAGS = 'crags';
 const SECTORS = 'sectors';
 const CRAG_MEMBERS = 'crag_members';
+const AUDIT_LOG = 'audit_log';
 const DUPLICATE_SECTOR_NAMES =
   'Sector names must be unique within a crag, ignoring case. Resolve duplicate sector names and retry.';
 
@@ -18,6 +20,10 @@ export function sectorsCol(db: Db) {
 
 export function membersCol(db: Db) {
   return db.collection<CragMemberDocument>(CRAG_MEMBERS);
+}
+
+export function auditCol(db: Db) {
+  return db.collection<AuditEntry>(AUDIT_LOG);
 }
 
 export function now(): Date {
@@ -44,13 +50,17 @@ export async function ensureIndexes(db: Db): Promise<void> {
       undefined,
     );
   } catch (error) {
-    if (isDuplicateKeyError(error)) {
-      console.error('Sector names are not unique within a crag:', error);
-      throw new Error(DUPLICATE_SECTOR_NAMES);
-    }
-    console.error('Failed to create the sector name index:', error);
-    throw error;
+    // Startup stops and logs the error once, with the duplicate key as its cause.
+    if (!isDuplicateKeyError(error)) throw error;
+    throw Object.assign(new Error(DUPLICATE_SECTOR_NAMES), { cause: error });
   }
   await membersCol(db).createIndex({ userId: 1 });
   await membersCol(db).createIndex({ cragId: 1, userId: 1 }, { unique: true }, undefined);
+  // Newest first, overall and by crag, actor, or target. _id breaks ties for the page cursor.
+  await auditCol(db).createIndexes([
+    { key: { ts: -1, _id: -1 } },
+    { key: { cragId: 1, ts: -1, _id: -1 } },
+    { key: { 'actor.uid': 1, ts: -1, _id: -1 } },
+    { key: { 'target.id': 1, ts: -1, _id: -1 } },
+  ]);
 }

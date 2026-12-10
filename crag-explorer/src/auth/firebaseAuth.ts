@@ -15,6 +15,7 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
+import { reportError } from '../api/errorReporter';
 import { AUTH_EMULATOR_URL, firebaseWebConfig, isAuthEnabled, isAuthEmulatorEnabled } from './config';
 import { readMemberships } from './memberships';
 import { getAuthAccount, isAuthReady, setAuthAccount, type AuthAccount } from './session';
@@ -102,7 +103,9 @@ async function toAuthAccount(user: User): Promise<AuthAccount> {
     try {
       roles = await readMemberships(await user.getIdToken());
     } catch (error) {
+      // The account opens without crag roles. The reporter skips API errors and network failures.
       console.error('Failed to read crag membership:', error);
+      reportError(error, 'auth', { context: { step: 'memberships' } });
     }
   }
   return {
@@ -147,6 +150,7 @@ async function publishAuthAccount(user: User, generation: number): Promise<void>
     if (isCurrent()) setAuthAccount(account);
   } catch (error) {
     console.error('Failed to read sign-in claims:', error);
+    reportError(error, 'auth', { context: { step: 'claims' } });
     if (isCurrent()) setAuthAccount(basicAuthAccount(user));
   } finally {
     clearTimeout(fallback);
@@ -177,6 +181,7 @@ export function startAuthListener(): () => void {
     },
     (error) => {
       console.error('Firebase Auth state failed:', error);
+      reportError(error, 'auth', { context: { step: 'state' } });
       if (!isAuthReady()) setAuthAccount(null);
     },
   );

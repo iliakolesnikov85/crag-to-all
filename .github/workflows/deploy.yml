@@ -149,6 +149,8 @@ jobs:
           # the app and the patch script both use crag-to-all.
           VITE_FIREBASE_STORAGE_BUCKET_v2: ${{ vars.FIREBASE_STORAGE_BUCKET_v2 }}
           VITE_SITE_URL: https://crags-for-all.web.app
+          # Error reports carry it, so a stack can be matched to its source maps.
+          VITE_APP_RELEASE: ${{ github.sha }}
         run: |
           if [ -z "$VITE_API_BASE_URL" ]; then
             echo "Set the pre-prod variable VITE_API_BASE_URL to the App Hosting URL."
@@ -159,6 +161,22 @@ jobs:
             exit 1
           fi
           npm run build
+
+      - name: Keep source maps
+        # Hosting does not serve them. Download the artifact for the release
+        # an error report names to decode its stack. A re-run of a failed job
+        # replaces the artifact its first attempt uploaded, instead of failing
+        # on the name before Hosting deploys. A failed upload, such as a full
+        # artifact quota, must not stop the Hosting deploy: the new API is
+        # already live.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: explorer-sourcemaps-${{ github.sha }}
+          path: crag-explorer/dist/**/*.map
+          retention-days: 90
+          if-no-files-found: warn
+          overwrite: true
 
       - name: Deploy to Firebase Hosting
         id: hosting

@@ -4,6 +4,8 @@ export * from './model/protocol';
 export * from './model/cragFields';
 export * from './model/countries';
 export * from './model/descriptionHtml';
+export * from './model/audit';
+export * from './model/clientError';
 export * from './storage/storagePath';
 export * from './storage/storageUrl';
 export * from './storage/cragImages';

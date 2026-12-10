@@ -91,6 +91,11 @@ async function saveMemberRole(
   }
 }
 
+export interface SavedMember {
+  member: CragMemberResponse;
+  previousRole: CragMemberRole | null;
+}
+
 /** Every membership for this caller, ordered by crag id. Any signed-in user may read their own rows. */
 export async function listCallerMemberships(
   db: Db,
@@ -121,14 +126,17 @@ export async function listMembers(
   return docs.map((doc) => ({ userId: doc.userId, role: doc.role }));
 }
 
-/** Upserts one membership. An owner can write `admin` only, and cannot change an owner. */
+/**
+ * Upserts one membership. An owner can write `admin` only, and cannot change an owner.
+ * Returns the saved row and the role it had before, or null for a new row.
+ */
 export async function upsertMember(
   db: Db,
   cragId: string,
   userId: string,
   role: CragMemberRole,
   caller: AuthCaller,
-): Promise<CragMemberResponse> {
+): Promise<SavedMember> {
   await requireMemberManager(db, cragId, caller);
   const existing = await membersCol(db).findOne(
     { cragId, userId },
@@ -136,16 +144,19 @@ export async function upsertMember(
   );
   assertCanSetRole(caller, role, existing?.role);
   await saveMemberRole(db, cragId, userId, role, caller);
-  return { userId, role };
+  return { member: { userId, role }, previousRole: existing?.role ?? null };
 }
 
-/** Removes one membership. A missing row is 404. An owner cannot remove an owner. */
+/**
+ * Removes one membership. A missing row is 404. An owner cannot remove an owner.
+ * Returns the role the row had.
+ */
 export async function deleteMember(
   db: Db,
   cragId: string,
   userId: string,
   caller: AuthCaller,
-): Promise<void> {
+): Promise<CragMemberRole> {
   await requireMemberManager(db, cragId, caller);
   const existing = await membersCol(db).findOne(
     { cragId, userId },
@@ -155,6 +166,7 @@ export async function deleteMember(
   assertCanRemove(caller, existing.role);
   const deleted = await membersCol(db).deleteOne({ cragId, userId });
   if (deleted.deletedCount === 0) throw notFound('member');
+  return existing.role;
 }
 
 export { requireMemberManager };

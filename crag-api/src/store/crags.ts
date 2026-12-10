@@ -15,10 +15,12 @@ import {
   readOnly,
   versionConflict,
 } from '../http/errors';
+import { logWarn } from '../log/logger';
 import type {
   AuthCaller,
   CragCreateInput,
   CragDocument,
+  CragMemberDocument,
   CragPatchInput,
   CragResponse,
   SectorDocument,
@@ -96,6 +98,12 @@ function duplicateKeyField(error: unknown): string | undefined {
   return Object.keys(pattern)[0];
 }
 
+/** A deleted crag and the membership rows deleted with it. */
+export interface DeletedCrag {
+  crag: CragDocument;
+  members: CragMemberDocument[];
+}
+
 /** Writes homepage totals onto every crag. A crag with no sectors gets an empty total. */
 export async function refreshAllRouteStats(db: Db): Promise<number> {
   const [crags, statsByCrag] = await Promise.all([
@@ -165,7 +173,6 @@ export async function createCrag(db: Db, input: CragCreateInput): Promise<CragRe
       }
       throw alreadyExists(`Crag "${input.cragId}" already exists`);
     }
-    console.error('Failed to insert crag:', error);
     throw error;
   }
   return toCragResponse(doc);
@@ -257,15 +264,13 @@ export async function patchCrag(
  * Deletes a crag that has no sectors, and its membership rows.
  * The check and both deletes commit together, so a failed member delete
  * cannot leave owners behind for a later crag with the same id.
+ * Returns what was deleted, read in the same transaction.
  */
-export async function deleteCrag(db: Db, cragId: string): Promise<void> {
+export async function deleteCrag(db: Db, cragId: string): Promise<DeletedCrag> {
   const session = db.client.startSession();
   try {
-    await session.withTransaction(async () => {
-      const crag = await cragsCol(db).findOne(
-        { _id: cragId },
-        { projection: { _id: 1 }, session },
-      );
+    return await session.withTransaction(async (): Promise<DeletedCrag> => {
+      const crag = await cragsCol(db).findOne({ _id: cragId }, { session });
       if (!crag) throw notFound('crag');
       const sectorCount = await sectorsCol(db).countDocuments({ cragId }, { session });
       if (sectorCount > 0) {
@@ -273,13 +278,15 @@ export async function deleteCrag(db: Db, cragId: string): Promise<void> {
       }
       const deleted = await cragsCol(db).deleteOne({ _id: cragId }, { session });
       if (deleted.deletedCount !== 1) throw notFound('crag');
+      const members = await membersCol(db).find({ cragId }, { session }).toArray();
       await membersCol(db).deleteMany({ cragId }, { session });
+      return { crag, members };
     });
   } finally {
     try {
       await session.endSession();
     } catch (error) {
-      console.error('Failed to end the MongoDB session after deleting a crag:', error);
+      logWarn('Failed to end the MongoDB session after deleting a crag', { cragId }, error);
     }
   }
 }

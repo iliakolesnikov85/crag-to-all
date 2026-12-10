@@ -1,5 +1,6 @@
 import type { Db } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
+import { recordAudit } from '../../audit/record';
 import { addSector, deleteSector, patchSector, replaceSector, requireWritableCrag } from '../../store';
 import type { IdTokenVerifier } from '../../types';
 import { asyncHandler } from '../errors';
@@ -19,6 +20,12 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
       const created = await addSector(db, cragId, parseSectorWrite(req.body));
+      await recordAudit(db, req, res, {
+        action: 'sector.create',
+        cragId,
+        target: { type: 'sector', id: created.id, label: created.name },
+        after: created,
+      });
       res.status(201).location(`/api/crags/${cragId}/sectors/${created.id}`).json(created);
     }),
   );
@@ -31,7 +38,15 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
       const cragId = parseCragId(req.params.cragId);
       const sectorId = parseSectorId(req.params.sectorId);
       const { version, sector } = parseReplaceSector(req.body);
-      res.json(await replaceSector(db, cragId, sectorId, version, sector));
+      const { before, after } = await replaceSector(db, cragId, sectorId, version, sector);
+      await recordAudit(db, req, res, {
+        action: 'sector.replace',
+        cragId,
+        target: { type: 'sector', id: sectorId, label: after.name },
+        before,
+        after,
+      });
+      res.json(after);
     }),
   );
 
@@ -43,7 +58,15 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
       const cragId = parseCragId(req.params.cragId);
       const sectorId = parseSectorId(req.params.sectorId);
       const patch = parseSectorPatch(req.body);
-      res.json(await patchSector(db, cragId, sectorId, patch.version, patch));
+      const { before, after } = await patchSector(db, cragId, sectorId, patch.version, patch);
+      await recordAudit(db, req, res, {
+        action: 'sector.update',
+        cragId,
+        target: { type: 'sector', id: sectorId, label: after.name },
+        before,
+        after,
+      });
+      res.json(after);
     }),
   );
 
@@ -54,7 +77,13 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
       const sectorId = parseSectorId(req.params.sectorId);
-      await deleteSector(db, cragId, sectorId);
+      const deleted = await deleteSector(db, cragId, sectorId);
+      await recordAudit(db, req, res, {
+        action: 'sector.delete',
+        cragId,
+        target: { type: 'sector', id: sectorId, label: deleted.name },
+        before: deleted,
+      });
       res.status(204).send();
     }),
   );

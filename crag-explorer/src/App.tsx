@@ -30,7 +30,7 @@ import {
   BetaVideos,
   CragManagePage,
 } from './pages';
-import { SeoDynamic, LoadingScreen, AppShell, SavedCopyNotice } from './components';
+import { SeoDynamic, LoadingScreen, AppShell, ErrorBoundary, SavedCopyNotice } from './components';
 import { AuthProvider } from './auth/AuthProvider';
 import { AppOnlineProvider } from './context/AppOnlineContext';
 import { ConfirmProvider } from './context/ConfirmContext';
@@ -216,7 +216,9 @@ export const AppRoutes: React.FC = () => {
 
   return (
     <CragContext.Provider value={crag ? cragContextValue(crag) : EMPTY_CRAG_CONTEXT}>
-      <AppShell>{page}</AppShell>
+      <AppShell>
+        <ErrorBoundary resetKey={pathname}>{page}</ErrorBoundary>
+      </AppShell>
     </CragContext.Provider>
   );
 };
