@@ -46,6 +46,30 @@ jobs:
         working-directory: crag-api
         run: npm test
 
+  cost-guard:
+    # Tests only. The function is deployed by hand from Cloud Shell; see cost-guard/README.md.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies for cost-guard
+        working-directory: cost-guard
+        run: npm ci
+
+      - name: Run cost-guard tests
+        working-directory: cost-guard
+        run: npm test
+
+      - name: Build cost-guard
+        working-directory: cost-guard
+        run: npm run build
+
   build-explorer:
     runs-on: ubuntu-latest
     steps:

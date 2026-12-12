@@ -1,0 +1,45 @@
+{
+  "displayName": "cost-guard hosting egress",
+  "documentation": {
+    "content": "Firebase Hosting sent more than 2 GiB in an hour, far over normal traffic (a first visit is about 0.4 MB). cost-guard disables billing for the project. See Restore in cost-guard/README.md.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Hosting sent more than 2 GiB in an hour",
+      "conditionThreshold": {
+        "filter": "resource.type = \"firebase_domain\" AND metric.type = \"firebasehosting.googleapis.com/network/sent_bytes_count\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "3600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 2147483648,
+        "duration": "60s",
+        "evaluationMissingData": "EVALUATION_MISSING_DATA_INACTIVE",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "86400s",
+    "notificationChannelStrategy": [
+      {
+        "notificationChannelNames": [
+          "PUBSUB_CHANNEL"
+        ],
+        "renotifyInterval": "1800s"
+      }
+    ]
+  },
+  "notificationChannels": [
+    "PUBSUB_CHANNEL",
+    "EMAIL_CHANNEL"
+  ]
+}

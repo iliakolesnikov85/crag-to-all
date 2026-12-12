@@ -1,0 +1,5 @@
+# Cloud Build installs dependencies and runs gcp-build itself.
+.gcloudignore
+.git
+node_modules/
+dist/

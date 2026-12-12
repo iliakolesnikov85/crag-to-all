@@ -67,6 +67,7 @@ Firebase Storage holds topo images, map-tile packs, and private MongoDB backups 
 | [`crag-api/`](crag-api/)                                     | Local Express API (port 3010) + MongoDB documents |
 | [`packages/shared-crag/`](packages/shared-crag/)             | Shared TypeScript types, geo, Bézier, and GPX helpers |
 | [`packages/shared-firebase/`](packages/shared-firebase/)     | Firebase Admin SDK, Auth and Storage emulators, Storage rules, and the MongoDB client |
+| [`cost-guard/`](cost-guard/)                                 | Cloud Function that disables billing for the project when costs or traffic spike |
 
 Hosting is configured in [`firebase.json`](firebase.json). App Hosting for the API is configured in [`crag-api/apphosting.yaml`](crag-api/apphosting.yaml).
 
@@ -116,13 +117,15 @@ See [`crag-api/README.md`](crag-api/README.md) and [`crag-explorer/README.md`](c
 npm run build
 ```
 
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) tests `crag-api` and `crag-explorer` on every pull request and on `main`. A manual run on the `pre-prod` environment rolls out `crag-api` to Firebase App Hosting, then deploys `crag-explorer` to Firebase Hosting.
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) tests `crag-api`, `crag-explorer`, and `cost-guard` on every pull request and on `main`. A manual run on the `pre-prod` environment rolls out `crag-api` to Firebase App Hosting, then deploys `crag-explorer` to Firebase Hosting.
 
 The daily extract is `data-update.yml` in the private `crag-to-all-pipeline` repo. It runs the external topo extractor (`crag-extract`).
 
 [`.github/workflows/backup-mongo.yml`](.github/workflows/backup-mongo.yml) backs up MongoDB to Storage every day, and [`restore-crag.yml`](.github/workflows/restore-crag.yml) restores one crag on demand. See [Backups in `crag-api/README.md`](crag-api/README.md#backups). Scheduled workflows run only from `main`, so the daily backup starts once v2 is there.
 
 [`.github/workflows/opentopo-tiles.yml`](.github/workflows/opentopo-tiles.yml) builds the offline OpenTopo tile pack of every explorer crag each day. Extracted crags get theirs from the pipeline extract. Both use `syncOpenTopoTiles` in `packages/shared-firebase`. See [OpenTopo tile packs in `crag-api/README.md`](crag-api/README.md#opentopo-tile-packs).
+
+[`cost-guard/`](cost-guard/) is deployed by hand from Cloud Shell, not by a workflow. See [`cost-guard/README.md`](cost-guard/README.md).
 
 ## License
 

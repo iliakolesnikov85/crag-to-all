@@ -1,0 +1,45 @@
+{
+  "displayName": "cost-guard storage egress",
+  "documentation": {
+    "content": "The public buckets sent more than 5 GiB in an hour, far over normal traffic (saving a crag offline is about 50 MB). cost-guard disables billing for the project. See Restore in cost-guard/README.md.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Storage sent more than 5 GiB in an hour",
+      "conditionThreshold": {
+        "filter": "resource.type = \"gcs_bucket\" AND resource.labels.bucket_name = one_of(\"crag-to-all\", \"crag-to-all.firebasestorage.app\") AND metric.type = \"storage.googleapis.com/network/sent_bytes_count\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "3600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 5368709120,
+        "duration": "60s",
+        "evaluationMissingData": "EVALUATION_MISSING_DATA_INACTIVE",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "86400s",
+    "notificationChannelStrategy": [
+      {
+        "notificationChannelNames": [
+          "PUBSUB_CHANNEL"
+        ],
+        "renotifyInterval": "1800s"
+      }
+    ]
+  },
+  "notificationChannels": [
+    "PUBSUB_CHANNEL",
+    "EMAIL_CHANNEL"
+  ]
+}
