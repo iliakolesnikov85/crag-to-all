@@ -10,6 +10,7 @@ export { default as RoutePage } from './crag/RoutePage';
 export { default as RoutesPage } from './crag/RoutesPage';
 export { default as SectorPage } from './crag/SectorPage';
 export { default as AboutPage } from './AboutPage';
+export { default as AuditPage } from './AuditPage';
 export { default as CragManagePage } from './CragManagePage';
 export { default as Homepage } from './Homepage';
 export { default as NotFound } from './NotFound';

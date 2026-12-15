@@ -23,6 +23,18 @@ export function canEditCrag(crag: { id: string; source?: CragSource }): boolean 
   return crag.source !== 'external' && canManageCrag(crag.id);
 }
 
+/**
+ * The audit log: a superadmin reads every crag's entries, an owner or admin
+ * those of their own crags. Roles not loaded yet, as on the basic account a
+ * slow sign-in opens with, read as no crags.
+ */
+export function canViewAudit(): boolean {
+  const account = getAuthAccount();
+  if (!account) return false;
+  if (account.superadmin) return true;
+  return Object.values(account.roles ?? {}).some((role) => role === 'owner' || role === 'admin');
+}
+
 /** A superadmin or an owner of this crag may add, change, and remove members. */
 export function canManageMembers(cragId: string): boolean {
   const account = getAuthAccount();

@@ -137,6 +137,14 @@ export function isDuplicateKeyError(err: unknown): boolean {
   );
 }
 
+/** The first field of the unique index that a duplicate key error broke, such as `externalId`. */
+export function duplicateKeyField(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('keyPattern' in error)) return undefined;
+  const pattern = (error as { keyPattern?: unknown }).keyPattern;
+  if (typeof pattern !== 'object' || pattern === null) return undefined;
+  return Object.keys(pattern)[0];
+}
+
 export function asyncHandler(fn: AsyncHandler): RequestHandler {
   return (req, res, next) => {
     void fn(req, res, next).catch(next);

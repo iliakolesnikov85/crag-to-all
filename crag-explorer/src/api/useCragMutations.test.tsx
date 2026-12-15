@@ -3,9 +3,13 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_CRAG_ID, sampleCragData } from '../test/fixtures/cragData';
-import type { CragData, DescriptionSection, Sector } from '../types';
-import { createSector, deleteSector, patchCrag, patchSector } from './client';
+import { CRAG_DATA_PROTOCOL, type CragData, type DescriptionSection, type Route, type Sector } from '../types';
+import type { EditableSector } from '../utils/editors/editAccess';
+import { ApiError } from './apiError';
+import { createSector, deleteSector, getCrag, patchCrag, patchSector } from './client';
+import { APP_VERSION_ERROR_NAME } from './errorReporter';
 import { createAppQueryClient, queryKeys } from './queryClient';
+import { EditConflictError } from './saveWithRebase';
 import {
   useCreateSector,
   useDeleteSector,
@@ -18,13 +22,14 @@ vi.mock('./client', () => ({
   patchSector: vi.fn(),
   createSector: vi.fn(),
   deleteSector: vi.fn(),
+  getCrag: vi.fn(),
 }));
 
 const nextDescription: DescriptionSection[] = [
   { subheader: 'Access', paragraphs: ['New approach'] },
 ];
 
-const mainSector: Sector = {
+const mainSector: EditableSector = {
   ...sampleCragData.sectors[0],
   id: 'sector-1',
   version: 1,
@@ -106,7 +111,7 @@ describe('usePatchCrag', () => {
     expect(client.isFetching({ queryKey: queryKeys.crag(SAMPLE_CRAG_ID) })).toBe(1);
 
     const { result } = renderCragMutation(client);
-    await result.current.mutateAsync({ version: 3, description: nextDescription });
+    await result.current.mutateAsync({ base: { version: 3 }, patch: { description: nextDescription } });
     await settleStaleFetch(finishStaleFetch);
 
     expectSavedDescription(client);
@@ -124,7 +129,7 @@ describe('usePatchCrag', () => {
     client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), stale);
     const { result } = renderCragMutation(client);
 
-    const saving = result.current.mutateAsync({ version: 3, description: nextDescription });
+    const saving = result.current.mutateAsync({ base: { version: 3 }, patch: { description: nextDescription } });
     await waitFor(() => {
       expect(patchCrag).toHaveBeenCalled();
     });
@@ -154,7 +159,7 @@ describe('crag cache updates', () => {
     client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), loadedCrag);
 
     const { result } = renderCragMutation(client);
-    await result.current.mutateAsync({ version: 3, description: nextDescription });
+    await result.current.mutateAsync({ base: { version: 3 }, patch: { description: nextDescription } });
 
     expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))).toEqual({
       ...loadedCrag,
@@ -170,7 +175,7 @@ describe('crag cache updates', () => {
     client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), loadedCrag);
 
     const { result } = renderCragMutation(client);
-    await result.current.mutateAsync({ version: 3, markers });
+    await result.current.mutateAsync({ base: { version: 3 }, patch: { markers } });
 
     expect(patchCrag).toHaveBeenCalledWith(SAMPLE_CRAG_ID, 3, { markers });
     expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))).toEqual({
@@ -193,8 +198,7 @@ describe('crag cache updates', () => {
 
     const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
     await result.current.mutateAsync({
-      sectorId: 'sector-1',
-      version: 1,
+      base: mainSector,
       patch: { name: 'North Wall', geo: { lat: 1, lon: 2 } },
     });
 
@@ -232,7 +236,9 @@ describe('crag cache updates', () => {
     client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), loadedCrag);
 
     const { result } = renderMutation(client, () => useDeleteSector(SAMPLE_CRAG_ID));
-    await result.current.mutateAsync('sector-1');
+    await result.current.mutateAsync({ sectorId: 'sector-1', version: 1 });
+
+    expect(deleteSector).toHaveBeenCalledWith(SAMPLE_CRAG_ID, 'sector-1', 1);
 
     expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))).toEqual({
       ...loadedCrag,
@@ -251,7 +257,7 @@ describe('crag cache updates', () => {
     client.setQueryData(queryKeys.crag('other'), otherCrag);
 
     const { result } = renderMutation(client, () => usePatchCrag('other'));
-    await result.current.mutateAsync({ version: 3, description: nextDescription });
+    await result.current.mutateAsync({ base: { version: 3 }, patch: { description: nextDescription } });
 
     expect(client.getQueryData(queryKeys.crag(SAMPLE_CRAG_ID))).toEqual(loadedCrag);
     expect(client.getQueryData<CragData>(queryKeys.crag('other'))).toEqual({
@@ -259,5 +265,156 @@ describe('crag cache updates', () => {
       description: nextDescription,
       version: 4,
     });
+  });
+});
+
+describe('saves after someone else saved', () => {
+  const classic: Route = {
+    id: 'route-classic',
+    name: 'Classic',
+    grade: '6a',
+    sectorName: 'Main Wall',
+    description: '',
+    tags: [],
+    images: [],
+  };
+  const arete: Route = { ...classic, id: 'route-arete', name: 'Arete', grade: '7a' };
+  const base: EditableSector = { ...mainSector, routes: [classic, arete] };
+
+  function versionConflict(): ApiError {
+    return new ApiError('This sector was updated somewhere else.', 409, 'request-1', 'version_conflict');
+  }
+
+  function latestCrag(sector: Sector): CragData {
+    return { ...loadedCrag, sectors: [sector, otherSector] };
+  }
+
+  beforeEach(() => {
+    vi.mocked(patchSector).mockReset();
+    vi.mocked(deleteSector).mockReset();
+    vi.mocked(getCrag).mockReset();
+  });
+
+  it('merges an edit of another route and sends the save again', async () => {
+    const latest: Sector = { ...base, version: 2, routes: [classic, { ...arete, grade: '7a+' }] };
+    const saved: Sector = { ...latest, version: 3, routes: [{ ...classic, grade: '6b' }, latest.routes[1]!] };
+    vi.mocked(patchSector).mockRejectedValueOnce(versionConflict()).mockResolvedValueOnce(saved);
+    vi.mocked(getCrag).mockResolvedValue(latestCrag(latest));
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), latestCrag(base));
+
+    const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
+    await result.current.mutateAsync({ base, patch: { routes: [{ ...classic, grade: '6b' }, arete] } });
+
+    expect(getCrag).toHaveBeenCalledWith(SAMPLE_CRAG_ID, { cache: 'no-store' });
+    expect(patchSector).toHaveBeenLastCalledWith(SAMPLE_CRAG_ID, 'sector-1', 2, {
+      routes: [{ ...classic, grade: '6b' }, { ...arete, grade: '7a+' }],
+    });
+    expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors[0]).toEqual(saved);
+  });
+
+  it('reports an edit of the same route field, shows theirs, and puts mine over it when asked', async () => {
+    const latest: Sector = { ...base, version: 2, routes: [{ ...classic, grade: '6a+' }, arete] };
+    const mine = { routes: [{ ...classic, grade: '6b' }, arete] };
+    vi.mocked(patchSector)
+      .mockRejectedValueOnce(versionConflict())
+      .mockRejectedValueOnce(versionConflict())
+      .mockResolvedValueOnce({ ...latest, version: 3, routes: mine.routes });
+    vi.mocked(getCrag).mockResolvedValue(latestCrag(latest));
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), latestCrag(base));
+    const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
+
+    const conflict = await result.current.mutateAsync({ base, patch: mine, overwrite: false })
+      .catch((error: unknown) => error);
+
+    expect(conflict).toBeInstanceOf(EditConflictError);
+    expect((conflict as Error).message).toBe(
+      'Someone else changed the route "Classic" (grade) while you were editing. '
+      + 'The page now shows their version. Save again to put your change over it.',
+    );
+    expect(patchSector).toHaveBeenCalledTimes(1);
+    expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors[0]).toEqual(latest);
+
+    await result.current.mutateAsync({ base, patch: mine, overwrite: true });
+
+    expect(patchSector).toHaveBeenLastCalledWith(SAMPLE_CRAG_ID, 'sector-1', 2, mine);
+  });
+
+  it('does not tell to save again when the action cannot put a change over theirs', async () => {
+    const latest: Sector = { ...base, version: 2, routes: [{ ...classic, grade: '6a+' }, arete] };
+    vi.mocked(patchSector).mockRejectedValueOnce(versionConflict());
+    vi.mocked(getCrag).mockResolvedValue(latestCrag(latest));
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), latestCrag(base));
+    const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
+
+    const conflict = await result.current.mutateAsync({ base, patch: { routes: [arete] } })
+      .catch((error: unknown) => error);
+
+    expect((conflict as Error).message).toBe(
+      'Someone else changed the route "Classic" while you were editing. The page now shows their version.',
+    );
+  });
+
+  it.each([
+    ['the network drops', () => vi.mocked(getCrag).mockRejectedValue(new TypeError('Failed to fetch')), 'TypeError'],
+    [
+      'the crag is gone',
+      () => vi.mocked(getCrag).mockRejectedValue(new ApiError('Failed to fetch crag data (404)', 404)),
+      null,
+    ],
+  ])('says the save was not made when the reload after a conflict fails because %s', async (_case, arrange, causeName) => {
+    vi.mocked(patchSector).mockRejectedValueOnce(versionConflict());
+    arrange();
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), latestCrag(base));
+    const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
+
+    const failure = await result.current.mutateAsync({ base, patch: { name: 'North Wall' } })
+      .catch((error: unknown) => error);
+
+    expect((failure as Error).message).toBe(causeName
+      ? 'Someone else saved a change first, and it could not be loaded, so your change was not saved. '
+        + 'Reload the page and try again.'
+      : 'Someone else deleted this sector, so your change was not saved.');
+    expect((failure as { cause?: Error }).cause?.name).toBe(causeName ?? undefined);
+  });
+
+  it('shows the changed sector when a delete meets a newer version', async () => {
+    const latest: Sector = { ...base, version: 2, name: 'North Wall' };
+    vi.mocked(deleteSector).mockRejectedValue(versionConflict());
+    vi.mocked(getCrag).mockResolvedValue(latestCrag(latest));
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), latestCrag(base));
+    const { result } = renderMutation(client, () => useDeleteSector(SAMPLE_CRAG_ID));
+
+    await expect(result.current.mutateAsync({ sectorId: 'sector-1', version: 1 })).rejects.toBeInstanceOf(ApiError);
+
+    expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors[0]).toEqual(latest);
+  });
+
+  it.each([
+    ['the network drops', () => vi.mocked(getCrag).mockRejectedValue(new TypeError('Failed to fetch')), 'TypeError'],
+    [
+      'a newer app saved the crag',
+      () => vi.mocked(getCrag).mockResolvedValue({ ...latestCrag(base), protocolVersion: CRAG_DATA_PROTOCOL + 1 }),
+      APP_VERSION_ERROR_NAME,
+    ],
+  ])('asks for a reload when a delete conflict cannot show the changes because %s', async (_case, arrange, causeName) => {
+    vi.mocked(deleteSector).mockRejectedValue(versionConflict());
+    arrange();
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), latestCrag(base));
+    const { result } = renderMutation(client, () => useDeleteSector(SAMPLE_CRAG_ID));
+
+    const failure = await result.current.mutateAsync({ sectorId: 'sector-1', version: 1 }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toBe(
+      'Someone else changed this sector. Reload the page to see their changes, then delete it again.',
+    );
+    expect((failure as { cause?: Error }).cause?.name).toBe(causeName);
+    expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors[0]).toEqual(base);
   });
 });

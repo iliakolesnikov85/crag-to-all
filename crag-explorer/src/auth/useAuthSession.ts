@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { canEditCrag, canManageCrag, canManageMembers } from '../api/permissions';
+import { canEditCrag, canManageCrag, canManageMembers, canViewAudit } from '../api/permissions';
 import type { CragSource } from '../types';
 import { getAuthAccount, isAuthReady, subscribeAuth, type AuthAccount } from './session';
 
@@ -28,4 +28,10 @@ export function useCanManageCrag(cragId: string): boolean {
 export function useCanManageMembers(cragId: string): boolean {
   useAuthSession();
   return canManageMembers(cragId);
+}
+
+/** Subscribe to the signed-in user, then apply the audit log rules. */
+export function useCanViewAudit(): boolean {
+  useAuthSession();
+  return canViewAudit();
 }

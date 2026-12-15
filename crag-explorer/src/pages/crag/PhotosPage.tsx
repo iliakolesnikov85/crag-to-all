@@ -70,7 +70,7 @@ const PhotosPage: React.FC<PhotosPageProps> = ({ images, version }) => {
     if (baseVersion == null) return;
     setProblems([]);
     try {
-      await patchCrag.mutateAsync({ version: baseVersion, images: next });
+      await patchCrag.mutateAsync({ base: { images, version: baseVersion }, patch: { images: next } });
     } catch (error) {
       console.error(`${failure}:`, error);
       setProblems([errorMessage(error, failure)]);
@@ -125,8 +125,8 @@ const PhotosPage: React.FC<PhotosPageProps> = ({ images, version }) => {
       if (uploaded.length > 0) {
         setStatus('Saving…');
         await patchCrag.mutateAsync({
-          version: baseVersion,
-          images: appendGalleryImages(images, uploaded),
+          base: { images, version: baseVersion },
+          patch: { images: appendGalleryImages(images, uploaded) },
         });
       }
     } catch (error) {

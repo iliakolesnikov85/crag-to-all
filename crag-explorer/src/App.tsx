@@ -29,6 +29,7 @@ import {
   Homepage,
   BetaVideos,
   CragManagePage,
+  AuditPage,
 } from './pages';
 import { SeoDynamic, LoadingScreen, AppShell, ErrorBoundary, SavedCopyNotice } from './components';
 import { AuthProvider } from './auth/AuthProvider';
@@ -202,6 +203,7 @@ export const AppRoutes: React.FC = () => {
     <Routes>
       <Route path="/about" element={<AboutPage />} />
       <Route path="/admin/crag-manage" element={<CragManagePage />} />
+      <Route path="/admin/audit" element={<AuditPage />} />
       {hasCatalog ? (
         <>
           <Route path="/" element={<Homepage crags={crags} />} />

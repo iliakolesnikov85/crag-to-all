@@ -10,7 +10,7 @@ A Cloud Function that stops runaway Google Cloud costs by disabling billing for 
 
 Other alerts, closed incidents, console test notifications, and messages published over an hour ago change nothing. A budget with no amount, or with an amount type other than **Specified amount**, changes nothing either and logs a warning.
 
-An open incident notifies again every 30 minutes and budget notifications come several times a day, so skipping an hour-old message loses nothing. It keeps a message that Pub/Sub still retries from before a shutdown from disabling billing again after a restore.
+An open incident notifies again every 30 minutes and budget notifications come several times a day, so skipping an hour-old message loses nothing. It keeps an old message that Pub/Sub still retries from disabling billing again after a restore. [Restore](#restore) step 3 drops the newer ones.
 
 ## What a shutdown does
 
@@ -33,7 +33,7 @@ The function runs in the same project, so it stops too. It has nothing left to d
 
 ### Measured on a throwaway project
 
-On 2026-12-12, a copy of this setup ran on a test project in `us-east1`, with a default and a linked bucket, public read rules, a token file, a Hosting page, and a Cloud Run service. The storage alert used the threshold 5 MiB instead of 5 GiB. Times are UTC.
+On 2026-12-12, a copy of this setup ran on a test project: a default and a linked bucket in `us-east1` with public read rules and a token file, a Hosting page, and a Cloud Run service and the function in `us-east4`. The storage alert used the threshold 5 MiB instead of 5 GiB. Times are UTC.
 
 | Step | Time | Since the step before |
 |---|---|---|
@@ -45,9 +45,25 @@ On 2026-12-12, a copy of this setup ran on a test project in `us-east1`, with a 
 | Cloud Run answers 503 | 17:39:35 | about 2 minutes |
 | Hosting | | served 200 the whole time |
 
-So traffic keeps flowing for about 6 minutes after the hourly sum passes the threshold, and the threshold itself is already spent. Data, rules releases, and the backup copy were untouched, and the backup stayed readable while billing was off.
+So traffic kept flowing for about 6 minutes after the hourly sum passed the threshold, and the threshold itself was already spent. Data, rules releases, and the backup copy were untouched, and the backup stayed readable while billing was off.
 
 After billing was linked again at 17:53:16, Cloud Run served again within 2 minutes, with no redeploy. Storage answered 200 to a growing share of requests and to every request from 18:06, about 13 minutes later.
+
+On 2026-12-14 the test ran again, and the alert policy was left as it was until the incident closed:
+
+| Step | Time | Since the step before |
+|---|---|---|
+| One 10 MiB download takes the hourly sum past the threshold | 08:50:17 | |
+| Monitoring opens the incident | 08:57:15 | about 7 minutes |
+| The function unlinks billing | 08:57:18 | 3 seconds |
+| Last Storage request that still succeeded | 09:02:34 | about 5 minutes, a shrinking share |
+| Repeat notification; the function cannot run, so Pub/Sub keeps retrying it | 09:27:16 | 30 minutes after the incident opened |
+| The incident closes on its own | 09:56:21 | 59 minutes after it opened |
+| Subscription seek, then billing linked again | 09:59:50 | |
+| Storage answers 200 to every request | 10:09:15 | about 9 minutes, a growing share before |
+| Cloud Run answers 200 to every request | 10:29:17 | about 30 minutes, with no redeploy |
+
+Until it recovered, Cloud Run's front end answered 503 "The service you requested is not available yet", although the service showed as ready.
 
 ## Settings
 
@@ -204,29 +220,29 @@ To restore a file: `gcloud storage cp gs://$BACKUP_BUCKET/<bucket>/<path> gs://<
 
 ## Restore
 
-1. If an alert fired, wait until **Monitoring → Alerting** shows the incident closed. It closes once the hourly sum drops below the threshold or the metric stops reporting, usually within about an hour after the traffic stops. An open incident notifies again every 30 minutes and disables billing again. Disabling the alert policy does not help: in the test, an incident of a disabled policy stayed open and its next notification unlinked billing again 30 minutes after the first shutdown.
+1. If an alert fired, wait until **Monitoring → Alerting** shows the incident closed. It closes once the hourly sum drops below the threshold. In the test, with billing off and the policy left as it was, it closed 59 minutes after it opened, about an hour after the traffic stopped. Do not disable the alert policy to hurry this. In an earlier run, the incident of a disabled policy kept notifying and closed only through `autoClose`, 24 hours after it opened.
 2. If the budget fired, raise the budget amount above this month's cost in **Billing → Budgets & alerts**. This works while billing is off. Otherwise the next notification disables billing again.
-3. Link billing again. The function's log names the account it unlinked:
+3. Drop the messages still waiting for the function. While billing is off the function cannot run, and Pub/Sub keeps retrying what it could not deliver. That includes the incident's repeat notification, sent 30 minutes after it opened. If that notification is under an hour old when billing comes back, the function disables billing again. Do this step before step 4: a seek works while billing is off, but `gcloud functions describe` does not, so find the subscription through the topic:
+
+   ```sh
+   for SUBSCRIPTION in $(gcloud pubsub topics list-subscriptions cost-guard --format='value(.)'); do
+     gcloud pubsub subscriptions seek $SUBSCRIPTION --time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+   done
+   ```
+
+4. Link billing again. The function's log names the account it unlinked:
 
    ```sh
    gcloud billing projects link crag-to-all --billing-account=<account id>
    ```
 
-4. Right away, drop the messages still waiting for the function, so none from before the shutdown runs again. The function skips messages over an hour old anyway; this also drops newer ones. Pub/Sub needs billing, so this works only after step 3. Use `REGION` from the setup:
-
-   ```sh
-   TRIGGER=$(gcloud functions describe cost-guard --gen2 --region=$REGION --format='value(eventTrigger.trigger)')
-   SUBSCRIPTION=$(gcloud eventarc triggers describe $TRIGGER --format='value(transport.pubsub.subscription)')
-   gcloud pubsub subscriptions seek $SUBSCRIPTION --time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-   ```
-
-5. Check that `https://firebasestorage.googleapis.com/v0/b/crag-to-all.firebasestorage.app/o/index.json?alt=media` returns 200 and that `crag-api`'s health check passes. In the test, Cloud Run came back within 2 minutes and Storage within about 13, with some requests failing in between. Google says services can take up to 24 hours to start again and some need a manual restart. If `crag-api` stays down, run the deploy workflow on `pre-prod`.
+5. Check that `https://firebasestorage.googleapis.com/v0/b/crag-to-all.firebasestorage.app/o/index.json?alt=media` returns 200 and that `crag-api`'s health check passes. In the tests, Storage answered every request after 9 to 13 minutes, with some requests failing before that. Cloud Run came back after 2 minutes in one run and 30 in the other, both times with no redeploy. Google says services can take up to 24 hours to start again and some need a manual restart. If `crag-api` is still down after an hour, run the deploy workflow on `pre-prod`.
 6. Next month, set the budget amount back.
 
 ## Limits
 
 - Budget data lags by hours. With the budget alone, an attack can pass the budget by a fair amount before the shutdown. The traffic alerts react in minutes.
-- An alert does not cap cost at its threshold. The test measured about 6 minutes of traffic after the hourly sum passed it. At about $0.12 per GB, a download at 1 Gbit/s costs about $5 in that time, on top of the threshold's 5 GiB.
+- An alert does not cap cost at its threshold. The tests measured 2 and 7 minutes from passing the threshold to the shutdown, then about 5 more minutes in which a shrinking share of Storage requests still succeeded. At about $0.12 per GB, a download at 1 Gbit/s costs about $1 a minute, so about $5 to $10 on top of the threshold's 5 GiB.
 - A shutdown takes down the whole project, `crag-api` included, and a restore is not instant.
 - Not covered: Netlify, which bills separately.
 - `cost-guard` cannot unlink a project whose billing account is locked to it (Cloud Billing project lock).

@@ -51,8 +51,18 @@ const NETWORK_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
   'A data connection is not currently allowed.',
   'cancelled',
 ]);
-/** NetworkError is the DOMException of Chrome's cache.put() when the body it reads is cut off. */
-const SKIPPED_ERROR_NAMES: ReadonlySet<string> = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
+/**
+ * NetworkError is the DOMException of Chrome's cache.put() when the body it reads is cut off.
+ * EditConflictError is two people changing the same thing, which the editor shows them.
+ * EditTargetGoneError is a save of something that someone else deleted meanwhile.
+ */
+const SKIPPED_ERROR_NAMES: ReadonlySet<string> = new Set([
+  'AbortError',
+  'TimeoutError',
+  'NetworkError',
+  'EditConflictError',
+  'EditTargetGoneError',
+]);
 /** Firebase Auth codes for a weak signal or a user's own mistake, not a bug. */
 const SKIPPED_ERROR_CODES: ReadonlySet<string> = new Set([
   'auth/network-request-failed',

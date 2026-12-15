@@ -14,7 +14,16 @@ export const AUDIT_ACTIONS = [
   'gallery.upload',
 ] as const;
 
+/**
+ * What an entry did to an element inside its target, such as a route of a
+ * sector. Routes have no routes of their own in the API: a sector write
+ * changes them.
+ */
+export const AUDIT_SUB_ACTIONS = ['route.create', 'route.update', 'route.delete'] as const;
+
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export type AuditSubAction = (typeof AUDIT_SUB_ACTIONS)[number];
 
 export type AuditTargetType = 'crag' | 'sector' | 'member' | 'image';
 
@@ -74,6 +83,15 @@ export type AuditChange =
   }
   | { op: 'reordered'; field: string };
 
+/** One element an entry added, changed, or removed inside its target, such as a route of a sector. */
+export interface AuditSubChange {
+  action: AuditSubAction;
+  /** The route id. */
+  id: string;
+  /** Name at the time of the change. */
+  label?: string;
+}
+
 /** One `audit_log` document, without its `_id`. */
 export interface AuditEntry {
   ts: Date;
@@ -84,6 +102,11 @@ export interface AuditEntry {
   versions?: { before?: number; after?: number };
   /** For an update: what changed. */
   changes?: AuditChange[];
+  /**
+   * Routes the change added, edited, or removed, including those a sector
+   * create or delete brought or took with it. Absent when there are none.
+   */
+  subChanges?: AuditSubChange[];
   /** For a create or a delete: the whole created or deleted state. */
   snapshot?: unknown;
   meta?: Record<string, unknown>;

@@ -12,7 +12,7 @@ import type {
   Route,
   Sector,
 } from '../types';
-import { ApiError, readRequestId } from './apiError';
+import { ApiError, VERSION_CONFLICT_CODE, readRequestId } from './apiError';
 import { apiUrl } from './apiUrl';
 import { getAccessToken } from './auth';
 
@@ -24,32 +24,26 @@ function cragDocumentPath(cragId: string): string {
   return `${CRAGS_PATH}/${encodeURIComponent(cragId)}`;
 }
 
-async function readErrorMessage(
+/** The body's message, or `fallback`, and its `error` code. */
+async function readErrorBody(
   response: Response,
   fallback: string,
   conflictMessage = 'This crag was updated somewhere else. Reload the page and try again.',
-): Promise<string> {
+): Promise<{ message: string; code: string | null }> {
   try {
     const body = (await response.json()) as { message?: unknown; error?: unknown };
+    const code = typeof body.error === 'string' ? body.error : null;
     if (typeof body.message === 'string' && body.message.trim()) {
-      return body.message;
+      return { message: body.message, code };
     }
-    if (body.error === 'version_conflict') {
-      return conflictMessage;
+    if (code === VERSION_CONFLICT_CODE) {
+      return { message: conflictMessage, code };
     }
+    return { message: fallback, code };
   } catch (error) {
     console.warn('Could not read API error response:', error);
   }
-  return fallback;
-}
-
-/** An `ApiError` with the body's message, or `fallback`. */
-async function readApiError(
-  response: Response,
-  fallback: string,
-  conflictMessage?: string,
-): Promise<ApiError> {
-  return failedResponse(response, await readErrorMessage(response, fallback, conflictMessage));
+  return { message: fallback, code: null };
 }
 
 function failedResponse(response: Response, message: string): ApiError {
@@ -335,6 +329,16 @@ export class IndexHttpError extends ApiError {
     super(indexHttpMessage(status), status, requestId);
     this.name = 'IndexHttpError';
   }
+}
+
+/** An `ApiError` with the body's message, or `fallback`. */
+export async function readApiError(
+  response: Response,
+  fallback: string,
+  conflictMessage?: string,
+): Promise<ApiError> {
+  const { message, code } = await readErrorBody(response, fallback, conflictMessage);
+  return new ApiError(message, response.status, readRequestId(response), code);
 }
 
 /**
@@ -625,12 +629,18 @@ export async function deleteCragMember(cragId: string, userId: string): Promise<
   }
 }
 
-export async function deleteSector(cragId: string, sectorId: string): Promise<void> {
+/** Deletes the sector only if it is still at `version`. */
+export async function deleteSector(cragId: string, sectorId: string, version: number): Promise<void> {
+  const params = new URLSearchParams({ version: String(version) });
   const response = await apiFetch(
-    `${cragDocumentPath(cragId)}/sectors/${encodeURIComponent(sectorId)}`,
+    `${cragDocumentPath(cragId)}/sectors/${encodeURIComponent(sectorId)}?${params.toString()}`,
     { method: 'DELETE' },
   );
   if (!response.ok) {
-    throw await readApiError(response, `Failed to delete sector (${response.status})`);
+    throw await readApiError(
+      response,
+      `Failed to delete sector (${response.status})`,
+      'Someone else changed this sector. The page now shows their changes. Check them and delete it again.',
+    );
   }
 }

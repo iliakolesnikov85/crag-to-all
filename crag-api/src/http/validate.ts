@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   AUDIT_ACTIONS,
+  AUDIT_SUB_ACTIONS,
   CLIENT_ERROR_MAX_MESSAGE,
   CLIENT_ERROR_MAX_NAME,
   CLIENT_ERROR_MAX_PATH,
@@ -41,6 +42,8 @@ const MAX_NAME_LENGTH = 200;
 const MAX_TEXT_LENGTH = 2000;
 /** One HTML document per description section, same cap as a route description. */
 const MAX_DESCRIPTION_HTML_LENGTH = 20_000;
+/** Longest route id a write accepts, and so the longest `routeId` audit filter. */
+const MAX_ROUTE_ID_LENGTH = 128;
 const AUDIT_PAGE_DEFAULT = 50;
 const AUDIT_PAGE_MAX = 100;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,7 +127,7 @@ const routeVideoSchema = z.object({
 });
 
 const routeSchema = z.object({
-  id: nonemptyString(128).optional(),
+  id: nonemptyString(MAX_ROUTE_ID_LENGTH).optional(),
   name: nonemptyString(MAX_NAME_LENGTH),
   /** Scraped routes can omit a grade. An empty grade must not reject the rest of the patch. */
   grade: z.string().trim().max(32).default(''),
@@ -142,6 +145,15 @@ const routeSchema = z.object({
   images: z.array(routeImageSchema).default([]),
   videos: z.array(routeVideoSchema).optional(),
 });
+
+/** A sector's routes. Other data, such as an audit entry, names a route by its id. */
+const routesSchema = z.array(routeSchema).refine(
+  (routes) => {
+    const ids = routes.flatMap((route) => (route.id ? [route.id] : []));
+    return new Set(ids).size === ids.length;
+  },
+  { message: 'each route id may appear only once' },
+);
 
 /**
  * Every visitor's browser renders this HTML, so only safe formatting is
@@ -238,7 +250,7 @@ const sectorBodySchema = z.object({
   altitude: nonemptyString(MAX_TEXT_LENGTH).optional(),
   orientation: nonemptyString(MAX_TEXT_LENGTH).optional(),
   timeInSun: nonemptyString(MAX_TEXT_LENGTH).optional(),
-  routes: z.array(routeSchema).default([]),
+  routes: routesSchema.default([]),
   images: z.array(imageSchema).default([]),
 });
 
@@ -258,7 +270,7 @@ const sectorGeoPatchSchema = z
     altitude: clearableText,
     orientation: clearableText,
     timeInSun: clearableText,
-    routes: z.array(routeSchema).optional(),
+    routes: routesSchema.optional(),
     images: z.array(imageSchema).optional(),
   })
   .refine(
@@ -275,6 +287,11 @@ const sectorGeoPatchSchema = z
     { message: 'PATCH body must include at least one sector field besides version' },
   );
 
+/** Query string of `DELETE …/sectors/:sectorId`: the sector version the caller last read. */
+const sectorDeleteQuerySchema = z.object({
+  version: z.coerce.number().pipe(versionSchema),
+});
+
 /** A date or date-time string, such as `2026-12-01` or `2026-12-01T08:00:00Z`. A date alone is in UTC. */
 const auditDateSchema = z
   .string()
@@ -285,7 +302,10 @@ const auditDateSchema = z
 const auditQuerySchema = z.strictObject({
   cragId: nonemptyString(CRAG_ID_MAX_LENGTH).optional(),
   uid: nonemptyString(128).optional(),
+  email: nonemptyString(320).transform((value) => value.toLowerCase()).optional(),
   action: z.enum(AUDIT_ACTIONS).optional(),
+  subAction: z.enum(AUDIT_SUB_ACTIONS).optional(),
+  routeId: nonemptyString(MAX_ROUTE_ID_LENGTH).optional(),
   targetId: nonemptyString(500).optional(),
   from: auditDateSchema.transform((value) => new Date(value)).optional(),
   to: auditDateSchema.transform(auditEndDate).optional(),
@@ -467,6 +487,10 @@ function parseReplaceSector(body: unknown): { version: number; sector: SectorWri
   return { version, sector: toSectorWrite(sectorBody) };
 }
 
+function parseSectorDeleteVersion(query: unknown): number {
+  return parseWith(sectorDeleteQuerySchema, query).version;
+}
+
 function parseAuditQuery(query: unknown): AuditQuery {
   return parseWith(auditQuerySchema, query);
 }
@@ -486,6 +510,7 @@ export {
   parseMemberRole,
   parseMemberUserId,
   parseReplaceSector,
+  parseSectorDeleteVersion,
   parseSectorPatch,
   parseSectorId,
   parseSectorWrite,

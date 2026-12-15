@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MdPerson } from 'react-icons/md';
 import { useNavigate } from 'react-router';
 import { signOutCurrentUser } from '../../auth/firebaseAuth';
-import { useAuthSession } from '../../auth/useAuthSession';
+import { useAuthSession, useCanViewAudit } from '../../auth/useAuthSession';
 import { accountInitials, accountLabel } from '../auth/accountLabel';
 import ProfileDialog from '../auth/ProfileDialog';
 import OptionsMenu from '../ui/OptionsMenu';
@@ -10,6 +10,7 @@ import './HeaderOptions.scss';
 
 function HeaderOptions() {
   const account = useAuthSession();
+  const canViewAudit = useCanViewAudit();
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -47,6 +48,9 @@ function HeaderOptions() {
           { label: 'Profile Settings', onSelect: () => setProfileOpen(true) },
           ...(account.superadmin === true
             ? [{ label: 'Manage Crags', onSelect: () => navigate('/admin/crag-manage') }]
+            : []),
+          ...(canViewAudit
+            ? [{ label: 'Audit Log', onSelect: () => navigate('/admin/audit') }]
             : []),
           { label: 'Sign out', onSelect: () => void signOut(), separatorBefore: true },
         ]}

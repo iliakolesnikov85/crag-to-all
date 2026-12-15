@@ -46,16 +46,73 @@ describe('GET /api/audit', () => {
     await db.collection<AuditEntry>('audit_log').insertMany(entries.map((item) => ({ ...item })));
   }
 
-  function list(query = '', accounts: AuthDirectory | undefined = directory) {
-    return request(server.appFor(SUPERADMIN, accounts))
+  async function addMember(cragId: string, userId: string, role: 'owner' | 'admin'): Promise<void> {
+    await db.collection('crag_members').insertOne({ cragId, userId, role });
+  }
+
+  function list(query = '', accounts: AuthDirectory | undefined = directory, caller: AuthCaller = SUPERADMIN) {
+    return request(server.appFor(caller, accounts))
       .get(`/api/audit${query}`)
       .set({ Authorization: 'Bearer any' });
   }
 
-  it('is for the superadmin only', async () => {
+  async function minutesFor(caller: AuthCaller, query = ''): Promise<number[]> {
+    const res = await list(query, directory, caller);
+    expect(res.status).toBe(200);
+    return (res.body.entries as Array<{ ts: string }>).map((item) => new Date(item.ts).getUTCMinutes());
+  }
+
+  it('needs a signed-in superadmin, owner, or admin', async () => {
     expect((await request(server.app).get('/api/audit')).status).toBe(401);
-    const owner = await request(server.appFor(OWNER)).get('/api/audit').set({ Authorization: 'Bearer any' });
-    expect(owner.status).toBe(403);
+    expect((await list('', directory, OWNER)).status).toBe(403);
+  });
+
+  it('shows an owner or admin the entries of their own crags only', async () => {
+    await seed([entry(1), entry(2, { cragId: 'other' }), entry(3, { cragId: 'third' }), entry(4)]);
+    await addMember('roshka', OWNER.uid, 'owner');
+    await addMember('third', OWNER.uid, 'admin');
+
+    expect(await minutesFor(OWNER)).toEqual([4, 3, 1]);
+    expect(await minutesFor(OWNER, '?cragId=roshka')).toEqual([4, 1]);
+    expect(await minutesFor(OWNER, '?cragId=third')).toEqual([3]);
+    expect(await minutesFor(SUPERADMIN)).toEqual([4, 3, 2, 1]);
+  });
+
+  it('forbids an owner a crag they do not manage, whether or not it exists', async () => {
+    await seed([entry(1, { cragId: 'other' })]);
+    await addMember('roshka', OWNER.uid, 'owner');
+
+    expect((await list('?cragId=other', directory, OWNER)).status).toBe(403);
+    expect((await list('?cragId=missing', directory, OWNER)).status).toBe(403);
+  });
+
+  it('pages within an owner\'s crags', async () => {
+    await seed([entry(1), entry(2, { cragId: 'other' }), entry(3), entry(4, { cragId: 'other' }), entry(5)]);
+    await addMember('roshka', OWNER.uid, 'admin');
+
+    const first = await list('?limit=2', directory, OWNER);
+    expect(first.status).toBe(200);
+    expect(first.body.entries).toHaveLength(2);
+    expect(first.body.nextCursor).toEqual(expect.any(String));
+    const second = await list(`?limit=2&cursor=${first.body.nextCursor}`, directory, OWNER);
+    expect(second.status).toBe(200);
+    const minutes = [...first.body.entries, ...second.body.entries]
+      .map((item: { ts: string }) => new Date(item.ts).getUTCMinutes());
+    expect(minutes).toEqual([5, 3, 1]);
+    expect(second.body.nextCursor).toBeNull();
+  });
+
+  it('filters by the recorded actor email, whole address in any case', async () => {
+    await seed([
+      entry(1),
+      entry(2, { actor: { type: 'user', uid: 'mixed', email: 'mixed.case@example.com', superadmin: false } }),
+      entry(3, { actor: { type: 'user', uid: 'nomail', email: null, superadmin: false } }),
+    ]);
+
+    expect(await minutesFor(SUPERADMIN, '?email=Mixed.Case@Example.com')).toEqual([2]);
+    expect(await minutesFor(SUPERADMIN, '?email=OWNER@EXAMPLE.COM')).toEqual([1]);
+    expect(await minutesFor(SUPERADMIN, '?email=owner@example')).toEqual([]);
+    expect(await minutesFor(SUPERADMIN, '?email=.*')).toEqual([]);
   });
 
   it('lists entries newest first with the actor\'s current profile', async () => {
@@ -116,6 +173,30 @@ describe('GET /api/audit', () => {
     expect(await minutes('?cragId=roshka&action=sector.update')).toEqual([5, 3, 1]);
   });
 
+  it('filters by route sub-action and by route, under any action and within an owner\'s crags', async () => {
+    await seed([
+      entry(1, { subChanges: [{ action: 'route.update', id: 'r1', label: 'Classic' }] }),
+      entry(2, {
+        subChanges: [
+          { action: 'route.delete', id: 'r1', label: 'Classic' },
+          { action: 'route.create', id: 'r2', label: 'Roof' },
+        ],
+      }),
+      entry(3, { action: 'sector.delete', subChanges: [{ action: 'route.delete', id: 'r2', label: 'Roof' }] }),
+      entry(4, { cragId: 'other', subChanges: [{ action: 'route.delete', id: 'r1' }] }),
+      entry(5),
+    ]);
+    await addMember('roshka', OWNER.uid, 'owner');
+
+    expect(await minutesFor(SUPERADMIN, '?subAction=route.delete')).toEqual([4, 3, 2]);
+    expect(await minutesFor(SUPERADMIN, '?routeId=r1')).toEqual([4, 2, 1]);
+    // Both must match the same sub-change: entry 2 deletes r1 and creates r2.
+    expect(await minutesFor(SUPERADMIN, '?subAction=route.delete&routeId=r2')).toEqual([3]);
+    expect(await minutesFor(SUPERADMIN, '?subAction=route.create&routeId=r1')).toEqual([]);
+    expect(await minutesFor(SUPERADMIN, '?action=sector.update&subAction=route.delete')).toEqual([4, 2]);
+    expect(await minutesFor(OWNER, '?subAction=route.delete')).toEqual([3, 2]);
+  });
+
   it('pages with a cursor, including entries that share a timestamp', async () => {
     await seed([entry(1), entry(2), entry(2), entry(3), entry(4)]);
 
@@ -138,6 +219,8 @@ describe('GET /api/audit', () => {
   it.each([
     ['an unknown parameter', '?crag=roshka'],
     ['an unknown action', '?action=crag.burn'],
+    ['an unknown sub-action', '?subAction=route.burn'],
+    ['a route id over 128 characters', `?routeId=${'r'.repeat(129)}`],
     ['a malformed cursor', '?cursor=abc'],
     ['a limit over 100', '?limit=101'],
     ['a bad date', '?from=yesterday'],

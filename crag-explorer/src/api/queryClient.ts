@@ -1,4 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import type { AuditFilters } from './audit';
 import { reportError } from './errorReporter';
 
 const queryDefaults = {
@@ -44,6 +45,11 @@ export const queryKeys = {
   cragAll: (cragId: string) => ['crag', cragId] as const,
   crag: (cragId: string, uid: string | null = null) => ['crag', cragId, uid] as const,
   cragMembers: (cragId: string) => ['crag-members', cragId] as const,
+  /** Matches every page of the audit log, whatever the filters. */
+  auditAll: ['audit'] as const,
+  audit: (filters: AuditFilters, cursor: string | null, limit: number) => (
+    ['audit', filters, cursor, limit] as const
+  ),
 };
 
 export const queryClient = buildQueryClient();

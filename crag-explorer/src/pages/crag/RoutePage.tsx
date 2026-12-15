@@ -54,8 +54,9 @@ const RoutePage: React.FC<RoutePageProps> = ({ sectors }) => {
   const handleDelete = async () => {
     if (!sector || !route || editors.saving) return;
     const index = indexOfRoute(sector.routes, route);
-    if (index < 0) return;
-    const saved = await editors.deleteRoute({ sector, index });
+    const routeId = sector.routes[index]?.id;
+    if (!routeId) return;
+    const saved = await editors.deleteRoute({ sector, routeId });
     if (!saved) return;
     navigate(getUrl(`/sector/${encodeURIComponent(sector.name.toLowerCase())}`));
   };

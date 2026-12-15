@@ -44,10 +44,13 @@ function withFailingAuditLog(db: Db): Db {
   });
 }
 
-async function record(input: Parameters<typeof recordAudit>[3]): Promise<{ entry: AuditEntry; res: Response }> {
+async function record(
+  input: Parameters<typeof recordAudit>[3],
+  caller: AuthCaller = CALLER,
+): Promise<{ entry: AuditEntry; res: Response }> {
   const saved: AuditEntry[] = [];
   const res = { locals: {} } as Response;
-  await recordAudit(fakeDb(saved), { caller: CALLER } as Request, res, input);
+  await recordAudit(fakeDb(saved), { caller } as Request, res, input);
   expect(saved).toHaveLength(1);
   return { entry: saved[0]!, res };
 }
@@ -73,6 +76,14 @@ describe('recordAudit', () => {
       changes: [{ op: 'set', field: 'name', before: 'Main Wall', after: 'Cave' }],
     });
     expect(res.locals.auditRecorded).toBe(true);
+  });
+
+  it('records the actor email in lowercase, so the email filter matches it exactly', async () => {
+    const { entry } = await record(
+      { action: 'member.upsert', target: { type: 'member', id: 'u1' }, after: { role: 'admin' } },
+      { ...CALLER, email: 'Editor@Example.COM' },
+    );
+    expect(entry.actor).toEqual({ type: 'user', uid: 'editor', email: 'editor@example.com', superadmin: false });
   });
 
   it('stores a snapshot for a create or a delete', async () => {
@@ -131,6 +142,19 @@ describe('recordAudit', () => {
       before: { omitted: true, bytes: 15 * 1024 + 2 },
       after: { omitted: true, bytes: 15 * 1024 + 2 },
     });
+  });
+
+  it('keeps the route sub-changes of a truncated entry', async () => {
+    const route = (id: string, description: string) => ({ id, name: `Route ${id}`, description });
+    const { entry } = await record({
+      action: 'sector.update',
+      target: { type: 'sector', id: 's1' },
+      before: { routes: Array.from({ length: 20 }, (_, i) => route(`r${i}`, 'a'.repeat(15 * 1024))) },
+      after: { routes: Array.from({ length: 20 }, (_, i) => route(`r${i}`, 'b'.repeat(15 * 1024))) },
+    });
+    expect(entry.truncated).toBe(true);
+    expect(entry.subChanges).toHaveLength(20);
+    expect(entry.subChanges![0]).toEqual({ action: 'route.update', id: 'r0', label: 'Route r0' });
   });
 
   it('logs an error and returns when the insert fails', async () => {
@@ -237,7 +261,7 @@ describe('audit entries from the API', () => {
       routes: [{ ...classic, grade: '6b' }, arete],
     });
     await write().put(`/api/crags/roshka/sectors/${sectorId}`).send({ version: 2, name: 'Cave', geo: null });
-    await write().delete(`/api/crags/roshka/sectors/${sectorId}`);
+    await write().delete(`/api/crags/roshka/sectors/${sectorId}?version=3`);
 
     const log = (await entries()).filter((entry) => entry.target.type === 'sector');
     expect(log.map((entry) => entry.action)).toEqual([
@@ -257,6 +281,41 @@ describe('audit entries from the API', () => {
     expect(replace!.changes).toContainEqual({ op: 'set', field: 'name', before: 'Main Wall', after: 'Cave' });
     expect(remove!.target).toEqual({ type: 'sector', id: sectorId, label: 'Cave' });
     expect(remove!.snapshot).toMatchObject({ name: 'Cave', version: 3 });
+  });
+
+  it('names the routes each sector write added, edited, or removed', async () => {
+    await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+    const created = await write().post('/api/crags/roshka/sectors').send({
+      name: 'Main Wall',
+      geo: null,
+      routes: [{ name: 'Classic', grade: '6a' }, { name: 'Arete', grade: '7a' }],
+    });
+    const sectorId = created.body.id as string;
+    const [classic, arete] = created.body.routes as Array<{ id: string }>;
+    const patched = await write().patch(`/api/crags/roshka/sectors/${sectorId}`).send({
+      version: 1,
+      routes: [{ ...classic, grade: '6b' }, { name: 'Roof', grade: '6c' }],
+    });
+    const roof = (patched.body.routes as Array<{ id: string; name: string }>).find((route) => route.name === 'Roof');
+    await write().patch(`/api/crags/roshka/sectors/${sectorId}`).send({ version: 2, name: 'Cave' });
+    await write().delete(`/api/crags/roshka/sectors/${sectorId}?version=3`);
+
+    const [create, edit, rename, remove] = (await entries()).filter((entry) => entry.target.type === 'sector');
+    expect(create!.subChanges).toEqual([
+      { action: 'route.create', id: classic!.id, label: 'Classic' },
+      { action: 'route.create', id: arete!.id, label: 'Arete' },
+    ]);
+    expect(edit!.subChanges).toEqual([
+      { action: 'route.delete', id: arete!.id, label: 'Arete' },
+      { action: 'route.update', id: classic!.id, label: 'Classic' },
+      { action: 'route.create', id: roof!.id, label: 'Roof' },
+    ]);
+    // The rename copies the sector name onto each route, which the diff skips.
+    expect(rename).not.toHaveProperty('subChanges');
+    expect(remove!.subChanges).toEqual([
+      { action: 'route.delete', id: classic!.id, label: 'Classic' },
+      { action: 'route.delete', id: roof!.id, label: 'Roof' },
+    ]);
   });
 
   it('records role changes and removals', async () => {

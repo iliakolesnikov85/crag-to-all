@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -38,6 +39,7 @@ const cragValue = {
 const deletableSector: Sector = {
   ...sampleCragData.sectors[0],
   id: 'sector-1',
+  version: 1,
 };
 
 const sectorWithoutTopos: Sector = {
@@ -67,6 +69,17 @@ function renderSector(path: string) {
   );
 }
 
+/** Shows `sector` as the cached crag holds it now, as the app does after each save. */
+function CachedSectorPage({ sector }: { sector: Sector }) {
+  const { data } = useQuery<CragData>({
+    queryKey: queryKeys.crag(SAMPLE_CRAG_ID),
+    queryFn: () => new Promise<CragData>(() => { }),
+    enabled: false,
+  });
+  const cached = sector.id == null ? undefined : data?.sectors.find((item) => item.id === sector.id);
+  return <SectorPage sectors={[cached ?? sector]} />;
+}
+
 function renderDeletable(sector: Sector = deletableSector) {
   const client = createAppQueryClient();
   client.setQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID), {
@@ -80,7 +93,7 @@ function renderDeletable(sector: Sector = deletableSector) {
           <Routes>
             <Route
               path="/sector/:sectorName"
-              element={<SectorPage sectors={[sector]} />}
+              element={<CachedSectorPage sector={sector} />}
             />
             <Route path="/routes" element={<div>Routes list</div>} />
           </Routes>
@@ -189,7 +202,7 @@ describe('SectorPage delete', () => {
     await waitFor(() => {
       expect(screen.getByText('Routes list')).toBeInTheDocument();
     });
-    expect(deleteSector).toHaveBeenCalledWith(SAMPLE_CRAG_ID, 'sector-1');
+    expect(deleteSector).toHaveBeenCalledWith(SAMPLE_CRAG_ID, 'sector-1', 1);
     expect(client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors).toEqual([
       keptSector,
     ]);
@@ -1144,6 +1157,29 @@ describe('SectorPage draw lines', () => {
         },
       ],
     });
+  });
+
+  it('does not bring back a route that someone else deleted while its line was drawn', async () => {
+    const client = renderDeletable(editableSector);
+    openDrawLines();
+    fireEvent.click(screen.getByRole('button', { name: 'Redraw Classic' }));
+    const dialog = screen.getByRole('dialog', { name: 'Draw "Classic" on the topo' });
+    drawLine(dialog);
+
+    // The cache refreshes while the line is drawn, as after going back online.
+    client.setQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID), {
+      ...sampleCragData,
+      sectors: [{ ...editableSector, version: 3, routes: editableSector.routes.slice(1) }, keptSector],
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Options for Classic' })).not.toBeInTheDocument();
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Someone else deleted this route, so the line was not saved.',
+    );
+    expect(patchSector).not.toHaveBeenCalled();
   });
 });
 

@@ -116,13 +116,13 @@ For each explorer crag, it builds `crags/<id>/tiles/opentopo/pack.zip` from Open
 | DELETE | `/api/crags/:cragId/members/:userId` | bearer | Remove that row. Missing row → **404**. Explorer and extracted crags alike |
 | POST | `/api/crags/:cragId/sectors` | bearer | Add a sector (UUID id, `version: 1`) |
 | PUT | `/api/crags/:cragId/sectors/:sectorId` | bearer | Replace that sector; body includes `version`; stale → **409** |
-| PATCH | `/api/crags/:cragId/sectors/:sectorId` | bearer | Update sector coordinates (`{ version, geo }`); stale version → **409** |
-| DELETE | `/api/crags/:cragId/sectors/:sectorId` | bearer | Remove that sector |
+| PATCH | `/api/crags/:cragId/sectors/:sectorId` | bearer | Update sector fields (`{ version, geo?, name?, details?, routes?, images? }`); `routes` replaces the whole list; stale version → **409**. A route id may appear once in a sector (**400**) and in one sector only (**409** `already_exists`), since other data names a route by its id |
+| DELETE | `/api/crags/:cragId/sectors/:sectorId?version=N` | bearer | Remove that sector if it is still at version `N`; stale → **409**, missing `version` → **400** |
 | POST | `/api/crags/:cragId/images` | bearer | Multipart field `image`; Admin SDK upload to `crags/{cragId}/topo-images/{sha256}.{ext}` |
 | POST | `/api/crags/:cragId/gallery` | bearer | Multipart field `image`; gallery photo saved as WebP to `crags/{cragId}/images/{name}.webp` (max 2048 px) and `crags/{cragId}/images/thumbs/{name}.webp` (max 800 px), with a new random `{name}` each time. Allowed on extracted crags too |
 | GET | `/api/crags/:cragId/gpx` | anonymous | GPX built from current Mongo state (`application/gpx+xml`; no Storage write) |
 | GET | `/api/health` | anonymous | `{ status: "ok" }` when MongoDB answers a ping, **503** `{ status: "unavailable" }` otherwise. For the uptime check |
-| GET | `/api/audit` | bearer | Superadmin only. The audit trail, newest first: `{ entries, nextCursor }`. See [Logging and audit](#logging-and-audit) |
+| GET | `/api/audit` | bearer | Superadmin, or an owner or admin of at least one crag. The audit trail, newest first: `{ entries, nextCursor }`. An owner or admin sees only the entries of their own crags. See [Logging and audit](#logging-and-audit) |
 | POST | `/api/client-errors` | optional | One explorer error (`ClientErrorReport` in shared-crag), logged for Error Reporting. **204**. A valid token adds the uid; a missing or bad one is not an error. Body at most 16 KB (**413**). At most 30 reports a minute per address and 120 per instance (**429** with `Retry-After`). The address is the one App Hosting puts in `x-fah-client-ip`, never `X-Forwarded-For`, which the sender can write |
 
 `POST .../images` checks the bearer token before reading the multipart body. A request without a valid token is **401**, and the file is not stored. A successful upload returns `{ imageFile, storagePath }`. The explorer still loads images from Storage URLs using `imageFile`.
@@ -148,9 +148,10 @@ Explorer errors from `POST /api/client-errors` are listed under `crag-explorer`,
 Each change that succeeds writes one document to the `audit_log` collection before the response goes out:
 
 - `action`: `crag.create`, `crag.update`, `crag.settings`, `crag.delete`, `sector.create`, `sector.replace`, `sector.update`, `sector.delete`, `member.upsert`, `member.delete`, `image.upload`, or `gallery.upload`.
-- `actor`: the caller's `uid`, `email`, and `superadmin`, as the token named them.
+- `actor`: the caller's `uid`, `email` (in lowercase), and `superadmin`, as the token named them.
 - `cragId`, and `target`: the crag, sector, member, or image, with its name at the time.
 - For an update, `changes` and the `versions` before and after. A changed field is kept whole before and after. Routes and gallery images are compared one by one, so an edited route is one small change, labelled with its name.
+- `subChanges`: the routes the write added, edited, or removed, each as `{ action, id, label }` with `action` one of `route.create`, `route.update`, or `route.delete`. Routes have no API of their own, so a sector update or replace names the routes it changed, a sector create the routes it brought, and a sector delete the routes it took. A reorder, or a sector rename that only copies the new name onto its routes, names no route. Absent when there are none.
 - For a create or a delete, a `snapshot` of the crag, sector, or role as the API returns it. A deleted crag's snapshot also lists its member rows and its `externalId`, if it has one.
 - For an upload, the file sizes in `meta`.
 - `requestId`, which matches the request's log lines.
@@ -159,7 +160,9 @@ In `changes`, a value over 16 KB is replaced by `{ omitted: true, bytes }`. A sn
 
 Restores leave `audit_log` alone. Entries are never deleted for now.
 
-`GET /api/audit` takes the filters `cragId`, `uid`, `action`, `targetId`, `from`, and `to` (dates, inclusive; a date with no time is a UTC day, so `from=2026-12-01&to=2026-12-01` is all of that day), and `limit` (1 to 100, default 50). Pass `nextCursor` back as `cursor` for the next, older page. Each entry adds `id`, `ts` as an ISO string, and `actorAccount`, the actor's current Auth name and email, or null when it cannot be read. Unknown parameters are **400**.
+`GET /api/audit` takes the filters `cragId`, `uid`, `email` (the actor's email as the entry recorded it: the whole address, in any case), `action`, `subAction` (entries with a sub-change of that kind, under any action, so `route.delete` also finds sector deletes that took routes), `routeId` (entries that added, edited, or removed that route; with `subAction`, the same sub-change must match both), `targetId`, `from`, and `to` (dates, inclusive; a date with no time is a UTC day, so `from=2026-12-01&to=2026-12-01` is all of that day), and `limit` (1 to 100, default 50). Pass `nextCursor` back as `cursor` for the next, older page. Each entry adds `id`, `ts` as an ISO string, and `actorAccount`, the actor's current Auth name and email, or null when it cannot be read. Unknown parameters are **400**.
+
+A superadmin reads every entry. An owner or admin reads only the entries of the crags they own or administer: a `cragId` outside those crags is **403**, and so is a signed-in user with no such crag. The explorer shows the trail on its Audit Log page.
 
 ### Console setup
 

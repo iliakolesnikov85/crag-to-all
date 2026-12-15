@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { Image, LatLng, Sector, StoredRoute } from '@crag-to-all/shared-crag';
 import type { Db } from '@crag-to-all/shared-firebase';
-import { alreadyExists, isDuplicateKeyError, notFound, versionConflict } from '../http/errors';
+import {
+  alreadyExists,
+  duplicateKeyField,
+  isDuplicateKeyError,
+  notFound,
+  versionConflict,
+} from '../http/errors';
 import type { SectorDocument, SectorPatch, SectorWriteInput } from '../types';
 import { now, sectorsCol } from './collections';
 import { sectorNameKey, toSector, toSectorDocument } from './convertors';
 
 const SECTOR_NAME_TAKEN = 'A sector with this name already exists.';
+const ROUTE_ID_TAKEN = 'A route with this id already exists in another sector.';
 const DETAIL_FIELDS = ['season', 'approachTime', 'altitude', 'orientation', 'timeInSun'] as const;
 
 type DetailField = (typeof DETAIL_FIELDS)[number];
@@ -46,7 +53,7 @@ async function assertSectorNameAvailable(
 /** Any other error goes on to the central handler, which logs it. */
 function rethrowSectorWriteError(error: unknown): never {
   if (isDuplicateKeyError(error)) {
-    throw alreadyExists(SECTOR_NAME_TAKEN);
+    throw alreadyExists(duplicateKeyField(error) === 'routes.id' ? ROUTE_ID_TAKEN : SECTOR_NAME_TAKEN);
   }
   throw error;
 }
@@ -245,9 +252,19 @@ export async function patchSector(
   return { before: toSector(existing), after: toSector(updated) };
 }
 
-/** Returns the deleted sector. */
-export async function deleteSector(db: Db, cragId: string, sectorId: string): Promise<Sector> {
-  const deleted = await sectorsCol(db).findOneAndDelete({ _id: sectorId, cragId });
-  if (!deleted) throw notFound('sector');
-  return toSector(deleted);
+/**
+ * Deletes the sector only at `version`, so a sector that someone changed after
+ * the caller read it is not deleted with their changes. Returns the deleted sector.
+ */
+export async function deleteSector(
+  db: Db,
+  cragId: string,
+  sectorId: string,
+  version: number,
+): Promise<Sector> {
+  const deleted = await sectorsCol(db).findOneAndDelete({ _id: sectorId, cragId, version });
+  if (deleted) return toSector(deleted);
+  const current = await sectorsCol(db).findOne({ _id: sectorId, cragId }, { projection: { version: 1 } });
+  if (!current) throw notFound('sector');
+  throw versionConflict(current.version);
 }

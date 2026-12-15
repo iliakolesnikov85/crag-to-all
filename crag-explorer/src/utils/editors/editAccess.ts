@@ -10,9 +10,10 @@ function hasEditIdentity(sector: Sector): sector is EditableSector {
   return Boolean(sector.id) && typeof sector.version === 'number';
 }
 
-function otherRouteNames(routes: readonly Route[], index: number | null): string[] {
+/** Names of the routes other than `routeId`. Null leaves none out. */
+function otherRouteNames(routes: readonly Route[], routeId: string | null): string[] {
   return routes
-    .filter((_, routeIndex) => routeIndex !== index)
+    .filter((route) => route.id !== routeId)
     .map((route) => route.name);
 }
 

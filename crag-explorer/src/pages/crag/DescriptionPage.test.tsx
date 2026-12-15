@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { patchCrag } from '../../api/client';
+import { ApiError } from '../../api/apiError';
+import { getCrag, patchCrag } from '../../api/client';
 import { canEditCrag } from '../../api/permissions';
 import { createAppQueryClient, queryKeys } from '../../api/queryClient';
 import { CragContext } from '../../context/CragContext';
@@ -16,6 +18,7 @@ vi.mock('../../api/permissions', () => ({
 }));
 
 vi.mock('../../api/client', () => ({
+  getCrag: vi.fn(),
   patchCrag: vi.fn(),
 }));
 
@@ -75,6 +78,7 @@ describe('DescriptionPage', () => {
   beforeEach(() => {
     vi.mocked(canEditCrag).mockReturnValue(true);
     vi.mocked(patchCrag).mockReset();
+    vi.mocked(getCrag).mockReset();
   });
 
   it('renders every section and HTML paragraph', () => {
@@ -195,6 +199,61 @@ describe('DescriptionPage', () => {
         ],
       });
     });
+  });
+
+  it('saves again over a conflict without undoing the rest of the other change', async () => {
+    function CachedDescription() {
+      const { data } = useQuery<CragData>({
+        queryKey: queryKeys.crag(CRAG_ID),
+        queryFn: () => Promise.reject(new Error('Not fetched in this test')),
+        enabled: false,
+      });
+      return data ? <DescriptionPage description={data.description} version={data.version} /> : null;
+    }
+
+    const gear: DescriptionSection = { subheader: 'Gear', paragraphs: ['Bring a 70 m rope.'] };
+    // Someone else removed "Access" and changed "Gear" while this person renames "Season".
+    const theirs: DescriptionSection[] = [sections[1], { ...gear, paragraphs: ['Bring an 80 m rope.'] }];
+    vi.mocked(getCrag).mockResolvedValue({ ...sampleCragData, description: theirs, version: 5 });
+    vi.mocked(patchCrag)
+      .mockRejectedValueOnce(new ApiError('Updated elsewhere.', 409, 'request-1', 'version_conflict'))
+      .mockImplementationOnce(async (_cragId, _version, patch) => ({
+        description: patch.description,
+        version: 6,
+      }));
+    const client = createAppQueryClient();
+    client.setQueryData<CragData>(queryKeys.crag(CRAG_ID), {
+      ...sampleCragData,
+      description: [...sections, gear],
+      version: 3,
+    });
+    render(
+      withQueryClient(
+        <CragContext.Provider value={cragValue}>
+          <CachedDescription />
+        </CragContext.Provider>,
+        client,
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Season' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit section' });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Seasons' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Someone else changed the description while you were editing.',
+    );
+    expect(patchCrag).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const seasons = { subheader: 'Seasons', paragraphs: [paragraphsToHtml(sections[1].paragraphs)] };
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(patchCrag).toHaveBeenCalledTimes(2);
+    expect(patchCrag).toHaveBeenLastCalledWith(CRAG_ID, 5, { description: [seasons, theirs[1]] });
   });
 
   it('adds a section and keeps the dialog open when saving fails', async () => {

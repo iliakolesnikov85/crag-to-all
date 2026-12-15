@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SectorPatch } from '../../api/client';
-import { usePatchSector } from '../../api/useCragMutations';
+import { EditConflictError } from '../../api/saveWithRebase';
+import { usePatchSector, type SectorSaveInput } from '../../api/useCragMutations';
 import { useCanEditCrag } from '../../auth/useAuthSession';
 import RouteDetailsModal from './RouteDetailsModal';
 import SectorDetailsModal from './SectorDetailsModal';
@@ -33,35 +33,31 @@ interface UseDetailsEditorsOptions {
   onRouteSaved?: (saved: Sector, route: Route, mode: 'add' | 'edit') => void;
 }
 
+/**
+ * An open route form. `base` is the sector when it opened: the save is made
+ * from it, so a change someone else saves meanwhile merges in field by field.
+ * An add form keeps one `routeId` for all its saves, so saving again after a
+ * save whose response was lost merges with the route that save stored.
+ */
 type RouteEditState =
-  | { mode: 'add'; sectorId: string; version: number }
-  | { mode: 'edit'; sectorId: string; version: number; index: number; route: Route };
-
-interface SectorPatchInput {
-  sectorId: string;
-  version: number;
-  patch: SectorPatch;
-}
+  | { mode: 'add'; base: EditableSector; routeId: string }
+  | { mode: 'edit'; base: EditableSector; route: Route };
 
 interface DeleteRouteInput {
   sector: Sector;
-  index: number;
-  /** Patch this version instead of `sector.version`. */
-  version?: number;
+  routeId: string;
   /** Report a refusal or a failed save here. Defaults to the page notice. */
   onError?: (message: string | null) => void;
 }
 
-function replaceRoute(
-  routes: readonly Route[],
-  edit: Extract<RouteEditState, { mode: 'edit' }>,
-  route: Route,
-): Route[] | null {
-  const index = routes[edit.index]?.id === edit.route.id
-    ? edit.index
-    : routes.findIndex((item) => item.id === edit.route.id);
+function replaceRoute(routes: readonly Route[], routeId: string, route: Route): Route[] | null {
+  const index = routes.findIndex((item) => item.id === routeId);
   if (index < 0) return null;
   return routes.map((item, itemIndex) => (itemIndex === index ? route : item));
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }
 
 function useDetailsEditors({
@@ -73,10 +69,14 @@ function useDetailsEditors({
 }: UseDetailsEditorsOptions) {
   const { crag, getUrl } = useCrag();
   const patchSector = usePatchSector(crag.id);
+  // The sector when its form opened. The form's patch holds only what it changed on it.
   const [sectorEdit, setSectorEdit] = useState<EditableSector | null>(null);
   const [sectorError, setSectorError] = useState<string | null>(null);
   const [routeEdit, setRouteEdit] = useState<RouteEditState | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
+  // Set when a save reported a conflict: the next save of that form puts its values over the others.
+  const [sectorOverwrite, setSectorOverwrite] = useState(false);
+  const [routeOverwrite, setRouteOverwrite] = useState(false);
   const onNoticeRef = useRef(onNotice);
   const onSectorSavedRef = useRef(onSectorSaved);
   const onRouteSavedRef = useRef(onRouteSaved);
@@ -103,68 +103,66 @@ function useDetailsEditors({
     return sector;
   };
 
+  const closeSector = () => {
+    setSectorEdit(null);
+    setSectorError(null);
+    setSectorOverwrite(false);
+  };
+
+  const closeRoute = () => {
+    setRouteEdit(null);
+    setRouteError(null);
+    setRouteOverwrite(false);
+  };
+
   useEffect(() => {
     if (boundSectorId === undefined) return;
     if (sectorEdit && sectorEdit.id !== boundSectorId) {
       setSectorEdit(null);
       setSectorError(null);
+      setSectorOverwrite(false);
     }
-    if (routeEdit && routeEdit.sectorId !== boundSectorId) {
+    if (routeEdit && routeEdit.base.id !== boundSectorId) {
       setRouteEdit(null);
       setRouteError(null);
+      setRouteOverwrite(false);
     }
   }, [boundSectorId, routeEdit, sectorEdit]);
 
-  const savePatch = (input: SectorPatchInput): Promise<Sector> => patchSector.mutateAsync(input);
+  /** Saves `patch`, made from `base`. A change saved by someone else meanwhile merges in. */
+  const savePatch = (input: SectorSaveInput): Promise<Sector> => patchSector.mutateAsync(input);
 
   const openSector = (sector: Sector) => {
     const target = requireEditable(sector);
     if (!target) return;
-    setSectorError(null);
+    closeSector();
     setSectorEdit(target);
   };
 
-  const openRoute = (sector: Sector, index: number, version?: number) => {
+  const openRoute = (sector: Sector, index: number) => {
     const target = requireEditable(sector);
     if (!target) return;
     const route = target.routes[index];
     if (!route) return;
-    setRouteError(null);
-    setRouteEdit({
-      mode: 'edit',
-      sectorId: target.id,
-      version: version ?? target.version,
-      index,
-      route,
-    });
+    closeRoute();
+    setRouteEdit({ mode: 'edit', base: target, route });
   };
 
-  const openNewRoute = (sector: Sector, version?: number) => {
+  const openNewRoute = (sector: Sector) => {
     const target = requireEditable(sector);
     if (!target) return;
-    setRouteError(null);
-    setRouteEdit({
-      mode: 'add',
-      sectorId: target.id,
-      version: version ?? target.version,
-    });
+    closeRoute();
+    setRouteEdit({ mode: 'add', base: target, routeId: crypto.randomUUID() });
   };
 
+  /** Moves an open route form onto `saved`, a sector this person just saved elsewhere. */
   const noteSaved = (saved: Sector) => {
-    const { id, version } = saved;
-    if (id == null || typeof version !== 'number') return;
+    if (!hasEditIdentity(saved)) return;
     setRouteEdit((current) => {
-      if (!current || current.sectorId !== id) return current;
-      if (current.mode === 'add') return { ...current, version };
-      const atIndex = saved.routes[current.index];
-      if (atIndex?.id === current.route.id) {
-        return { ...current, version, route: atIndex };
-      }
-      const found = saved.routes.findIndex((route) => route.id === current.route.id);
-      if (found < 0) return { ...current, version };
-      const route = saved.routes[found];
-      if (!route) return { ...current, version };
-      return { ...current, version, index: found, route };
+      if (!current || current.base.id !== saved.id) return current;
+      if (current.mode === 'add') return { ...current, base: saved };
+      const route = saved.routes.find((item) => item.id === current.route.id);
+      return route ? { ...current, base: saved, route } : { ...current, base: saved };
     });
   };
 
@@ -181,20 +179,17 @@ function useDetailsEditors({
     }
     setSectorError(null);
     try {
-      const saved = await savePatch({
-        sectorId: sectorEdit.id,
-        version: sectorEdit.version,
-        patch,
-      });
-      setSectorEdit(null);
+      const saved = await savePatch({ base: sectorEdit, patch, overwrite: sectorOverwrite });
+      closeSector();
       onSectorSavedRef.current?.(saved);
     } catch (error) {
       console.error('Failed to save sector:', error);
-      setSectorError(error instanceof Error ? error.message : 'Failed to save sector');
+      if (error instanceof EditConflictError) setSectorOverwrite(true);
+      setSectorError(errorText(error, 'Failed to save sector'));
     }
   };
 
-  const deleteRoute = async ({ sector, index, version, onError }: DeleteRouteInput): Promise<Sector | null> => {
+  const deleteRoute = async ({ sector, routeId, onError }: DeleteRouteInput): Promise<Sector | null> => {
     if (saving) return null;
     const notify = onError ?? report;
     if (!canEdit) {
@@ -205,7 +200,7 @@ function useDetailsEditors({
       notify(sector.id ? EDIT_MISSING_VERSION_MESSAGE : EDIT_MISSING_ID_MESSAGE);
       return null;
     }
-    const route = sector.routes[index];
+    const route = sector.routes.find((item) => item.id === routeId);
     if (!route) return null;
     const confirmed = await confirm({
       title: 'Delete route',
@@ -217,46 +212,43 @@ function useDetailsEditors({
     notify(null);
     try {
       return await savePatch({
-        sectorId: sector.id,
-        version: version ?? sector.version,
-        patch: { routes: sector.routes.filter((_, routeIndex) => routeIndex !== index) },
+        base: sector,
+        patch: { routes: sector.routes.filter((item) => item.id !== routeId) },
       });
     } catch (error) {
       console.error('Failed to delete route:', error);
-      notify(error instanceof Error ? error.message : 'Failed to delete route');
+      notify(errorText(error, 'Failed to delete route'));
       return null;
     }
   };
 
-  const saveRoute = async (route: Route) => {
+  const saveRoute = async (written: Route) => {
     if (!routeEdit || saving) return;
     if (!canEdit) {
       setRouteError(PERMISSION_MESSAGE);
       return;
     }
-    const mode = routeEdit.mode;
+    const { mode, base } = routeEdit;
+    const route = routeEdit.mode === 'add' ? { ...written, id: routeEdit.routeId } : written;
     setRouteError(null);
     try {
-      const current = sectors.find((item) => item.id === routeEdit.sectorId);
-      if (!current) throw new Error(MISSING_SECTOR_MESSAGE);
-      const routes = mode === 'add'
-        ? [...current.routes, route]
-        : replaceRoute(current.routes, routeEdit, route);
+      // The page no longer shows the sector, so it was most likely deleted.
+      if (!sectors.some((item) => item.id === base.id)) throw new Error(MISSING_SECTOR_MESSAGE);
+      const routes = routeEdit.mode === 'add'
+        ? [...base.routes, route]
+        : replaceRoute(base.routes, routeEdit.route.id, route);
       if (!routes) return;
-      const saved = await savePatch({
-        sectorId: routeEdit.sectorId,
-        version: routeEdit.version,
-        patch: { routes },
-      });
-      setRouteEdit(null);
+      const saved = await savePatch({ base, patch: { routes }, overwrite: routeOverwrite });
+      closeRoute();
       onRouteSavedRef.current?.(saved, route, mode);
     } catch (error) {
       console.error('Failed to save routes:', error);
-      setRouteError(error instanceof Error ? error.message : 'Failed to save routes');
+      if (error instanceof EditConflictError) setRouteOverwrite(true);
+      setRouteError(errorText(error, 'Failed to save routes'));
     }
   };
 
-  const routeSector = sectors.find((item) => item.id === routeEdit?.sectorId);
+  const routeSector = sectors.find((item) => item.id === routeEdit?.base.id);
 
   const dialogs = (
     <>
@@ -270,8 +262,7 @@ function useDetailsEditors({
           error={sectorError}
           onClose={() => {
             if (saving) return;
-            setSectorEdit(null);
-            setSectorError(null);
+            closeSector();
           }}
           onLocationClick={() => focusSectorOnMap(sectorEdit)}
           onSave={(patch) => void saveSector(patch)}
@@ -282,20 +273,19 @@ function useDetailsEditors({
           ? 'route-idle'
           : routeEdit.mode === 'add'
             ? 'route-add'
-            : `route-${routeEdit.index}-${routeEdit.route.id}`}
+            : `route-${routeEdit.route.id}`}
         open={routeEdit !== null}
         route={routeEdit?.mode === 'edit' ? routeEdit.route : null}
         sectorName={routeSector?.name ?? (routeEdit?.mode === 'edit' ? routeEdit.route.sectorName : '')}
         takenNames={otherRouteNames(
           routeSector?.routes ?? [],
-          routeEdit?.mode === 'edit' ? routeEdit.index : null,
+          routeEdit?.mode === 'edit' ? routeEdit.route.id : null,
         )}
         saving={saving}
         error={routeError}
         onClose={() => {
           if (saving) return;
-          setRouteEdit(null);
-          setRouteError(null);
+          closeRoute();
         }}
         onSave={(route) => void saveRoute(route)}
       />

@@ -9,6 +9,7 @@ import {
   type ErrorReporterDeps,
   type SendResult,
 } from './errorReporter';
+import { EditTargetGoneError } from './saveWithRebase';
 
 const OUTBOX_KEY = 'crag-explorer.errorOutbox';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -135,6 +136,7 @@ describe('createErrorReporter', () => {
       'a crag that needs a newer app',
       Object.assign(new Error('This crag needs a newer version of the app.'), { name: APP_VERSION_ERROR_NAME }),
     ],
+    ['a save of a sector that someone else deleted', new EditTargetGoneError('Someone else deleted this sector.')],
     ['ResizeObserver noise', new Error('ResizeObserver loop completed with undelivered notifications.')],
     ['a cross-origin script error', 'Script error.'],
   ])('skips %s', async (_name, error) => {

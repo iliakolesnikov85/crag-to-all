@@ -17,3 +17,4 @@ export { default as Button } from './ui/Button';
 export { default as LoadingScreen } from './ui/LoadingScreen';
 export { default as Modal } from './ui/Modal';
 export { default as Pager } from './ui/Pager';
+export { default as PagerNav } from './ui/PagerNav';

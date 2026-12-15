@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import * as L from 'leaflet';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EditConflictError } from '../api/saveWithRebase';
 import type { LatLng, Sector } from '../types';
 import { DRAFT_SECTOR_ID, type SectorEditPatch } from '../utils/map/sectorEditState';
 import { useSectorEditor, type NewSectorInput, type UseSectorEditorOptions } from './useSectorEditor';
@@ -139,7 +140,7 @@ describe('useSectorEditor', () => {
     expect(editor().state).toBeNull();
   });
 
-  it('saves a moved point with the latest sector version and leaves edit mode', async () => {
+  it('saves a moved point and leaves edit mode', async () => {
     const { editor, options } = setup();
     act(() => editor().startEdit(SECTOR));
     act(() => editor().setLatText('43'));
@@ -150,6 +151,45 @@ describe('useSectorEditor', () => {
     expect(options.saveSector).toHaveBeenCalledWith(SECTOR, { geo: { lat: 43, lon: ORIGIN.lon } });
     expect(options.onSaved).toHaveBeenCalledWith(expect.objectContaining({ version: 3 }));
     expect(editor().state).toBeNull();
+  });
+
+  it('saves from the sector when the edit started, so a refreshed change merges in', async () => {
+    const { editor, options, hook } = setup();
+    act(() => editor().startEdit(SECTOR));
+    act(() => editor().setNameText('Grotto'));
+    options.sectors = [{ ...SECTOR, name: 'Cavern', version: 3 }, OTHER];
+    hook.rerender();
+    await act(async () => {
+      editor().apply();
+    });
+
+    expect(options.saveSector).toHaveBeenCalledWith(SECTOR, { name: 'Grotto' });
+  });
+
+  it('saves over their change after a reported conflict', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const theirs = { ...SECTOR, name: 'Cavern', version: 3 };
+    const saveSector = vi.fn(async (sector: Sector) => {
+      if (sector.version === 2) throw new EditConflictError([{ field: 'name', subject: 'the sector name' }], false);
+      return { ...sector, name: 'Grotto', version: 4 };
+    });
+    const { editor, options, hook } = setup({ saveSector });
+    act(() => editor().startEdit(SECTOR));
+    act(() => editor().setNameText('Grotto'));
+    await act(async () => {
+      editor().apply();
+    });
+    expect(editor().state?.saveError).toMatch(/^Someone else changed the sector name/);
+
+    options.sectors = [theirs, OTHER];
+    hook.rerender();
+    await act(async () => {
+      editor().apply();
+    });
+
+    expect(saveSector).toHaveBeenLastCalledWith(theirs, { name: 'Grotto' });
+    expect(editor().state).toBeNull();
+    errorSpy.mockRestore();
   });
 
   it('stays in edit mode and reports a failed save', async () => {

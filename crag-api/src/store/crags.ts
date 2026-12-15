@@ -9,6 +9,7 @@ import type { Db } from '@crag-to-all/shared-firebase';
 import {
   alreadyExists,
   conflict,
+  duplicateKeyField,
   forbidden,
   isDuplicateKeyError,
   notFound,
@@ -89,13 +90,6 @@ async function requireManager(
     return crag;
   }
   throw forbidden();
-}
-
-function duplicateKeyField(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('keyPattern' in error)) return undefined;
-  const pattern = (error as { keyPattern?: unknown }).keyPattern;
-  if (typeof pattern !== 'object' || pattern === null) return undefined;
-  return Object.keys(pattern)[0];
 }
 
 /** A deleted crag and the membership rows deleted with it. */

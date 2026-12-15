@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setAuthAccount, type AuthAccount } from '../auth/session';
 import { signInTestUser } from '../test/authAccount';
-import { canEditCrag, canManageCrag, canManageMembers } from './permissions';
+import { canEditCrag, canManageCrag, canManageMembers, canViewAudit } from './permissions';
 
 function signIn(uid: string, roles: AuthAccount['roles']): void {
   setAuthAccount({
@@ -107,5 +107,33 @@ describe('canManageMembers', () => {
 
     signIn('admin-user', { roshka: 'admin' });
     expect(canManageMembers('roshka')).toBe(false);
+  });
+});
+
+describe('canViewAudit', () => {
+  beforeEach(() => {
+    setAuthAccount(null);
+  });
+
+  it('rejects the audit log when signed out', () => {
+    expect(canViewAudit()).toBe(false);
+  });
+
+  it('lets a superadmin read the audit log', () => {
+    signInTestUser();
+    expect(canViewAudit()).toBe(true);
+  });
+
+  it.each(['owner', 'admin'] as const)('lets an %s of any crag read the audit log', (role) => {
+    signIn('member', { roshka: role });
+    expect(canViewAudit()).toBe(true);
+  });
+
+  it('rejects a user with no crag, and one whose roles have not loaded', () => {
+    signIn('visitor', {});
+    expect(canViewAudit()).toBe(false);
+
+    signIn('slow-sign-in', null);
+    expect(canViewAudit()).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MdDelete, MdEdit } from 'react-icons/md';
+import { EditConflictError } from '../../api/saveWithRebase';
 import { usePatchCrag } from '../../api/useCragMutations';
 import { canEditCrag } from '../../api/permissions';
 import { useCanEditCrag } from '../../auth/useAuthSession';
@@ -9,6 +10,7 @@ import { confirm } from '../../context/ConfirmContext';
 import { useCrag } from '../../context/CragContext';
 import type { DescriptionSection } from '../../types';
 import { paragraphsToHtml } from '../../utils/editors/descriptionHtml';
+import { sameValue } from '../../utils/editors/threeWayMerge';
 import './DescriptionPage.scss';
 
 const MISSING_VERSION_MESSAGE = 'This crag cannot be saved because it has no version.';
@@ -34,6 +36,42 @@ function editorKey(editor: SectionEditor | null): string {
   return 'closed';
 }
 
+/**
+ * Where the section the editor opened is in `current`: in place, moved by a
+ * section added or removed before it, or changed under the same name. -1 when
+ * it is gone.
+ */
+function findSection(
+  current: readonly DescriptionSection[],
+  opened: DescriptionSection,
+  index: number,
+): number {
+  if (sameValue(current[index], opened)) return index;
+  const moved = current.findIndex((item) => sameValue(item, opened));
+  if (moved !== -1) return moved;
+  return current.findIndex((item) => item.subheader === opened.subheader);
+}
+
+/**
+ * `current` with the saved section appended, or in place of the section the
+ * editor opened. When that section is gone, the saved one goes back where it was.
+ */
+function placeSection(
+  current: readonly DescriptionSection[],
+  section: DescriptionSection,
+  editor: SectionEditor,
+  opened: DescriptionSection | undefined,
+): DescriptionSection[] {
+  if (editor.mode === 'add' || opened === undefined) return [...current, section];
+  const at = findSection(current, opened, editor.index);
+  if (at === -1) {
+    const next = [...current];
+    next.splice(Math.min(editor.index, next.length), 0, section);
+    return next;
+  }
+  return current.map((item, index) => (index === at ? section : item));
+}
+
 const DescriptionPage: React.FC<DescriptionPageProps> = ({
   description,
   version,
@@ -44,6 +82,8 @@ const DescriptionPage: React.FC<DescriptionPageProps> = ({
   const [baseline, setBaseline] = useState<DescriptionBaseline | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Set when a save reported a conflict: the next save puts this section over the other change.
+  const [overwrite, setOverwrite] = useState(false);
 
   const canEdit = useCanEditCrag(crag);
   const pending = patchCrag.isPending;
@@ -56,12 +96,14 @@ const DescriptionPage: React.FC<DescriptionPageProps> = ({
     setEditor(null);
     setBaseline(null);
     setSaveError(null);
+    setOverwrite(false);
   };
 
   const openAdd = () => {
     if (!canEdit || pending) return;
     setActionError(null);
     setSaveError(null);
+    setOverwrite(false);
     setBaseline(version == null ? null : { description: description.slice(), version });
     setEditor({ mode: 'add' });
   };
@@ -70,6 +112,7 @@ const DescriptionPage: React.FC<DescriptionPageProps> = ({
     if (!canEdit || pending) return;
     setActionError(null);
     setSaveError(null);
+    setOverwrite(false);
     setBaseline(version == null ? null : { description: description.slice(), version });
     setEditor({ mode: 'edit', index });
   };
@@ -85,18 +128,21 @@ const DescriptionPage: React.FC<DescriptionPageProps> = ({
     }
     if (editor == null || pending) return;
 
-    const next =
-      editor.mode === 'add'
-        ? [...baseline.description, section]
-        : baseline.description.map((item, index) => (index === editor.index ? section : item));
+    // After a reported conflict the page shows their version. Build on that, so
+    // saving again changes this section only and keeps the rest of their change.
+    const base = overwrite && version != null ? { description, version } : baseline;
+    const opened = editor.mode === 'edit' ? baseline.description[editor.index] : undefined;
+    const next = placeSection(base.description, section, editor, opened);
 
     setSaveError(null);
     try {
-      await patchCrag.mutateAsync({ version: baseline.version, description: next });
+      await patchCrag.mutateAsync({ base, patch: { description: next }, overwrite });
       setEditor(null);
       setBaseline(null);
+      setOverwrite(false);
     } catch (error) {
       console.error('Failed to save description:', error);
+      if (error instanceof EditConflictError) setOverwrite(true);
       setSaveError(error instanceof Error ? error.message : 'Failed to save description');
     }
   };
@@ -123,7 +169,7 @@ const DescriptionPage: React.FC<DescriptionPageProps> = ({
     setActionError(null);
     try {
       const next = description.filter((_, itemIndex) => itemIndex !== index);
-      await patchCrag.mutateAsync({ version, description: next });
+      await patchCrag.mutateAsync({ base: { description, version }, patch: { description: next } });
     } catch (error) {
       console.error('Failed to remove description section:', error);
       setActionError(

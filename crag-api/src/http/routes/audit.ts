@@ -2,12 +2,26 @@ import type { AuditEntry, AuditEntryView, AuditPage } from '@crag-to-all/shared-
 import type { Db, WithId } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
 import { logWarn } from '../../log/logger';
-import { listAuditEntries } from '../../store';
-import type { AuthAccountProfile, AuthDirectory, IdTokenVerifier } from '../../types';
+import { listAuditEntries, listCallerMemberships, type AuditQuery, type AuditScope } from '../../store';
+import type { AuthAccountProfile, AuthCaller, AuthDirectory, IdTokenVerifier } from '../../types';
 import { profileByUid } from '../accounts';
-import { asyncHandler } from '../errors';
-import { bearerAuth, requireSuperadmin } from '../middleware';
+import { asyncHandler, forbidden } from '../errors';
+import { bearerAuth, loadedCaller } from '../middleware';
 import { parseAuditQuery } from '../validate';
+
+/**
+ * A superadmin reads every entry: no scope. An owner or admin reads the
+ * entries of their crags only. Anyone else, or a `cragId` outside their
+ * crags, is forbidden. The crag is never looked up, so a 403 does not tell
+ * whether it exists.
+ */
+async function auditScope(db: Db, caller: AuthCaller, query: AuditQuery): Promise<AuditScope | undefined> {
+  if (caller.superadmin) return undefined;
+  const cragIds = (await listCallerMemberships(db, caller)).map((row) => row.cragId);
+  if (cragIds.length === 0) throw forbidden();
+  if (query.cragId !== undefined && !cragIds.includes(query.cragId)) throw forbidden();
+  return { cragIds };
+}
 
 /**
  * Current Auth profiles of the entries' user actors. Empty when there is no
@@ -41,7 +55,10 @@ function toEntryView(
   };
 }
 
-/** The audit trail, newest first, for the superadmin. */
+/**
+ * The audit trail, newest first. A superadmin reads every crag's entries, an
+ * owner or admin those of their own crags.
+ */
 export function auditRoutes(
   db: Db,
   auth: IdTokenVerifier | undefined,
@@ -53,9 +70,10 @@ export function auditRoutes(
   router.get(
     '/api/audit',
     authenticate,
-    requireSuperadmin(),
     asyncHandler(async (req, res) => {
-      const page = await listAuditEntries(db, parseAuditQuery(req.query));
+      const query = parseAuditQuery(req.query);
+      const scope = await auditScope(db, loadedCaller(req), query);
+      const page = await listAuditEntries(db, query, scope);
       const profiles = await actorProfiles(page.entries, accounts);
       const body: AuditPage = {
         entries: page.entries.map((entry) => toEntryView(entry, profiles)),

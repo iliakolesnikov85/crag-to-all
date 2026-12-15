@@ -3,6 +3,7 @@ export {
   insertAuditEntry,
   listAuditEntries,
   type AuditQuery,
+  type AuditScope,
   type StoredAuditPage,
 } from './audit';
 export { ensureIndexes } from './collections';

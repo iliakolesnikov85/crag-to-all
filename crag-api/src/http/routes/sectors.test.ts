@@ -48,8 +48,18 @@ describe('sector routes', () => {
     expect(conflict.status).toBe(409);
     expect(conflict.body).toEqual({ error: 'version_conflict', currentVersion: 2 });
 
-    const removed = await write().delete(`/api/crags/roshka/sectors/${sectorId}`);
+    const unversioned = await write().delete(`/api/crags/roshka/sectors/${sectorId}`);
+    expect(unversioned.status).toBe(400);
+
+    const stale = await write().delete(`/api/crags/roshka/sectors/${sectorId}?version=1`);
+    expect(stale.status).toBe(409);
+    expect(stale.body).toEqual({ error: 'version_conflict', currentVersion: 2 });
+
+    const removed = await write().delete(`/api/crags/roshka/sectors/${sectorId}?version=2`);
     expect(removed.status).toBe(204);
+
+    const gone = await write().delete(`/api/crags/roshka/sectors/${sectorId}?version=2`);
+    expect(gone.status).toBe(404);
 
     const afterDelete = await request(app).get('/api/crags/roshka');
     expect(afterDelete.body.sectors).toEqual([]);
@@ -345,6 +355,50 @@ describe('sector routes', () => {
     ]);
   });
 
+  it('rejects a route id repeated in one sector or used by another sector', async () => {
+    await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+    const main = await write().post('/api/crags/roshka/sectors').send({
+      name: 'Main Wall',
+      routes: [{ id: 'route-a', name: 'Classic', grade: '6a' }],
+    });
+    expect(main.status).toBe(201);
+
+    const repeated = await write().patch(`/api/crags/roshka/sectors/${main.body.id}`).send({
+      version: 1,
+      routes: [
+        { id: 'route-b', name: 'Classic', grade: '6a' },
+        { id: 'route-b', name: 'Direct', grade: '6b' },
+      ],
+    });
+    expect(repeated.status).toBe(400);
+    expect(repeated.body.message).toBe('routes: each route id may appear only once');
+
+    const taken = await write().post('/api/crags/roshka/sectors').send({
+      name: 'Cave',
+      routes: [{ id: 'route-a', name: 'Roof', grade: '7a' }],
+    });
+    expect(taken.status).toBe(409);
+    expect(taken.body).toEqual({
+      error: 'already_exists',
+      message: 'A route with this id already exists in another sector.',
+    });
+
+    const cave = await write().post('/api/crags/roshka/sectors').send({ name: 'Cave' });
+    expect(cave.status).toBe(201);
+    const movedIn = await write().patch(`/api/crags/roshka/sectors/${cave.body.id}`).send({
+      version: 1,
+      routes: [{ id: 'route-a', name: 'Roof', grade: '7a' }],
+    });
+    expect(movedIn.status).toBe(409);
+    expect(movedIn.body.error).toBe('already_exists');
+
+    const kept = await write().patch(`/api/crags/roshka/sectors/${main.body.id}`).send({
+      version: 1,
+      routes: [{ id: 'route-a', name: 'Classic', grade: '6a+' }],
+    });
+    expect(kept.status).toBe(200);
+  });
+
   it('rejects a case-insensitive duplicate sector name on create and replace', async () => {
     await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
     await write().post('/api/crags').send({ name: 'Other', id: 'other' });
@@ -621,7 +675,7 @@ describe('sector routes', () => {
     expect(replaced.status).toBe(403);
     expect(replaced.body.error).toBe('read_only');
 
-    const removed = await write().delete('/api/crags/roshka/sectors/cave-1');
+    const removed = await write().delete('/api/crags/roshka/sectors/cave-1?version=3');
     expect(removed.status).toBe(403);
     expect(removed.body.error).toBe('read_only');
 
@@ -761,7 +815,7 @@ describe('sector routes', () => {
       'Sector 2',
     ]);
 
-    const removed = await write().delete(`/api/crags/roshka/sectors/${cave.id}`);
+    const removed = await write().delete(`/api/crags/roshka/sectors/${cave.id}?version=${renamed.body.version}`);
     expect(removed.status).toBe(204);
     const added = await write().post('/api/crags/roshka/sectors').send({
       name: 'Alpha',

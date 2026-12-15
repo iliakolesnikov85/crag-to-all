@@ -79,6 +79,43 @@ describe('HeaderOptions', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/crag-manage');
   });
 
+  it('lists the audit log after crag management for a superadmin and opens it', () => {
+    signInTestUser();
+    renderHeader();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Profile Settings',
+      'Manage Crags',
+      'Audit Log',
+      'Sign out',
+    ]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Audit Log' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/audit');
+  });
+
+  it.each(['owner', 'admin'] as const)('shows the audit log, not crag management, to a crag %s', (role) => {
+    setAuthAccount({ ...visitor, roles: { roshka: role } });
+    renderHeader();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Profile Settings', 'Audit Log', 'Sign out']);
+  });
+
+  it('adds the audit log once the roles of a slow sign-in arrive', async () => {
+    setAuthAccount({ ...visitor, roles: null });
+    renderHeader();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    expect(screen.queryByRole('menuitem', { name: 'Audit Log' })).not.toBeInTheDocument();
+
+    setAuthAccount({ ...visitor, roles: { roshka: 'owner' } });
+
+    expect(await screen.findByRole('menuitem', { name: 'Audit Log' })).toBeInTheDocument();
+  });
+
   it('hides the menu when signed out', () => {
     renderHeader();
 

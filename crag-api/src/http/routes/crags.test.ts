@@ -356,7 +356,7 @@ describe('crag routes', () => {
 
     await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
     const missingSector = await write().delete(
-      '/api/crags/roshka/sectors/00000000-0000-0000-0000-000000000000',
+      '/api/crags/roshka/sectors/00000000-0000-0000-0000-000000000000?version=1',
     );
     expect(missingSector.status).toBe(404);
   });

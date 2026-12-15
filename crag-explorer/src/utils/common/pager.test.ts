@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPagerItems } from './pager';
+import { buildPagerItems, recordNextCursor } from './pager';
 
 describe('buildPagerItems', () => {
   it('lists every page when there are 7 or fewer', () => {
@@ -36,5 +36,33 @@ describe('buildPagerItems', () => {
       'ellipsis',
       10,
     ]);
+  });
+});
+
+describe('recordNextCursor', () => {
+  it('adds the next page when a page returns a cursor', () => {
+    expect(recordNextCursor([null], 1, 'c2')).toEqual([null, 'c2']);
+    expect(recordNextCursor([null, 'c2'], 2, 'c3')).toEqual([null, 'c2', 'c3']);
+  });
+
+  it('keeps the same array when nothing changed', () => {
+    const cursors = [null, 'c2', 'c3'];
+    expect(recordNextCursor(cursors, 1, 'c2')).toBe(cursors);
+    expect(recordNextCursor(cursors, 2, 'c3')).toBe(cursors);
+    const last = [null, 'c2'];
+    expect(recordNextCursor(last, 2, null)).toBe(last);
+  });
+
+  it('keeps later pages when an earlier page returns the known cursor', () => {
+    expect(recordNextCursor([null, 'c2', 'c3', 'c4'], 1, 'c2')).toEqual([null, 'c2', 'c3', 'c4']);
+  });
+
+  it('forgets later pages when the next cursor changed', () => {
+    expect(recordNextCursor([null, 'c2', 'c3'], 1, 'new')).toEqual([null, 'new']);
+  });
+
+  it('forgets later pages when a page turns out to be the last', () => {
+    expect(recordNextCursor([null, 'c2', 'c3'], 2, null)).toEqual([null, 'c2']);
+    expect(recordNextCursor([null], 1, null)).toEqual([null]);
   });
 });

@@ -312,6 +312,35 @@ describe('App load', () => {
     expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add crag' })).not.toBeInTheDocument();
   });
+
+  it('opens the audit log for a crag owner, even with an empty catalog', async () => {
+    setAuthAccount({
+      uid: 'owner',
+      email: 'owner@example.com',
+      emailVerified: true,
+      superadmin: false,
+      roles: { [SAMPLE_CRAG_ID]: 'owner' },
+      getIdToken: async () => 'token',
+    });
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse([]));
+      if (url.startsWith('/api/audit?')) return Promise.resolve(jsonResponse({ entries: [], nextCursor: null }));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    renderApp('/admin/audit');
+
+    expect(await screen.findByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
+    expect(await screen.findByText('No entries match these filters.')).toBeInTheDocument();
+  });
+
+  it('hides the audit log from visitors who manage no crag', async () => {
+    mockIndexOk();
+    renderApp('/admin/audit');
+
+    expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Audit log' })).not.toBeInTheDocument();
+  });
 });
 
 describe('App network recovery', () => {

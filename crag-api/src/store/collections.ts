@@ -9,6 +9,8 @@ const CRAG_MEMBERS = 'crag_members';
 const AUDIT_LOG = 'audit_log';
 const DUPLICATE_SECTOR_NAMES =
   'Sector names must be unique within a crag, ignoring case. Resolve duplicate sector names and retry.';
+const DUPLICATE_ROUTE_IDS =
+  'Route ids must be unique across all sectors. Resolve duplicate route ids and retry.';
 
 export function cragsCol(db: Db) {
   return db.collection<CragDocument>(CRAGS);
@@ -54,13 +56,32 @@ export async function ensureIndexes(db: Db): Promise<void> {
     if (!isDuplicateKeyError(error)) throw error;
     throw Object.assign(new Error(DUPLICATE_SECTOR_NAMES), { cause: error });
   }
+  // A route id names one route across all crags, so other data can refer to it.
+  // Unique only between documents: request validation rejects a repeat in one sector.
+  try {
+    await sectorsCol(db).createIndex(
+      { 'routes.id': 1 },
+      {
+        unique: true,
+        partialFilterExpression: { 'routes.id': { $type: 'string' } },
+      },
+      undefined,
+    );
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    throw Object.assign(new Error(DUPLICATE_ROUTE_IDS), { cause: error });
+  }
   await membersCol(db).createIndex({ userId: 1 });
   await membersCol(db).createIndex({ cragId: 1, userId: 1 }, { unique: true }, undefined);
-  // Newest first, overall and by crag, actor, or target. _id breaks ties for the page cursor.
+  // Newest first, overall and by crag, actor, actor email, target, route
+  // sub-action, or route. _id breaks ties for the page cursor.
   await auditCol(db).createIndexes([
     { key: { ts: -1, _id: -1 } },
     { key: { cragId: 1, ts: -1, _id: -1 } },
     { key: { 'actor.uid': 1, ts: -1, _id: -1 } },
+    { key: { 'actor.email': 1, ts: -1, _id: -1 } },
     { key: { 'target.id': 1, ts: -1, _id: -1 } },
+    { key: { 'subChanges.action': 1, ts: -1, _id: -1 } },
+    { key: { 'subChanges.id': 1, ts: -1, _id: -1 } },
   ]);
 }

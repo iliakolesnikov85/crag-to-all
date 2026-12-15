@@ -15,6 +15,7 @@ import { useSectorEditor } from '../../hooks/useSectorEditor';
 import { useSectorMarkers, type SectorMarkerEdit } from '../../hooks/useSectorMarkers';
 import { useStaticOverlays } from '../../hooks/useStaticOverlays';
 import { CragData, type CragMapMarker, type LatLng, Sector } from '../../types';
+import { hasEditIdentity } from '../../utils/editors/editAccess';
 import {
   DRAFT_MARKER_KEY,
   DRAFT_SECTOR_ID,
@@ -93,10 +94,10 @@ const MapWidget: React.FC<MapWidgetProps> = ({
     map,
     sectors: cragData.sectors,
     saveSector: (sector, patch) => {
-      if (!sector.id || typeof sector.version !== 'number') {
+      if (!hasEditIdentity(sector)) {
         return Promise.reject(new Error('This sector cannot be saved because it has no id or version.'));
       }
-      return patchSector.mutateAsync({ sectorId: sector.id, version: sector.version, patch });
+      return patchSector.mutateAsync({ base: sector, patch });
     },
     createSector: async (input, topo) => {
       const images = topo ? [await uploadCragImage(crag.id, topo)] : undefined;
@@ -118,7 +119,8 @@ const MapWidget: React.FC<MapWidgetProps> = ({
       if (typeof cragData.version !== 'number') {
         return Promise.reject(new Error('This crag cannot be saved because it has no version.'));
       }
-      return patchCrag.mutateAsync({ version: cragData.version, markers: next }).then((saved) => {
+      const base = { ...cragData, version: cragData.version };
+      return patchCrag.mutateAsync({ base, patch: { markers: next } }).then((saved) => {
         if (!saved.markers) {
           throw new Error('Marker save returned an unexpected response');
         }

@@ -11,7 +11,12 @@ import SectorView from '../../components/sectors/SectorView';
 import { confirm } from '../../context/ConfirmContext';
 import { useCrag } from '../../context/CragContext';
 import { Image, Route, Sector, type LatLng, type LinePoint } from '../../types';
-import { PERMISSION_MESSAGE, type EditableSector } from '../../utils/editors/editAccess';
+import {
+  EDIT_MISSING_VERSION_MESSAGE,
+  PERMISSION_MESSAGE,
+  hasEditIdentity,
+  type EditableSector,
+} from '../../utils/editors/editAccess';
 import { moveRouteOnImage, removeRouteFromImage, setRouteLineOnImage } from '../../utils/routes/routeOrder';
 import { moveTopoImage, removeTopoImage } from '../../utils/media/topoImages';
 import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
@@ -19,6 +24,7 @@ import { setMapCenter } from '../../utils/map';
 import useDetailsEditors from '../../components/editors/useDetailsEditors';
 
 const DELETE_MISSING_ID_MESSAGE = 'This sector cannot be deleted because it has no id.';
+const ROUTE_GONE_MESSAGE = 'Someone else deleted this route, so the line was not saved.';
 
 interface SectorPageProps {
   sectors: Sector[];
@@ -29,10 +35,6 @@ type RouteDrawState = {
   route: Route;
   imageFile: string;
 };
-
-function rememberVersion(setVersion: (version: number) => void, saved: Sector) {
-  if (typeof saved.version === 'number') setVersion(saved.version);
-}
 
 function indexOfDrawnRoute(routes: readonly Route[], draw: RouteDrawState): number {
   const current = routes[draw.index];
@@ -49,7 +51,6 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
   const [routesOpen, setRoutesOpen] = useState(false);
   const [drawImageFile, setDrawImageFile] = useState<string | null>(null);
   const [routesSectorId, setRoutesSectorId] = useState<string | null>(null);
-  const [routesVersion, setRoutesVersion] = useState<number | null>(null);
   const [routeDraw, setRouteDraw] = useState<RouteDrawState | null>(null);
   const [routeListError, setRouteListError] = useState<string | null>(null);
   const [routeDrawError, setRouteDrawError] = useState<string | null>(null);
@@ -73,7 +74,6 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
       }
     },
     onRouteSaved: (saved, route, mode) => {
-      if (routesSectorId === saved.id) rememberVersion(setRoutesVersion, saved);
       if (mode !== 'add' || !drawImageFile) return;
       const index = saved.routes.findIndex((item) => item.id === route.id);
       const savedRoute = index >= 0 ? saved.routes[index] : undefined;
@@ -90,7 +90,6 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     setRoutesOpen(false);
     setDrawImageFile(null);
     setRoutesSectorId(null);
-    setRoutesVersion(null);
     setRouteDraw(null);
     setRouteListError(null);
     setRouteDrawError(null);
@@ -133,9 +132,14 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     });
     if (!confirmed) return;
 
+    if (typeof sector.version !== 'number') {
+      setHeaderError(EDIT_MISSING_VERSION_MESSAGE);
+      return;
+    }
+
     setHeaderError(null);
     try {
-      await deleteSectorMutation.mutateAsync(sector.id);
+      await deleteSectorMutation.mutateAsync({ sectorId: sector.id, version: sector.version });
       navigate(getUrl('/routes'));
     } catch (error) {
       console.error('Failed to delete sector:', error);
@@ -157,16 +161,16 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     setAddingTopo(true);
   };
 
-  const captureRouteBaseline = (): boolean => {
+  /** Ties the route list and line drawing to this sector. Each save starts from the sector on screen. */
+  const startRouteSession = (): boolean => {
     const target = requireEditable();
     if (!target) return false;
     setRoutesSectorId(target.id);
-    setRoutesVersion(target.version);
     return true;
   };
 
   const openRoutes = () => {
-    if (!captureRouteBaseline()) return;
+    if (!startRouteSession()) return;
     setDrawImageFile(null);
     setRouteListError(null);
     setRoutesOpen(true);
@@ -174,7 +178,7 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
 
   const openDrawLines = (imageIndex: number) => {
     const imageFile = sector?.images[imageIndex]?.imageFile;
-    if (!imageFile || !captureRouteBaseline()) return;
+    if (!imageFile || !startRouteSession()) return;
     setDrawImageFile(imageFile);
     setRouteListError(null);
     setRouteDrawError(null);
@@ -188,18 +192,18 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
   };
 
   const openListedRoute = (index: number) => {
-    if (!sector || routesVersion === null) return;
-    editors.openRoute(sector, index, routesVersion);
+    if (!sector) return;
+    editors.openRoute(sector, index);
   };
 
   const openNewRoute = () => {
-    if (!sector || routesVersion === null) return;
-    editors.openNewRoute(sector, routesVersion);
+    if (!sector) return;
+    editors.openNewRoute(sector);
   };
 
   const openRedraw = (imageFile: string, index: number) => {
     const route = sector?.routes[index];
-    if (!route || !captureRouteBaseline()) return;
+    if (!route || !startRouteSession()) return;
     setRouteDrawError(null);
     setRouteDraw({ index, route, imageFile });
   };
@@ -209,11 +213,13 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     clearRouteSession();
   };
 
+  /** Saves `routes`, made from `base`, the sector on screen. */
   const saveRoutes = async (
+    base: Sector,
     routes: Route[],
     target: 'list' | 'line',
   ): Promise<Sector | null> => {
-    if (!sector?.id || routesVersion === null || saving) return null;
+    if (!hasEditIdentity(base) || saving) return null;
     const setRouteError = target === 'list' ? setRouteListError : setRouteDrawError;
     if (!canEdit) {
       setRouteError(PERMISSION_MESSAGE);
@@ -221,12 +227,7 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     }
     setRouteError(null);
     try {
-      const saved = await editors.savePatch({
-        sectorId: sector.id,
-        version: routesVersion,
-        patch: { routes },
-      });
-      rememberVersion(setRoutesVersion, saved);
+      const saved = await editors.savePatch({ base, patch: { routes } });
       if (target === 'line') setRouteDraw(null);
       return saved;
     } catch (error) {
@@ -238,15 +239,9 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
   };
 
   const handleDeleteRoute = async (index: number) => {
-    if (!sector || routesVersion === null || saving) return;
-    const saved = await editors.deleteRoute({
-      sector,
-      index,
-      version: routesVersion,
-      onError: setRouteListError,
-    });
-    if (!saved) return;
-    rememberVersion(setRoutesVersion, saved);
+    const routeId = sector?.routes[index]?.id;
+    if (!sector || !routeId || saving) return;
+    await editors.deleteRoute({ sector, routeId, onError: setRouteListError });
   };
 
   const handleRemoveFromImage = async (index: number) => {
@@ -262,7 +257,7 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     if (!confirmed) return;
     const routes = removeRouteFromImage(sector.routes, index, drawImageFile);
     if (!routes) return;
-    await saveRoutes(routes, 'list');
+    await saveRoutes(sector, routes, 'list');
   };
 
   const openDrawFromList = (index: number) => {
@@ -275,22 +270,20 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
 
   const handleSaveRouteLine = async (line: LinePoint[]) => {
     if (!sector || !routeDraw) return;
-    const located = indexOfDrawnRoute(sector.routes, routeDraw);
-    const routes = located >= 0 ? sector.routes : [...sector.routes, routeDraw.route];
-    const index = located >= 0 ? located : routes.length - 1;
-    const next = setRouteLineOnImage(routes, index, routeDraw.imageFile, line);
+    // The route comes from the sector, so it is missing only when someone deleted it.
+    const index = indexOfDrawnRoute(sector.routes, routeDraw);
+    if (index < 0) {
+      setRouteDrawError(ROUTE_GONE_MESSAGE);
+      return;
+    }
+    const next = setRouteLineOnImage(sector.routes, index, routeDraw.imageFile, line);
     if (!next) return;
-    await saveRoutes(next, 'line');
+    await saveRoutes(sector, next, 'line');
   };
 
   const requireTopoEditable = (): EditableSector | null => {
     if (saving) return null;
     return requireEditable();
-  };
-
-  const rememberSavedSector = (targetId: string, saved: Sector) => {
-    if (routesSectorId === targetId) rememberVersion(setRoutesVersion, saved);
-    editors.noteSaved(saved);
   };
 
   const handleAddTopo = async (file: File, geo: LatLng | null) => {
@@ -304,11 +297,10 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
       const images = [...target.images, { imageFile: uploaded.imageFile }];
       const moveToPhoto = target.images.length === 0 && geo != null;
       const saved = await editors.savePatch({
-        sectorId: target.id,
-        version: target.version,
+        base: target,
         patch: moveToPhoto ? { images, geo } : { images },
       });
-      rememberSavedSector(target.id, saved);
+      editors.noteSaved(saved);
       setAddingTopo(false);
       setAddTopoSectorId(null);
     } catch (error) {
@@ -325,11 +317,10 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     setHeaderError(null);
     try {
       const saved = await editors.savePatch({
-        sectorId: target.id,
-        version: target.version,
+        base: target,
         patch: { images },
       });
-      rememberSavedSector(target.id, saved);
+      editors.noteSaved(saved);
     } catch (error) {
       console.error('Failed to update topo images:', error);
       setHeaderError(error instanceof Error ? error.message : 'Failed to update topo images');
@@ -383,11 +374,10 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     setHeaderError(null);
     try {
       const saved = await editors.savePatch({
-        sectorId: target.id,
-        version: target.version,
+        base: target,
         patch: { routes: next },
       });
-      rememberSavedSector(target.id, saved);
+      editors.noteSaved(saved);
     } catch (error) {
       console.error('Failed to remove route from topo image:', error);
       setHeaderError(error instanceof Error ? error.message : 'Failed to remove route from topo image');
@@ -412,11 +402,10 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     setHeaderError(null);
     try {
       const saved = await editors.savePatch({
-        sectorId: target.id,
-        version: target.version,
+        base: target,
         patch: { routes: next },
       });
-      rememberSavedSector(target.id, saved);
+      editors.noteSaved(saved);
     } catch (error) {
       console.error('Failed to move route:', error);
       setHeaderError(error instanceof Error ? error.message : 'Failed to move route');

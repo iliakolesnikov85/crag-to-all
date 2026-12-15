@@ -5,7 +5,14 @@ import { addSector, deleteSector, patchSector, replaceSector, requireWritableCra
 import type { IdTokenVerifier } from '../../types';
 import { asyncHandler } from '../errors';
 import { bearerAuth, requireCragAccess } from '../middleware';
-import { parseCragId, parseReplaceSector, parseSectorId, parseSectorPatch, parseSectorWrite } from '../validate';
+import {
+  parseCragId,
+  parseReplaceSector,
+  parseSectorDeleteVersion,
+  parseSectorId,
+  parseSectorPatch,
+  parseSectorWrite,
+} from '../validate';
 
 /** Sector add, replace, patch, and delete on a crag the caller may change. */
 export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
@@ -77,7 +84,8 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
       const sectorId = parseSectorId(req.params.sectorId);
-      const deleted = await deleteSector(db, cragId, sectorId);
+      const version = parseSectorDeleteVersion(req.query);
+      const deleted = await deleteSector(db, cragId, sectorId, version);
       await recordAudit(db, req, res, {
         action: 'sector.delete',
         cragId,

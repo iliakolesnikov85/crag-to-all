@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type * as L from 'leaflet';
+import { EditConflictError } from '../api/saveWithRebase';
 import type { LatLng, Sector } from '../types';
 import {
   DRAFT_SECTOR_ID,
@@ -35,6 +36,7 @@ export interface NewSectorInput {
 export interface UseSectorEditorOptions {
   map: L.Map | null;
   sectors: readonly Sector[];
+  /** Saves `patch`, made from `sector`: the sector when the edit started. */
   saveSector(sector: Sector, patch: SectorEditPatch): Promise<Sector>;
   createSector(input: NewSectorInput, topo: File | null): Promise<Sector>;
   onSaved?(sector: Sector): void;
@@ -67,6 +69,9 @@ export interface SectorEditor {
 export function useSectorEditor(options: UseSectorEditorOptions): SectorEditor {
   const [state, setState] = useState<SectorEditState | null>(null);
   const stateRef = useRef<SectorEditState | null>(null);
+  // The sector when its edit started, so a change someone else saves meanwhile
+  // merges in. Null after a reported conflict: the next save goes over theirs.
+  const baseRef = useRef<Sector | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -93,9 +98,10 @@ export function useSectorEditor(options: UseSectorEditorOptions): SectorEditor {
       if (edit.isNew) {
         saved = await optionsRef.current.createSector({ name, geo }, edit.topoFile);
       } else {
-        const sector = optionsRef.current.sectors.find((item) => item.id === edit.target);
-        if (!sector) throw new Error('This sector is no longer on the map.');
-        saved = await optionsRef.current.saveSector(sector, patch);
+        const current = optionsRef.current.sectors.find((item) => item.id === edit.target);
+        if (!current) throw new Error('This sector is no longer on the map.');
+        const base = baseRef.current?.id === edit.target ? baseRef.current : current;
+        saved = await optionsRef.current.saveSector(base, patch);
       }
       if (stateRef.current?.target !== edit.target) return;
       dispatch({ type: 'saveSucceeded' });
@@ -104,6 +110,7 @@ export function useSectorEditor(options: UseSectorEditorOptions): SectorEditor {
     } catch (error) {
       console.error('Failed to save sector:', error);
       if (stateRef.current?.target !== edit.target) return;
+      if (error instanceof EditConflictError) baseRef.current = null;
       dispatch({ type: 'saveFailed', message: saveErrorMessage(error) });
     }
   }, [dispatch]);
@@ -112,7 +119,9 @@ export function useSectorEditor(options: UseSectorEditorOptions): SectorEditor {
     state,
     startEdit(sector) {
       if (!sector.id || !sector.geo || typeof sector.version !== 'number') return;
-      dispatch({ type: 'start', target: sector.id, geo: sector.geo, name: sector.name, isNew: false });
+      const before = stateRef.current;
+      const after = dispatch({ type: 'start', target: sector.id, geo: sector.geo, name: sector.name, isNew: false });
+      if (after !== before) baseRef.current = sector;
     },
     startDraft(geo) {
       dispatch({ type: 'start', target: DRAFT_SECTOR_ID, geo, name: '', isNew: true });

@@ -3,11 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   createCrag,
   deleteCrag,
+  listCrags,
   patchCragSettings,
   type CragCreateInput,
   type CragSettingsPatch,
 } from '../api/client';
 import { queryKeys } from '../api/queryClient';
+import { EditConflictError, saveWithRebase } from '../api/saveWithRebase';
 import { useCragsQuery } from '../api/useCragsQuery';
 import { useAuthSession } from '../auth/useAuthSession';
 import Button from '../components/ui/Button';
@@ -15,6 +17,7 @@ import CragManageModal from '../components/editors/CragManageModal';
 import { confirm } from '../context/ConfirmContext';
 import { usePageHead } from '../hooks/usePageHead';
 import type { Crag } from '../types';
+import { rebaseCragSettings, type CragSettingsBase } from '../utils/editors/rebase';
 import NotFound from './NotFound';
 import './CragManagePage.scss';
 
@@ -26,6 +29,11 @@ const PAGE_HEAD = {
 type Editor =
   | { mode: 'create' }
   | { mode: 'edit'; crag: Crag };
+
+/** The settings a save of `crag` starts from. */
+function settingsBase(crag: Crag, version: number): CragSettingsBase & { version: number } {
+  return { name: crag.cragName, published: crag.published, country: crag.country, version };
+}
 
 function errorText(error: unknown, fallback: string): string | null {
   if (!error) return null;
@@ -47,6 +55,8 @@ const CragManagePage: React.FC = () => {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [editorSession, setEditorSession] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Set when a save reported a conflict: the next save puts these settings over the other change.
+  const [overwrite, setOverwrite] = useState(false);
 
   const refreshCrag = async (cragId?: string) => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.cragsAll });
@@ -67,15 +77,34 @@ const CragManagePage: React.FC = () => {
   });
 
   const saveEdit = useMutation({
-    mutationFn: (input: { cragId: string; version: number; patch: CragSettingsPatch }) => (
-      patchCragSettings(input.cragId, input.version, input.patch)
+    mutationFn: (input: {
+      cragId: string;
+      base: CragSettingsBase & { version: number };
+      patch: CragSettingsPatch;
+      overwrite: boolean;
+    }) => (
+      saveWithRebase({
+        base: input.base,
+        patch: input.patch,
+        overwrite: input.overwrite,
+        send: (version, patch) => patchCragSettings(input.cragId, version, patch),
+        fetchLatest: async () => {
+          const latest = (await listCrags()).find((crag) => crag.id === input.cragId);
+          return latest && typeof latest.version === 'number' ? settingsBase(latest, latest.version) : null;
+        },
+        rebase: rebaseCragSettings,
+        goneMessage: 'Someone else deleted this crag, so your change was not saved.',
+      })
     ),
     onSuccess: async (_saved, input) => {
       await refreshCrag(input.cragId);
       setEditor(null);
     },
-    onError: (error) => {
+    onError: async (error, input) => {
       console.error('Failed to save crag:', error);
+      if (!(error instanceof EditConflictError)) return;
+      setOverwrite(true);
+      await refreshCrag(input.cragId);
     },
   });
 
@@ -98,6 +127,7 @@ const CragManagePage: React.FC = () => {
     saveCreate.reset();
     saveEdit.reset();
     setActionError(null);
+    setOverwrite(false);
     setEditorSession((value) => value + 1);
     setEditor(next);
   };
@@ -139,7 +169,7 @@ const CragManagePage: React.FC = () => {
       && patch.country === undefined
     ) return;
     setActionError(null);
-    saveEdit.mutate({ cragId: crag.id, version: crag.version, patch });
+    saveEdit.mutate({ cragId: crag.id, base: settingsBase(crag, crag.version), patch, overwrite });
   };
 
   const modalError = editor?.mode === 'create'

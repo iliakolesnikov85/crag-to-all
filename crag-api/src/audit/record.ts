@@ -12,6 +12,7 @@ import { currentRequestContext, logError } from '../log/logger';
 import { insertAuditEntry } from '../store';
 import type { AuthCaller } from '../types';
 import { byteSize, capAuditValue, diffForAudit, isFields } from './diff';
+import { subChangesFromDiff, subChangesFromState } from './subChanges';
 
 /** Larger entries keep field names and replace values with their sizes, so `audit_log` stays small. */
 const MAX_AUDIT_ENTRY_BYTES = 256 * 1024;
@@ -66,7 +67,8 @@ function capSnapshotFields(snapshot: unknown, maxBytes?: number): unknown {
  * `MAX_AUDIT_ENTRY_BYTES`. Field names always stay. Changes keep only names
  * and sizes, which fit: a sector holds a few dozen routes at most, and a crag
  * at most `MAX_CRAG_IMAGES` photos. A snapshot keeps its small fields when
- * they fit, and otherwise only the names and sizes of its fields.
+ * they fit, and otherwise only the names and sizes of its fields. Sub-changes
+ * stay whole: they hold only route ids and names, and the filters need them.
  */
 function fitEntry(entry: AuditEntry): AuditEntry {
   if (byteSize(entry) <= MAX_AUDIT_ENTRY_BYTES) return entry;
@@ -91,10 +93,14 @@ function buildEntry(caller: AuthCaller, input: AuditInput, requestId: string | u
   const versionAfter = versionOf(after);
   const hasVersions = versionBefore !== undefined || versionAfter !== undefined;
   const snapshot = before && after ? undefined : (after ?? before);
+  const changes = before && after ? diffForAudit(before, after) : undefined;
+  const subChanges = changes ? subChangesFromDiff(changes) : subChangesFromState(action, snapshot);
+  // Lowercase, so the email filter matches it exactly and uses its index.
+  const email = caller.email?.toLowerCase() ?? null;
   return {
     ts: new Date(),
     action,
-    actor: { type: 'user', uid: caller.uid, email: caller.email, superadmin: caller.superadmin },
+    actor: { type: 'user', uid: caller.uid, email, superadmin: caller.superadmin },
     ...(cragId ? { cragId } : {}),
     target,
     ...(hasVersions ? {
@@ -103,7 +109,8 @@ function buildEntry(caller: AuthCaller, input: AuditInput, requestId: string | u
         ...(versionAfter !== undefined ? { after: versionAfter } : {}),
       },
     } : {}),
-    ...(before && after ? { changes: diffForAudit(before, after) } : {}),
+    ...(changes ? { changes } : {}),
+    ...(subChanges.length > 0 ? { subChanges } : {}),
     ...(snapshot ? { snapshot } : {}),
     ...(meta ? { meta } : {}),
     ...(requestId ? { requestId } : {}),
