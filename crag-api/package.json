@@ -13,7 +13,10 @@
     "list-backups": "tsx scripts/mongo-backup.ts list",
     "restore-crag": "tsx scripts/mongo-backup.ts restore-crag",
     "restore-mongo": "tsx scripts/mongo-backup.ts restore-all",
-    "sync-tiles": "tsx scripts/sync-opentopo-tiles.ts"
+    "sync-tiles": "tsx scripts/sync-opentopo-tiles.ts",
+    "sync-tiles:dev-local": "tsx scripts/sync-opentopo-tiles.ts --dev-local",
+    "sync-pdfs": "tsx scripts/sync-guide-pdfs.ts",
+    "sync-pdfs:dev-local": "tsx scripts/sync-guide-pdfs.ts --dev-local"
   },
   "engines": {
     "node": ">=24"

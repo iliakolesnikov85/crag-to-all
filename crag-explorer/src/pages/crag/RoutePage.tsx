@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { routesOnTopo } from '@crag-to-all/shared-crag';
 import { useCanEditCrag } from '../../auth/useAuthSession';
 import RoutePageOptionsMenu from '../../components/routes/RoutePageOptionsMenu';
-import SectorView from '../../components/sectors/SectorView';
+import RouteRating from '../../components/routes/RouteRating';
+import RouteTags from '../../components/sectors/RouteTags';
+import SectorProperties from '../../components/sectors/SectorProperties';
+import ZoomableTopo from '../../components/sectors/ZoomableTopo';
 import { useCrag } from '../../context/CragContext';
 import { Route, Sector } from '../../types';
+import { routePath, sectorPath } from '../../utils/routes/routePaths';
 import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
-import { setMapCenter } from '../../utils/map';
 import useDetailsEditors from '../../components/editors/useDetailsEditors';
+import './RoutePage.scss';
 
 interface RoutePageProps {
   sectors: Sector[];
@@ -34,15 +39,14 @@ const RoutePage: React.FC<RoutePageProps> = ({ sectors }) => {
     onNotice: setHeaderError,
     onRouteSaved: (saved, savedRoute) => {
       if (savedRoute.name.toLowerCase() === requestedRoute) return;
-      navigate(
-        getUrl(
-          `/sector/${encodeURIComponent(saved.name.toLowerCase())}/${encodeURIComponent(savedRoute.name.toLowerCase())}`,
-        ),
-        { replace: true },
-      );
+      navigate(getUrl(routePath(saved.name, savedRoute.name)), { replace: true });
     },
   });
   const canEdit = useCanEditCrag(crag);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const openEdit = () => {
     if (!sector || !route) return;
@@ -58,43 +62,58 @@ const RoutePage: React.FC<RoutePageProps> = ({ sectors }) => {
     if (!routeId) return;
     const saved = await editors.deleteRoute({ sector, routeId });
     if (!saved) return;
-    navigate(getUrl(`/sector/${encodeURIComponent(sector.name.toLowerCase())}`));
+    navigate(getUrl(sectorPath(sector.name)));
   };
 
   if (!sector) return <div className="page">Sector not found.</div>;
   if (!route) return <div className="page">Route not found.</div>;
 
+  const topos = sector.images.filter(({ imageFile }) =>
+    route.images.some((image) => image.imageFile === imageFile),
+  );
+
   return (
     <div className="page">
-      <SectorView
-        cragId={crag.id}
-        sector={sector}
-        route={route}
-        getImageUrl={getCragImageUrl}
-        headerActions={
-          canEdit ? (
+      <div className="route-page">
+        <div className="page-header">
+          <h2>{route.name}</h2>
+          {canEdit ? (
             <RoutePageOptionsMenu
               disabled={editors.saving}
               onEdit={openEdit}
               onDelete={() => void handleDelete()}
             />
-          ) : undefined
-        }
-        headerAlert={headerError}
-        createLink={(to: string, children: React.ReactNode, title?: string) => (
-          <Link
-            className="link"
-            to={getUrl(to)}
-            title={title}
-            onClick={() => {
-              if (to !== '/map') return;
-              if (sector?.geo) setMapCenter(crag.id, [sector?.geo.lat, sector?.geo.lon], 17);
-            }}
-          >
-            {children}
-          </Link>
-        )}
-      />
+          ) : null}
+          {headerError ? <p className="page-header__alert" role="alert">{headerError}</p> : null}
+        </div>
+        <div className="sector-link">
+          Sector: <Link className="link" to={getUrl(sectorPath(sector.name))}>{sector.name}</Link>
+        </div>
+        <SectorProperties sector={sector} />
+        <div className="route-info">
+          <div className="route-info-header">
+            {route.grade && <div className="route-grade">Grade: {route.grade}</div>}
+            <RouteRating rating={route.rating} ratingVotes={route.ratingVotes} />
+          </div>
+          {route.description && <div className="route-desc">{route.description}</div>}
+          {typeof route.height === 'number' ? <div className="route-height">Height: {route.height} m</div> : null}
+          <RouteTags sectorName={sector.name} route={route} />
+        </div>
+        <div className="topos-list">
+          {topos.map(({ imageFile }, index) => (
+            <ZoomableTopo
+              key={`${index}:${imageFile}`}
+              src={getCragImageUrl(crag.id, imageFile)}
+              number={index + 1}
+              count={topos.length}
+              lines={routesOnTopo(sector.routes, imageFile).map((item) => ({
+                line: item.line,
+                highlighted: item.route.id === route.id,
+              }))}
+            />
+          ))}
+        </div>
+      </div>
       {editors.dialogs}
     </div>
   );

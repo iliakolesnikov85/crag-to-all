@@ -1,6 +1,7 @@
 import {
   cragGalleryImagePath,
   cragGalleryThumbPath,
+  cragGuidePdfPath,
   cragStoragePath,
   DEFAULT_STORAGE_BUCKET,
   FIREBASE_STORAGE_ORIGIN,
@@ -43,7 +44,7 @@ export function getFirebaseStorageUrl(filePath: string): string {
  * @returns The Firebase Storage URL for the guide PDF
  */
 export function getCragGuideUrl(cragId: string): string {
-  return getFirebaseStorageUrl(cragStoragePath(cragId, `${cragId}-guide.pdf`));
+  return getFirebaseStorageUrl(cragGuidePdfPath(cragId));
 }
 
 /**

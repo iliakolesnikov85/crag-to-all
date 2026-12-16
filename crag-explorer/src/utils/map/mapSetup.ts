@@ -2,11 +2,26 @@
 
 import * as L from 'leaflet';
 import { computeCragBounds } from '@crag-to-all/shared-crag';
-import { CragData } from '../../types';
+import { CragData, type LatLng } from '../../types';
 import {
   createCachedOpenTopoLayer,
   getCachedOpenTopoTilePack,
 } from '../offline';
+
+const ESRI_SATELLITE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+/** Outdoor topo tiles: contours, hillshade, peaks, trails, natural features (OSM + SRTM). */
+const OPEN_TOPO_MAP_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+/** Official maps.gov.ge orthophoto tiles (direct; no api_key). */
+const MAPS_GOV_GE_URL =
+  'https://nt0.napr.gov.ge/NGCache?x={x}&y={y}&z={z}&l=ORTHO_GEORGIA_4';
+
+const DEFAULT_CENTER: [number, number] = [42.5, 44.8];
+const DEFAULT_ZOOM = 14;
+/** Zoom when a link opens the map on one sector. */
+const SECTOR_ZOOM = 17;
+
+const mapViewByCragId = new Map<string, SavedMapView>();
 
 interface SavedMapView {
   center: [number, number];
@@ -20,19 +35,6 @@ interface MapBaseLayerOption {
   /** True when this layer can render from the local offline pack. */
   offlineReady?: boolean;
 }
-
-const ESRI_SATELLITE_URL =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-/** Outdoor topo tiles: contours, hillshade, peaks, trails, natural features (OSM + SRTM). */
-const OPEN_TOPO_MAP_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
-/** Official maps.gov.ge orthophoto tiles (direct; no api_key). */
-const MAPS_GOV_GE_URL =
-  'https://nt0.napr.gov.ge/NGCache?x={x}&y={y}&z={z}&l=ORTHO_GEORGIA_4';
-
-const DEFAULT_CENTER: [number, number] = [42.5, 44.8];
-const DEFAULT_ZOOM = 14;
-
-const mapViewByCragId = new Map<string, SavedMapView>();
 
 function createOpenTopoLayer() {
   return L.tileLayer(OPEN_TOPO_MAP_URL, {
@@ -125,6 +127,11 @@ export function setMapCenter(
     center,
     zoom: preferredZoom,
   });
+}
+
+/** Open the crag's map on one sector the next time it is shown. */
+export function focusSectorOnMap(cragId: string, geo: LatLng): void {
+  setMapCenter(cragId, [geo.lat, geo.lon], SECTOR_ZOOM);
 }
 
 /** Fit the map to the crag's default bounds (or a fallback center). */

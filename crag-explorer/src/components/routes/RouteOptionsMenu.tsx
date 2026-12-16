@@ -8,10 +8,10 @@ interface RouteOptionsMenuProps {
   count: number;
   disabled?: boolean;
   onEditDetails: () => void;
-  onRedraw?: () => void;
-  onRemoveFromTopo?: () => void;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
+  onRedraw: () => void;
+  onRemoveFromTopo: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
 }
 
 function RouteOptionsMenu({
@@ -25,22 +25,18 @@ function RouteOptionsMenu({
   onMoveUp,
   onMoveDown,
 }: RouteOptionsMenuProps) {
-  const moveItems = onMoveUp && onMoveDown
-    ? [
-      index > 0 ? { label: 'Move route up', onSelect: onMoveUp } : null,
-      index < count - 1 ? { label: 'Move route down', onSelect: onMoveDown } : null,
-    ].filter((item) => item !== null)
-    : [];
+  const moveItems = [
+    index > 0 ? { label: 'Move route up', onSelect: onMoveUp } : null,
+    index < count - 1 ? { label: 'Move route down', onSelect: onMoveDown } : null,
+  ].filter((item) => item !== null);
   return (
     <OptionsMenu
       label={`Options for ${routeName}`}
       disabled={disabled}
       items={[
         { label: 'Edit route details', onSelect: onEditDetails },
-        ...(onRedraw ? [{ label: 'Redraw route', onSelect: onRedraw }] : []),
-        ...(onRemoveFromTopo
-          ? [{ label: 'Remove from topo image', onSelect: onRemoveFromTopo, separatorBefore: true }]
-          : []),
+        { label: 'Redraw route', onSelect: onRedraw },
+        { label: 'Remove from topo image', onSelect: onRemoveFromTopo, separatorBefore: true },
         ...moveItems.map((item, itemIndex) =>
           itemIndex === 0 ? { ...item, separatorBefore: true } : item,
         ),

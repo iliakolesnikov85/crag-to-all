@@ -1,0 +1,30 @@
+.sector-properties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 1rem;
+
+  .sector-property {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #666;
+    font-size: 14px;
+  }
+
+  .sector-property .icon {
+    display: inline-flex;
+    align-items: center;
+    font-size: 16px;
+    color: #666;
+
+    svg {
+      width: 1em;
+      height: 1em;
+    }
+  }
+
+  .sector-property .value {
+    font-weight: 500;
+  }
+}

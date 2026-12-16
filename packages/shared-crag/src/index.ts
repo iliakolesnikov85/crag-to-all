@@ -13,6 +13,7 @@ export * from './map/geo';
 export * from './map/gpx';
 export * from './routes/routeStats';
 export * from './routes/line';
+export * from './routes/topoRoutes';
 export * from './seo/homepageSeo';
 export * from './seo/headTags';
 export * from './seo/sitemap';

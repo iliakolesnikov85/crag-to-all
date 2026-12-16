@@ -1,3 +1,4 @@
+import { routesOnTopo } from '@crag-to-all/shared-crag';
 import type { LinePoint, Route } from '../../types';
 
 function imageRouteIndex(route: Route, imageFile: string): number | undefined {
@@ -30,14 +31,7 @@ function moveRouteOnImage(
   index: number,
   direction: -1 | 1,
 ): Route[] | null {
-  const ordered = routes
-    .map((route, sourceIndex) => ({
-      sourceIndex,
-      routeIndex: imageRouteIndex(route, imageFile),
-    }))
-    .filter((item): item is { sourceIndex: number; routeIndex: number } => item.routeIndex !== undefined)
-    .sort((a, b) => a.routeIndex - b.routeIndex || a.sourceIndex - b.sourceIndex);
-
+  const ordered = routesOnTopo(routes, imageFile);
   const target = index + direction;
   if (index < 0 || index >= ordered.length || target < 0 || target >= ordered.length) return null;
 

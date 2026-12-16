@@ -12,6 +12,11 @@ export function opentopoPackPath(cragId: string): string {
   return cragStoragePath(cragId, 'tiles', 'opentopo', 'pack.zip');
 }
 
+/** Storage object path of a crag's PDF guide: `crags/<cragId>/<cragId>-guide.pdf`. */
+export function cragGuidePdfPath(cragId: string): string {
+  return cragStoragePath(cragId, `${cragId}-guide.pdf`);
+}
+
 /** Storage object path of a full-size gallery photo: `crags/<cragId>/images/<imageFile>`. */
 export function cragGalleryImagePath(cragId: string, imageFile: string): string {
   return cragStoragePath(cragId, GALLERY_FOLDER, imageFile);

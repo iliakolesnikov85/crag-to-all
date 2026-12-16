@@ -93,13 +93,30 @@ Without `--yes`, a restore prints the counts in the file and in the database, an
 ```bash
 npm run sync-tiles                    # every explorer crag, published or hidden
 npm run sync-tiles -- --crag roshka   # one explorer crag
+npm run sync-tiles:dev-local [-- --crag roshka]   # local MongoDB and the emulators
 ```
 
 It needs the same settings as the backup: `MONGODB_URI`, `MONGODB_DB`, and a service account that can write to the bucket. `FIREBASE_USE_EMULATOR=true` writes to the Storage emulator. The zips and the metadata must land in the same environment. The script prints the bucket and the database before it starts, so check both.
 
+`sync-tiles:dev-local` passes `--dev-local`, like the pipeline extract: it always uses `mongodb://127.0.0.1:27017`, database `crag-to-all`, and the Storage emulator (`npm run emulator:start` from the repo root), ignores `MONGODB_URI` and `MONGODB_DB`, and needs no service account.
+
 For each explorer crag, it builds `crags/<id>/tiles/opentopo/pack.zip` from OpenTopoMap and saves the pack metadata as `opentopoTilePack` on the crag. Extracted crags are left to the pipeline extract. A crag with no coordinates is skipped. A crag whose pack still covers its coordinates, and whose zip in the bucket has the size the metadata records, is left alone. A missing zip, or one of another size, is rebuilt even when the metadata is current. After each tile that arrives, the sync waits as long as that tile took, so it asks OpenTopoMap for tiles half as fast as it could and a pack takes about twice as long. A tile that OpenTopoMap answers with 404 or 410 does not exist, and the pack leaves it out. Any other error, 403 and 408 included, is retried, and a tile that still fails after its retries fails the crag, so a pack with missing tiles is never saved. Each retry waits twice as long as the one before (1.5 s, 3 s, 6 s), and at least as long as OpenTopoMap's `Retry-After`. A `Retry-After` over a minute fails the tile at once. If OpenTopoMap delivers no tile for 3 crags in a row, the run stops and reports the rest as not tried, so an outage ends the run in minutes instead of at the job timeout. A crag that got tiles before one failed does not count toward the 3, so crags with one bad tile do not block the crags after them. The zip is uploaded before the metadata. Saving the metadata does not change the crag's `version` or `updatedAt`, so an open editor gets no version conflict. The content hash covers the pack, so saved offline copies still pick up new tiles. If one crag fails, the others still run, and the run exits with an error that lists the crags that failed.
 
 [`.github/workflows/opentopo-tiles.yml`](../.github/workflows/opentopo-tiles.yml) runs it every day at 23:00 UTC, and also on demand with an optional crag id. It reads the `pre-prod` secrets `MONGODB_URI`, `MONGODB_DB`, and `TILES_SERVICE_ACCOUNT_KEY` (Storage Object Admin on `crag-to-all`).
+
+## PDF guides
+
+```bash
+npm run sync-pdfs                    # every explorer crag, published or hidden
+npm run sync-pdfs -- --crag roshka   # one explorer crag
+npm run sync-pdfs:dev-local [-- --crag roshka]   # local MongoDB and the emulators
+```
+
+It needs the same settings as the tile sync, and `sync-pdfs:dev-local` stays local the same way `sync-tiles:dev-local` does. It also needs Google Chrome: puppeteer-core prints with the installed one, or with the browser at `CHROME_PATH`, and never downloads a browser.
+
+For each explorer crag, it builds `crags/<id>/<id>-guide.pdf`, the guide behind the Download tab's PDF link, with `syncGuidePdf` from `@crag-to-all/shared-firebase/pdf`. Extracted crags are left to the pipeline extract. The guide has a cover (the gallery cover, or a default photo), a table of contents, and a page per topo with its lines and numbered routes, then the sector's routes that are on no topo. Its views are static React components in `packages/shared-firebase/src/guidePdf/views`, separate from the explorer's. The PDF stores a checksum of what it prints and of `GUIDE_PDF_LAYOUT_VERSION`, so an unchanged crag is not printed again; bump that version when the views change. A topo that cannot be downloaded fails the crag, and nothing is uploaded for it. If one crag fails, the others still run, and the run exits with an error that lists the crags that failed.
+
+[`.github/workflows/guide-pdfs.yml`](../.github/workflows/guide-pdfs.yml) runs it every day at 23:30 UTC, and also on demand with an optional crag id. It reads the same `pre-prod` secrets as the tile sync. The runner image already has Google Chrome.
 
 ## HTTP
 

@@ -17,7 +17,7 @@ import {
   type EditableSector,
 } from '../../utils/editors/editAccess';
 import type { SectorDetailsPatch } from '../../utils/editors/sectorDetails';
-import { setMapCenter } from '../../utils/map';
+import { focusSectorOnMap } from '../../utils/map';
 
 const MISSING_SECTOR_MESSAGE = 'This sector could not be found. Reload the page and try again.';
 
@@ -166,11 +166,6 @@ function useDetailsEditors({
     });
   };
 
-  const focusSectorOnMap = (sector: Sector) => {
-    if (!sector.geo) return;
-    setMapCenter(crag.id, [sector.geo.lat, sector.geo.lon], 17);
-  };
-
   const saveSector = async (patch: SectorDetailsPatch) => {
     if (!sectorEdit || saving) return;
     if (!canEdit) {
@@ -264,7 +259,9 @@ function useDetailsEditors({
             if (saving) return;
             closeSector();
           }}
-          onLocationClick={() => focusSectorOnMap(sectorEdit)}
+          onLocationClick={() => {
+            if (sectorEdit.geo) focusSectorOnMap(crag.id, sectorEdit.geo);
+          }}
           onSave={(patch) => void saveSector(patch)}
         />
       ) : null}

@@ -1,0 +1,110 @@
+// One topo of a sector page, beside its route list.
+.topo-block {
+  display: flex;
+  flex-direction: row;
+  background: #fff;
+  border-radius: 6px;
+  border: 1px solid #e0e0e0;
+  align-items: flex-start;
+
+  /* Above route-number overlays (z-index 10) on the following topo photo. */
+  &:has(.options-menu.is-open) {
+    position: relative;
+    z-index: 20;
+  }
+
+  .topo-image-container {
+    flex: 0 0 65%;
+    align-self: stretch;
+    max-width: 65%;
+  }
+
+  .topo-routes {
+    flex: 1 1 0;
+    padding: 1rem;
+  }
+
+  .topo-routes-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-left: 10px;
+    margin: 10px 0;
+
+    h4 {
+      margin: 0;
+    }
+  }
+
+  .routes-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .route-item {
+    padding: 10px;
+    cursor: pointer;
+
+    &.highlighted {
+      background: #f0f0f0;
+      color: #333;
+      font-weight: normal;
+    }
+  }
+
+  .route-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .route-title-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .route-name {
+    font-weight: 600;
+  }
+
+  .route-grade {
+    color: #007bff;
+    font-weight: 500;
+  }
+
+  .route-content .route-rating {
+    margin-left: 4px;
+  }
+
+  .route-height {
+    margin-top: 2px;
+    color: #444;
+    font-size: 0.95em;
+    font-weight: 500;
+  }
+
+  .route-desc {
+    color: #444;
+    font-size: 0.95em;
+    margin-top: 2px;
+    white-space: pre-line;
+  }
+
+  .no-routes-message {
+    padding: 1rem;
+    color: #666;
+    font-style: italic;
+  }
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    align-items: stretch;
+
+    .topo-image-container {
+      max-width: 100%;
+      width: 100%;
+    }
+  }
+}

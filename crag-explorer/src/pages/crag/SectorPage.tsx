@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
+import { routesOnTopo } from '@crag-to-all/shared-crag';
 import { uploadCragImage } from '../../api/client';
 import { useDeleteSector } from '../../api/useCragMutations';
 import { useCanEditCrag } from '../../auth/useAuthSession';
 import AddTopoModal from '../../components/editors/AddTopoModal';
 import DrawRouteModal from '../../components/editors/DrawRouteModal';
 import RouteListModal from '../../components/editors/RouteListModal';
+import RouteOptionsMenu from '../../components/routes/RouteOptionsMenu';
 import SectorOptionsMenu from '../../components/sectors/SectorOptionsMenu';
-import SectorView from '../../components/sectors/SectorView';
+import SectorProperties from '../../components/sectors/SectorProperties';
+import TopoBlock from '../../components/sectors/TopoBlock';
+import TopoOptionsMenu from '../../components/sectors/TopoOptionsMenu';
 import { confirm } from '../../context/ConfirmContext';
 import { useCrag } from '../../context/CragContext';
 import { Image, Route, Sector, type LatLng, type LinePoint } from '../../types';
@@ -19,9 +23,10 @@ import {
 } from '../../utils/editors/editAccess';
 import { moveRouteOnImage, removeRouteFromImage, setRouteLineOnImage } from '../../utils/routes/routeOrder';
 import { moveTopoImage, removeTopoImage } from '../../utils/media/topoImages';
+import { sectorPath } from '../../utils/routes/routePaths';
 import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
-import { setMapCenter } from '../../utils/map';
 import useDetailsEditors from '../../components/editors/useDetailsEditors';
+import './SectorPage.scss';
 
 const DELETE_MISSING_ID_MESSAGE = 'This sector cannot be deleted because it has no id.';
 const ROUTE_GONE_MESSAGE = 'Someone else deleted this route, so the line was not saved.';
@@ -67,10 +72,7 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     onNotice: setHeaderError,
     onSectorSaved: (saved) => {
       if (saved.name.toLowerCase() !== requestedName) {
-        navigate(
-          getUrl(`/sector/${encodeURIComponent(saved.name.toLowerCase())}`),
-          { replace: true },
-        );
+        navigate(getUrl(sectorPath(saved.name)), { replace: true });
       }
     },
     onRouteSaved: (saved, route, mode) => {
@@ -99,6 +101,10 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
     if (!sector) return null;
     return editors.requireEditable(sector);
   };
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     if (!routesOpen && routeDraw === null) return;
@@ -414,19 +420,12 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
 
   if (!sector) return <div className="page">Sector not found.</div>;
 
-  const focusSectorOnMap = () => {
-    if (!sector.geo) return;
-    setMapCenter(crag.id, [sector.geo.lat, sector.geo.lon], 17);
-  };
-
   return (
     <div className="page">
-      <SectorView
-        cragId={crag.id}
-        sector={sector}
-        getImageUrl={getCragImageUrl}
-        headerActions={
-          canEdit ? (
+      <div className="sector-page">
+        <div className="page-header">
+          <h2>{sector.name}</h2>
+          {canEdit ? (
             <SectorOptionsMenu
               disabled={menusDisabled}
               canDelete={sector.images.length === 0}
@@ -435,31 +434,54 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
               onRoutes={openRoutes}
               onDelete={() => void handleDelete()}
             />
-          ) : undefined
-        }
-        headerAlert={headerError}
-        onEditRoute={canEdit ? openRouteDetails : undefined}
-        onRedrawRoute={canEdit ? openRedraw : undefined}
-        onRemoveRouteFromImage={canEdit ? (imageFile, sourceIndex) => void handleRemoveRouteFromImage(imageFile, sourceIndex) : undefined}
-        onMoveRoute={canEdit ? (imageFile, index, direction) => void handleMoveRoute(imageFile, index, direction) : undefined}
-        routeMenuDisabled={menusDisabled}
-        onDrawLines={canEdit ? openDrawLines : undefined}
-        onDeleteTopo={canEdit ? (index) => void handleDeleteTopo(index) : undefined}
-        onMoveTopo={canEdit ? (index, direction) => void handleMoveTopo(index, direction) : undefined}
-        topoMenuDisabled={menusDisabled}
-        createLink={(to: string, children: React.ReactNode, title?: string) => (
-          <Link
-            className="link"
-            to={getUrl(to)}
-            title={title}
-            onClick={() => {
-              if (to === '/map') focusSectorOnMap();
-            }}
-          >
-            {children}
-          </Link>
-        )}
-      />
+          ) : null}
+          {headerError ? <p className="page-header__alert" role="alert">{headerError}</p> : null}
+        </div>
+        <SectorProperties sector={sector} />
+        <div className="topos-list">
+          {sector.images.map(({ imageFile }, index) => (
+            <TopoBlock
+              // A sector can list the same topo file twice, so the file alone is not a unique key.
+              key={`${index}:${imageFile}`}
+              sectorName={sector.name}
+              src={getCragImageUrl(crag.id, imageFile)}
+              number={index + 1}
+              count={sector.images.length}
+              routes={routesOnTopo(sector.routes, imageFile)}
+              actions={
+                canEdit ? (
+                  <TopoOptionsMenu
+                    index={index}
+                    count={sector.images.length}
+                    disabled={menusDisabled}
+                    onDrawLines={() => openDrawLines(index)}
+                    onDelete={() => void handleDeleteTopo(index)}
+                    onMoveUp={() => void handleMoveTopo(index, -1)}
+                    onMoveDown={() => void handleMoveTopo(index, 1)}
+                  />
+                ) : undefined
+              }
+              routeActions={
+                canEdit
+                  ? ({ name, sourceIndex, index: routeIndex, count }) => (
+                      <RouteOptionsMenu
+                        routeName={name}
+                        index={routeIndex}
+                        count={count}
+                        disabled={menusDisabled}
+                        onEditDetails={() => openRouteDetails(sourceIndex)}
+                        onRedraw={() => openRedraw(imageFile, sourceIndex)}
+                        onRemoveFromTopo={() => void handleRemoveRouteFromImage(imageFile, sourceIndex)}
+                        onMoveUp={() => void handleMoveRoute(imageFile, routeIndex, -1)}
+                        onMoveDown={() => void handleMoveRoute(imageFile, routeIndex, 1)}
+                      />
+                    )
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+      </div>
       <AddTopoModal
         key={addTopoSectorId ?? 'add-topo'}
         open={addingTopo}

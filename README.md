@@ -14,7 +14,7 @@ Two major versions. Refer to a change as **v1** or **v2** when it belongs to one
 
 **v2** is this branch (`managed-crags`). It keeps external crags and adds explorer crags that can be authored in the app: Firebase Auth, MongoDB through `crag-api`, and an explorer admin UI. It runs locally, and a manual pre-prod rollout can deploy it. The live site is still v1.
 
-The rest of this document describes **v2**. Crag documents and GPX come from `crag-api`. Images and map-tile packs come from Firebase Storage. PDF links still point at Storage. The daily job does not upload PDFs.
+The rest of this document describes **v2**. Crag documents and GPX come from `crag-api`. Images, map-tile packs, and PDF guides come from Firebase Storage.
 
 ## Architecture
 
@@ -57,7 +57,7 @@ MongoDB Atlas is the hosted database for pre-prod and for the daily job. The clu
 
 Firebase Storage holds topo images, map-tile packs, and private MongoDB backups under `backups/mongo/`. A backup can restore one crag or the whole database. See [Backups in `crag-api/README.md`](crag-api/README.md#backups).
 
-`deploy.yml` in this repo is the manual pre-prod deploy. `data-update.yml` in the private `crag-to-all-pipeline` repo runs the external topo extractor (`crag-extract`) every day, and on demand. That job logs in to the external topo source, writes external crags to MongoDB, and uploads images, tile packs, and a JSON copy to Storage. The Frontend reads crag documents from the API, so it does not read that JSON copy. The job leaves explorer crags unchanged. It does not upload PDF guides.
+`deploy.yml` in this repo is the manual pre-prod deploy. `data-update.yml` in the private `crag-to-all-pipeline` repo runs the external topo extractor (`crag-extract`) every day, and on demand. That job logs in to the external topo source, writes external crags to MongoDB, and uploads images, tile packs, and a JSON copy to Storage. The Frontend reads crag documents from the API, so it does not read that JSON copy. It also builds the PDF guide of each external crag. The job leaves explorer crags unchanged.
 
 ## Packages
 
@@ -66,7 +66,7 @@ Firebase Storage holds topo images, map-tile packs, and private MongoDB backups 
 | [`crag-explorer/`](crag-explorer/)                           | Vite + React explorer (Firebase Hosting) |
 | [`crag-api/`](crag-api/)                                     | Local Express API (port 3010) + MongoDB documents |
 | [`packages/shared-crag/`](packages/shared-crag/)             | Shared TypeScript types, geo, Bézier, and GPX helpers |
-| [`packages/shared-firebase/`](packages/shared-firebase/)     | Firebase Admin SDK, Auth and Storage emulators, Storage rules, and the MongoDB client |
+| [`packages/shared-firebase/`](packages/shared-firebase/)     | Firebase Admin SDK, Auth and Storage emulators, Storage rules, the MongoDB client, and the PDF guide builder |
 | [`cost-guard/`](cost-guard/)                                 | Cloud Function that disables billing for the project when costs or traffic spike |
 
 Hosting is configured in [`firebase.json`](firebase.json). App Hosting for the API is configured in [`crag-api/apphosting.yaml`](crag-api/apphosting.yaml).
@@ -124,6 +124,8 @@ The daily extract is `data-update.yml` in the private `crag-to-all-pipeline` rep
 [`.github/workflows/backup-mongo.yml`](.github/workflows/backup-mongo.yml) backs up MongoDB to Storage every day, and [`restore-crag.yml`](.github/workflows/restore-crag.yml) restores one crag on demand. See [Backups in `crag-api/README.md`](crag-api/README.md#backups). Scheduled workflows run only from `main`, so the daily backup starts once v2 is there.
 
 [`.github/workflows/opentopo-tiles.yml`](.github/workflows/opentopo-tiles.yml) builds the offline OpenTopo tile pack of every explorer crag each day. Extracted crags get theirs from the pipeline extract. Both use `syncOpenTopoTiles` in `packages/shared-firebase`. See [OpenTopo tile packs in `crag-api/README.md`](crag-api/README.md#opentopo-tile-packs).
+
+[`.github/workflows/guide-pdfs.yml`](.github/workflows/guide-pdfs.yml) builds the PDF guide of every explorer crag each day, the same way. Extracted crags get theirs from the pipeline extract. Both use `syncGuidePdf` in `packages/shared-firebase`. See [PDF guides in `crag-api/README.md`](crag-api/README.md#pdf-guides).
 
 [`cost-guard/`](cost-guard/) is deployed by hand from Cloud Shell, not by a workflow. See [`cost-guard/README.md`](cost-guard/README.md).
 

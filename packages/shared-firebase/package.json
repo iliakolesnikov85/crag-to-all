@@ -4,7 +4,25 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./pdf": {
+      "types": "./dist/guidePdf/index.d.ts",
+      "default": "./dist/guidePdf/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "pdf": [
+        "dist/guidePdf/index.d.ts"
+      ]
+    }
+  },
   "files": [
+    "assets",
     "dist"
   ],
   "scripts": {
@@ -16,7 +34,11 @@
   "dependencies": {
     "fflate": "^0.8.3",
     "firebase-admin": "^13.5.0",
-    "mongodb": "^7.6.0"
+    "mongodb": "^7.6.0",
+    "puppeteer-core": "^26.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
   },
   "peerDependencies": {
     "@crag-to-all/shared-crag": "^1.0.0"
@@ -24,6 +46,8 @@
   "devDependencies": {
     "@crag-to-all/shared-crag": "file:../shared-crag",
     "@types/node": "^24.0.10",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "firebase-tools": "^13.0.0",
     "typescript": "^5.8.3",
     "vitest": "^3.2.7"

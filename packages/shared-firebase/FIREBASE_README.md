@@ -1,6 +1,6 @@
 # Firebase Storage and Auth emulators
 
-Shared Firebase Admin SDK, Storage emulator, and Auth emulator used by `crag-api` and the private pipeline (`crag-extract`, `crag-to-pdf`).
+Shared Firebase Admin SDK, Storage emulator, and Auth emulator used by `crag-api` and the private pipeline (`crag-extract`). It also builds the PDF guides (`@crag-to-all/shared-firebase/pdf`).
 
 ## Setup
 
@@ -112,7 +112,7 @@ Current `storage.rules` strategy:
 - `backups/**` (the MongoDB backups from `crag-api`) is not publicly readable
 - Old `crags/{cragId}/history/**` zips stay private. Nothing writes them any more
 - Client writes are denied
-- Writes from `crag-api`, `crag-extract`, and `crag-to-pdf` go through the Firebase Admin SDK, which bypasses the rules for server credentials
+- Writes from `crag-api` and `crag-extract` go through the Firebase Admin SDK, which bypasses the rules for server credentials
 
 ## Benefits
 

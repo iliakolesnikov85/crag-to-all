@@ -8,6 +8,7 @@ export {
   attachBaseLayers,
   buildBaseLayerOptions,
   fitMapToCragBounds,
+  focusSectorOnMap,
   saveMapView,
   setMapCenter,
 } from './mapSetup';

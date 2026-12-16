@@ -5,7 +5,7 @@ import { patchSector } from '../../api/client';
 import { signInTestUser } from '../../test/authAccount';
 import { CragContext } from '../../context/CragContext';
 import { chooseConfirm, withQueryClient } from '../../test/helpers';
-import { SAMPLE_CRAG_ID, sampleCragData } from '../../test/fixtures/cragData';
+import { SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE, sampleCragData } from '../../test/fixtures/cragData';
 import type { Sector } from '../../types';
 import RoutePage from './RoutePage';
 
@@ -23,6 +23,31 @@ const editableSector: Sector = {
   id: 'sector-1',
   version: 2,
 };
+
+/** Main Wall with both routes drawn on its topo, a second topo with none, and videos for Classic. */
+const drawnSector: Sector = {
+  ...sampleCragData.sectors[0],
+  images: [...sampleCragData.sectors[0].images, { imageFile: 'other.jpg' }],
+  routes: [
+    {
+      ...sampleCragData.sectors[0].routes[0],
+      tags: ['Video beta', 'Crimpers'],
+      videos: [{ url: 'https://www.youtube.com/embed/abc', addedBy: 'Ada' }],
+      images: [{ imageFile: SAMPLE_IMAGE_FILE, routeIndex: 0, line: verticalLine(0.3) }],
+    },
+    {
+      ...sampleCragData.sectors[0].routes[1],
+      images: [{ imageFile: SAMPLE_IMAGE_FILE, routeIndex: 1, line: verticalLine(0.6) }],
+    },
+  ],
+};
+
+function verticalLine(x: number) {
+  return [
+    { x, y: 0.9 },
+    { x, y: 0.1 },
+  ];
+}
 
 function LocationProbe() {
   const location = useLocation();
@@ -63,6 +88,12 @@ describe('RoutePage lookup', () => {
     expect(screen.getByText('Grade: 6A+')).toBeInTheDocument();
   });
 
+  it('links back to its sector', () => {
+    renderRoute(`/sector/${encodeURIComponent('main wall')}/classic`);
+
+    expect(screen.getByRole('link', { name: 'Main Wall' })).toHaveAttribute('href', '/sector/main%20wall');
+  });
+
   it('shows the height below the description', () => {
     const sectors = sampleCragData.sectors.map((sector) => (
       sector.name === 'Main Wall'
@@ -91,6 +122,33 @@ describe('RoutePage lookup', () => {
   it('shows not found when the route name does not match', () => {
     renderRoute(`/sector/${encodeURIComponent('main wall')}/nope`);
     expect(screen.getByText('Route not found.')).toBeInTheDocument();
+  });
+});
+
+describe('RoutePage topos', () => {
+  it('shows the video chip among the route tags', () => {
+    renderRoute('/sector/main%20wall/classic', [drawnSector]);
+
+    const chip = screen.getByRole('link', { name: 'Video beta' });
+    expect(chip).toHaveAttribute('href', '/beta-videos/main%20wall/classic');
+    expect(chip.closest('.route-info .route-tags')).not.toBeNull();
+  });
+
+  it('shows only the topos the route is drawn on', () => {
+    renderRoute('/sector/main%20wall/classic', [drawnSector]);
+
+    expect(screen.getAllByRole('img', { name: /^Topo/ })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Zoom topo 1' })).toBeInTheDocument();
+  });
+
+  it('highlights only the route\'s line and shows no route numbers', () => {
+    renderRoute('/sector/main%20wall/mystery', [drawnSector]);
+
+    const lines = document.querySelectorAll('.route-line');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).not.toHaveClass('route-line--highlighted');
+    expect(lines[1]).toHaveClass('route-line--highlighted');
+    expect(document.querySelector('.route-number-overlay')).toBeNull();
   });
 });
 

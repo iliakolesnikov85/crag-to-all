@@ -1,0 +1,73 @@
+name: Guide PDFs
+
+# Builds crags/<id>/<id>-guide.pdf, the printable guide on the Download tab,
+# for every explorer crag, published or hidden. Extracted crags get their guide
+# from the pipeline's nightly extract instead. A crag whose stored guide was
+# built from the same content and layout is left alone, so most runs print
+# nothing. GitHub runs schedules only from the default branch, so the daily run
+# starts once this is on main.
+
+on:
+  schedule:
+    # Daily 03:30 Asia/Tbilisi (UTC+4) → 23:30 UTC, after the extract at 22:00 UTC.
+    - cron: "30 23 * * *"
+  workflow_dispatch:
+    inputs:
+      crag:
+        description: "Explorer crag id. Leave empty for every explorer crag."
+        required: false
+        type: string
+
+concurrency:
+  group: guide-pdfs
+  cancel-in-progress: false
+
+jobs:
+  sync-guide-pdfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # MONGODB_URI, MONGODB_DB, and TILES_SERVICE_ACCOUNT_KEY are pre-prod
+    # environment secrets. A job without this environment receives them empty.
+    environment: pre-prod
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build shared-crag package
+        run: npm run build-shared-crag
+
+      - name: Build shared-firebase package
+        run: npm run build-shared-firebase
+
+      - name: Install dependencies for crag-api
+        # Skip the MongoDB binary download; only the tests need it.
+        working-directory: crag-api
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: "1"
+        run: npm ci
+
+      - name: Build PDF guides
+        working-directory: crag-api
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB: ${{ secrets.MONGODB_DB }}
+          # The tile packs' key: it can write any object in the bucket.
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.TILES_SERVICE_ACCOUNT_KEY }}
+          CRAG_ID: ${{ inputs.crag }}
+        # No bucket is set, so the run writes to the default bucket crag-to-all.
+        # puppeteer-core prints with the Google Chrome the runner image ships.
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_KEY" ]; then
+            echo "Set the pre-prod secret TILES_SERVICE_ACCOUNT_KEY to a service account JSON with Storage Object Admin on the crag-to-all bucket."
+            exit 1
+          fi
+          if [ -n "$CRAG_ID" ]; then
+            npx tsx scripts/sync-guide-pdfs.ts --crag "$CRAG_ID"
+          else
+            npx tsx scripts/sync-guide-pdfs.ts
+          fi
