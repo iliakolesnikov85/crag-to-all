@@ -3,34 +3,28 @@ export {
   getFirebaseUsersByUid,
   setSuperadminClaim,
   verifyFirebaseIdToken,
-} from './auth';
-export type { FirebaseAuthProfile } from './auth';
+} from './firebase/auth';
+export type { FirebaseAuthProfile } from './firebase/auth';
 
 export {
   FirebaseStorageService,
   IMAGE_OBJECT_CACHE_CONTROL,
   getFirebaseStorage,
   initializeFirebase,
-} from './storage';
+} from './firebase/storage';
 
-export { OpenTopoUnavailableError, publishOpenTopoPack, syncOpenTopoTiles } from './opentopoTiles';
-export type { OpenTopoPackStorage, PreparedOpenTopoPack } from './opentopoTiles';
+export type { OpenTopoPackStorage } from './opentopo/packStorage';
+export { publishOpenTopoPack } from './opentopo/publishOpenTopoPack';
+export { OpenTopoUnavailableError, syncOpenTopoTiles } from './opentopo/syncOpenTopoTiles';
+export type { PreparedOpenTopoPack } from './opentopo/syncOpenTopoTiles';
 
-export {
-  applyFirebaseEnv,
-  BSON,
-  connectMongo,
-  MongoClient,
-  readCloudConfig,
-} from './cloud';
-export type {
-  ClientSession,
-  CloudConfig,
-  Db,
-  Document,
-  Filter,
-  FirebaseSettings,
-  MongoSettings,
-  ReadCloudConfigOptions,
-  WithId,
-} from './cloud';
+export { applyFirebaseEnv, readCloudConfig } from './config/cloudConfig';
+export type { CloudConfig, FirebaseSettings, ReadCloudConfigOptions } from './config/cloudConfig';
+
+export { connectMongo } from './mongo/connectMongo';
+export type { MongoSettings } from './mongo/connectMongo';
+
+// Consumers use these instead of their own `mongodb` copy, so sessions and
+// `ObjectId`s match the driver that connectMongo returns.
+export { BSON, MongoClient } from 'mongodb';
+export type { ClientSession, Db, Document, Filter, WithId } from 'mongodb';

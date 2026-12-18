@@ -6,7 +6,7 @@ const bucket = vi.hoisted(() => ({
   file: vi.fn(),
 }));
 
-vi.mock('./admin', () => ({ getAdminApp: () => ({}) }));
+vi.mock('./adminApp', () => ({ getAdminApp: () => ({}) }));
 vi.mock('firebase-admin/storage', () => ({ getStorage: () => ({ bucket: () => bucket }) }));
 
 describe('FirebaseStorageService', () => {

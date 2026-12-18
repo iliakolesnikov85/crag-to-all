@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import puppeteer, { type Browser, type LaunchOptions } from 'puppeteer-core';
+import { errorMessage } from '../util/errorMessage';
 
 /** A guide with many inlined photos can take longer than Puppeteer's 30 s default. */
 const PRINT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -26,8 +27,9 @@ async function launchChrome(): Promise<Browser> {
   try {
     return await puppeteer.launch(launchOptions());
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Could not start Chrome to print the PDF guide. Install Google Chrome or set CHROME_PATH. ${reason}`);
+    throw new Error(
+      `Could not start Chrome to print the PDF guide. Install Google Chrome or set CHROME_PATH. ${errorMessage(error)}`,
+    );
   }
 }
 

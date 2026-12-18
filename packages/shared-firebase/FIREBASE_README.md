@@ -2,6 +2,21 @@
 
 Shared Firebase Admin SDK, Storage emulator, and Auth emulator used by `crag-api` and the private pipeline (`crag-extract`). It also builds the PDF guides (`@crag-to-all/shared-firebase/pdf`).
 
+## Code layout
+
+The package has three entry points: `@crag-to-all/shared-firebase` (`src/index.ts`), `/images` and `/pdf`. Code outside them is internal.
+
+| Folder | What it holds |
+| --- | --- |
+| `src/config` | Reading env vars, Firebase defaults, `readCloudConfig`, `applyFirebaseEnv` |
+| `src/mongo` | `connectMongo` and hiding credentials in Mongo URIs |
+| `src/firebase` | The Admin app and its service account, Auth, Storage (`FirebaseStorageService`) |
+| `src/opentopo` | OpenTopo tile packs: the pack plan (zooms, size, version), tile download, `syncOpenTopoTiles`, `publishOpenTopoPack` |
+| `src/images` | WebP conversion and topo preparation (`/images`) |
+| `src/guidePdf` | The PDF guide: data, photos, React views, printing, checksum (`/pdf`) |
+| `src/util` | Small helpers with no Firebase or Mongo code |
+| `scripts/emulator` | Parts of `start-emulator.js`: settings, snapshot directories, Auth export, the Auth watch, Storage calls, the hub locator |
+
 ## Setup
 
 ### 1. Install Dependencies

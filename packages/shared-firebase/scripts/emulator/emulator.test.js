@@ -4,20 +4,20 @@ const os = require('os');
 const path = require('path');
 const test = require('node:test');
 const http = require('http');
+const { exportAuthToDirectory, isCompleteAuthExport, preservePreviousAuth } = require('./authExport');
+const {
+  emptyAccountListIsPremature,
+  keepSavedAccountsInsteadOfEmptyList,
+  nextAuthWatch,
+} = require('./authWatch');
+const { removeStaleHubLocator } = require('./hubLocator');
 const {
   commitImportedSnapshot,
   countExportObjects,
-  exportAuthToDirectory,
-  emptyAccountListIsPremature,
-  isCompleteAuthExport,
   isCompleteExport,
-  keepSavedAccountsInsteadOfEmptyList,
-  nextAuthWatch,
-  preservePreviousAuth,
   recoverExportDirs,
-  removeStaleHubLocator,
   writeExportMetadata,
-} = require('./start-emulator');
+} = require('./snapshotDirs');
 
 const DOWNLOAD_KIND = 'identitytoolkit#DownloadAccountResponse';
 

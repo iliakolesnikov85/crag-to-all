@@ -1,34 +1,57 @@
 import { getStorage } from 'firebase-admin/storage';
 import type { Bucket, File } from '@google-cloud/storage';
-import { getAdminApp } from './admin';
+import { storageBucketFromEnv } from '../config/firebaseEnv';
+import { errorMessage } from '../util/errorMessage';
+import { getAdminApp } from './adminApp';
 
-let initialized = false;
-let bucket: Bucket | null = null;
-let currentBucketName: string | null = null;
-let firebaseStorageService: FirebaseStorageService | null = null;
+/** Image content type by lower-case file extension. Anything else is served as JPEG. */
+const IMAGE_CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
+  ['png', 'image/png'],
+  ['gif', 'image/gif'],
+  ['webp', 'image/webp'],
+  ['svg', 'image/svg+xml'],
+  ['avif', 'image/avif'],
+]);
+const DEFAULT_IMAGE_CONTENT_TYPE = 'image/jpeg';
 
-function getInitializedBucket() {
-  if (!bucket) {
-    throw new Error('Firebase not initialized. Call initializeFirebase() first.');
-  }
-  return bucket;
+interface StorageTarget {
+  bucket: Bucket;
+  bucketName: string;
 }
 
-function guessImageContentType(filePath: string): string {
-  const ext = filePath.split('.').pop()?.toLowerCase();
-  switch (ext) {
-    case 'png':
-      return 'image/png';
-    case 'gif':
-      return 'image/gif';
-    case 'webp':
-      return 'image/webp';
-    case 'svg':
-      return 'image/svg+xml';
-    case 'avif':
-      return 'image/avif';
-    default:
-      return 'image/jpeg';
+let target: StorageTarget | null = null;
+let firebaseStorageService: FirebaseStorageService | null = null;
+
+function getInitializedBucket(): Bucket {
+  if (!target) {
+    throw new Error('Firebase not initialized. Call initializeFirebase() first.');
+  }
+  return target.bucket;
+}
+
+function imageContentType(filePath: string): string {
+  const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+  return IMAGE_CONTENT_TYPES.get(ext) ?? DEFAULT_IMAGE_CONTENT_TYPE;
+}
+
+/** Parses a stored JSON file. A parse error names the file and quotes the text around the bad byte. */
+function parseJsonFile<T>(filePath: string, bytes: Buffer): T {
+  // `trim` also drops a UTF-8 BOM.
+  const text = bytes.toString('utf-8').trim();
+  try {
+    return JSON.parse(text) as T;
+  } catch (error) {
+    const msg = errorMessage(error);
+    const posMatch = /position (\d+)/i.exec(msg);
+    const pos = posMatch ? Number(posMatch[1]) : NaN;
+    let excerpt = '';
+    if (Number.isFinite(pos) && pos >= 0 && pos < text.length) {
+      const from = Math.max(0, pos - 60);
+      const to = Math.min(text.length, pos + 60);
+      excerpt = ` Context around byte ${pos}: ${JSON.stringify(text.slice(from, to))}`;
+    }
+    console.error(`Failed to parse JSON from ${filePath}:`, error);
+    throw new Error(`Invalid JSON in ${filePath}: ${msg}.${excerpt}`);
   }
 }
 
@@ -43,8 +66,7 @@ export class FirebaseStorageService {
     customMetadata?: Record<string, string>
   ): Promise<void> {
     const uploadData = typeof data === 'string' ? Buffer.from(data, 'utf-8') : data;
-    const targetBucket = getInitializedBucket();
-    await targetBucket.file(filePath).save(uploadData, {
+    await getInitializedBucket().file(filePath).save(uploadData, {
       resumable: false,
       metadata: contentType || customMetadata
         ? {
@@ -65,11 +87,10 @@ export class FirebaseStorageService {
   }
 
   async uploadImage(filePath: string, imageBuffer: Buffer): Promise<void> {
-    const targetBucket = getInitializedBucket();
-    await targetBucket.file(filePath).save(imageBuffer, {
+    await getInitializedBucket().file(filePath).save(imageBuffer, {
       resumable: false,
       metadata: {
-        contentType: guessImageContentType(filePath),
+        contentType: imageContentType(filePath),
         cacheControl: IMAGE_OBJECT_CACHE_CONTROL,
         // The app's "Open original" link shows the picture in a new tab. With no
         // disposition set, the Storage emulator serves it as a download.
@@ -114,27 +135,7 @@ export class FirebaseStorageService {
   }
 
   async downloadJson<T>(filePath: string): Promise<T> {
-    const buffer = await this.downloadFile(filePath);
-    let text = buffer.toString('utf-8');
-    if (text.charCodeAt(0) === 0xfeff) {
-      text = text.slice(1);
-    }
-    text = text.trim();
-    try {
-      return JSON.parse(text) as T;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      const posMatch = /position (\d+)/i.exec(msg);
-      const pos = posMatch ? Number(posMatch[1]) : NaN;
-      let excerpt = '';
-      if (Number.isFinite(pos) && pos >= 0 && pos < text.length) {
-        const from = Math.max(0, pos - 60);
-        const to = Math.min(text.length, pos + 60);
-        excerpt = ` Context around byte ${pos}: ${JSON.stringify(text.slice(from, to))}`;
-      }
-      console.error(`Failed to parse JSON from ${filePath}:`, error);
-      throw new Error(`Invalid JSON in ${filePath}: ${msg}.${excerpt}`);
-    }
+    return parseJsonFile<T>(filePath, await this.downloadFile(filePath));
   }
 
   async getFileCustomMetadata(filePath: string): Promise<Record<string, string> | null> {
@@ -150,25 +151,22 @@ export class FirebaseStorageService {
   }
 
   getResourceUrl(filePath: string): string {
-    if (!currentBucketName) {
+    if (!target) {
       throw new Error('Firebase is not initialized with storage bucket configuration.');
     }
     const encodedPath = encodeURIComponent(filePath);
-    return `https://firebasestorage.googleapis.com/v0/b/${currentBucketName}/o/${encodedPath}?alt=media`;
+    return `https://firebasestorage.googleapis.com/v0/b/${target.bucketName}/o/${encodedPath}?alt=media`;
   }
 }
 
 export function initializeFirebase(useEmulator: boolean = false) {
-  if (!initialized) {
-    const app = getAdminApp(useEmulator);
-    const storageBucket = process.env.FIREBASE_STORAGE_BUCKET_v2?.trim() || 'crag-to-all';
-    bucket = getStorage(app).bucket(storageBucket);
-    currentBucketName = storageBucket;
-    initialized = true;
-    console.log(
-      `Firebase Admin initialized (${useEmulator ? 'emulator' : 'production'} mode, bucket ${storageBucket})`,
-    );
-  }
+  if (target) return;
+  const app = getAdminApp(useEmulator);
+  const bucketName = storageBucketFromEnv();
+  target = { bucket: getStorage(app).bucket(bucketName), bucketName };
+  console.log(
+    `Firebase Admin initialized (${useEmulator ? 'emulator' : 'production'} mode, bucket ${bucketName})`,
+  );
 }
 
 export function getFirebaseStorage(): FirebaseStorageService {

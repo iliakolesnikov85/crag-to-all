@@ -1,6 +1,6 @@
 import { resolve } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAdminApp } from './admin';
+import { getAdminApp } from './adminApp';
 
 const fsMocks = vi.hoisted(() => ({
   existsSync: vi.fn(() => true),

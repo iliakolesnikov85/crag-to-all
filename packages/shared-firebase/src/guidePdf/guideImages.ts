@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cragGalleryImagePath, cragTopoImagePath } from '@crag-to-all/shared-crag';
 import sharp from 'sharp';
-import type { FirebaseStorageService } from '../storage';
+import type { FirebaseStorageService } from '../firebase/storage';
 import type { CragGuide } from './guideData';
 
 /** Shipped in the package's `assets` folder, next to `dist` and `src`. */

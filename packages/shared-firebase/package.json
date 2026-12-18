@@ -35,7 +35,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run && npm run test:scripts",
-    "test:scripts": "node --test scripts/start-emulator.test.js",
+    "test:scripts": "node --test scripts/emulator/*.test.js",
     "dev-local:emulator:start": "node scripts/start-emulator.js"
   },
   "dependencies": {

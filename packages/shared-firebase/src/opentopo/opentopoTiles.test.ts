@@ -1,12 +1,9 @@
 import type { BBox, OpenTopoTilePackInfo } from '@crag-to-all/shared-crag';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  OpenTopoUnavailableError,
-  publishOpenTopoPack,
-  syncOpenTopoTiles,
-  type OpenTopoPackStorage,
-} from './opentopoTiles';
+import type { OpenTopoPackStorage } from './packStorage';
+import { publishOpenTopoPack } from './publishOpenTopoPack';
+import { OpenTopoUnavailableError, syncOpenTopoTiles } from './syncOpenTopoTiles';
 
 const PACK_PATH = 'crags/roshka/tiles/opentopo/pack.zip';
 const PNG = new Uint8Array([137, 80, 78, 71]);
