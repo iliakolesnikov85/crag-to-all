@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type * as L from 'leaflet';
-import { EditConflictError } from '../api/saveWithRebase';
-import type { LatLng, Sector } from '../types';
+import { EditConflictError } from '../../api/saveWithRebase';
+import type { LatLng, Sector } from '../../types';
 import {
   DRAFT_SECTOR_ID,
   prepareSectorSave,
@@ -9,7 +9,7 @@ import {
   type SectorEditAction,
   type SectorEditPatch,
   type SectorEditState,
-} from '../utils/map/sectorEditState';
+} from './sectorEditState';
 
 function geoInView(map: L.Map | null, geo: LatLng): boolean {
   if (!map) return true;

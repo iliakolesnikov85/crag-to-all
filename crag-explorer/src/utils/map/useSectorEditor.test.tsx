@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import * as L from 'leaflet';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EditConflictError } from '../api/saveWithRebase';
-import type { LatLng, Sector } from '../types';
-import { DRAFT_SECTOR_ID, type SectorEditPatch } from '../utils/map/sectorEditState';
+import { EditConflictError } from '../../api/saveWithRebase';
+import type { LatLng, Sector } from '../../types';
+import { DRAFT_SECTOR_ID, type SectorEditPatch } from './sectorEditState';
 import { useSectorEditor, type NewSectorInput, type UseSectorEditorOptions } from './useSectorEditor';
 
 const ORIGIN: LatLng = { lat: 42.5, lon: 45.25 };

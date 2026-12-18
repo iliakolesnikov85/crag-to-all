@@ -1,13 +1,13 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppOnlineProvider } from '../context/AppOnlineContext';
-import { SAMPLE_CRAG_ID } from '../test/fixtures/cragData';
-import { setNavigatorOnLine } from '../test/helpers';
-import { isOfflineDataOutdated } from '../utils/offline';
+import { AppOnlineProvider } from '../../context/AppOnlineContext';
+import { SAMPLE_CRAG_ID } from '../../test/fixtures/cragData';
+import { setNavigatorOnLine } from '../../test/helpers';
+import { isOfflineDataOutdated } from './offlineCrag';
 import { useOfflineUpdateStatus } from './useOfflineUpdateStatus';
 
-vi.mock('../utils/offline', () => ({
+vi.mock('./offlineCrag', () => ({
   isOfflineDataOutdated: vi.fn(),
 }));
 

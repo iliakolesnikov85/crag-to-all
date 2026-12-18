@@ -2,7 +2,7 @@ import React from 'react';
 import { MdInfoOutline } from 'react-icons/md';
 import { Link } from 'react-router';
 import { useCrag } from '../../context/CragContext';
-import type { SectorEditor } from '../../hooks/useSectorEditor';
+import type { SectorEditor } from '../../utils/map/useSectorEditor';
 import type { LatLng, Sector } from '../../types';
 import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import {
@@ -17,7 +17,7 @@ import PhotoLocationPrompt from '../sectors/PhotoLocationPrompt';
 import { MapCoordinates, MapCoordinatesEditor } from './MapCoordinatesEditor';
 import { keepPinEditFocus, onPinEditKeyDown } from './pinEditKeys';
 import SectorTopoInput from '../sectors/SectorTopoInput';
-import { useTopoFile } from '../sectors/useTopoFile';
+import { useTopoFile } from '../../utils/media/useTopoFile';
 import './SectorMapInfo.scss';
 
 const SECTOR_MAP_INFO_MAX_ROUTES = 4;

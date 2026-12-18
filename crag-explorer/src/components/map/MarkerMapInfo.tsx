@@ -1,7 +1,7 @@
 import React from 'react';
 import { MdInfoOutline } from 'react-icons/md';
 import { confirm } from '../../context/ConfirmContext';
-import type { MarkerEditor } from '../../hooks/useMarkerEditor';
+import type { MarkerEditor } from '../../utils/map/useMarkerEditor';
 import { CRAG_MAP_MARKER_TYPES, type CragMapMarker } from '../../types';
 import { markerLabelFromType } from '../../utils/map/overlayLayers';
 import Button from '../ui/Button';

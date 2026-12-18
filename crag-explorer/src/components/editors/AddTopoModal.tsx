@@ -5,7 +5,7 @@ import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 import PhotoLocationPrompt from '../sectors/PhotoLocationPrompt';
 import SectorTopoInput from '../sectors/SectorTopoInput';
-import { useTopoFile } from '../sectors/useTopoFile';
+import { useTopoFile } from '../../utils/media/useTopoFile';
 import './AddTopoModal.scss';
 
 interface AddTopoModalProps {

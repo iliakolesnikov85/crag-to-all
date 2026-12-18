@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import * as L from 'leaflet';
-import type { CragMapTrail } from '../types';
-import { createTrailLine } from '../utils/map/overlayLayers';
+import type { CragMapTrail } from '../../types';
+import { createTrailLine } from './overlayLayers';
 
 /** Read-only approach trails. Rebuilt when the data changes. */
 export function useStaticOverlays(

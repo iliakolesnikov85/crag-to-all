@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import * as L from 'leaflet';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Sector } from '../types';
+import type { Sector } from '../../types';
 import { useSectorMarkers, type SectorMarkerCallbacks, type SectorMarkerEdit } from './useSectorMarkers';
 
 const CAVE: Sector = { id: 's1', name: 'Cave', version: 1, geo: { lat: 42.5, lon: 45.2 }, routes: [], images: [] };

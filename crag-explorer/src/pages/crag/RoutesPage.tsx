@@ -14,7 +14,7 @@ import {
 } from '../../utils/routes/routesSort';
 import { mapAddSectorPath } from '../../utils/map';
 import RoutesPageListOptionsMenu from '../../components/routes/RoutesPageListOptionsMenu';
-import useDetailsEditors from '../../components/editors/useDetailsEditors';
+import useDetailsEditors from '../../utils/editors/useDetailsEditors';
 import './RoutesPage.scss';
 
 const MISSING_SECTOR_MESSAGE = 'This sector could not be found.';

@@ -15,7 +15,7 @@ import { useAuthSession } from '../auth/useAuthSession';
 import Button from '../components/ui/Button';
 import CragManageModal from '../components/editors/CragManageModal';
 import { confirm } from '../context/ConfirmContext';
-import { usePageHead } from '../hooks/usePageHead';
+import { usePageHead } from '../utils/browser/usePageHead';
 import type { Crag } from '../types';
 import { rebaseCragSettings, type CragSettingsBase } from '../utils/editors/rebase';
 import NotFound from './NotFound';

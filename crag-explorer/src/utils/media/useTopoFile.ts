@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LatLng } from '../../types';
-import { sameSectorGeo } from '../../utils/map/sectorCoordinates';
-import { TOPO_TYPE_ERROR, readTopoGps, validateTopoFile } from '../../utils/media/topoImage';
+import { sameSectorGeo } from '../map/sectorCoordinates';
+import { TOPO_TYPE_ERROR, readTopoGps, validateTopoFile } from './topoImage';
 
 interface UseTopoFileOptions {
   file: File | null;

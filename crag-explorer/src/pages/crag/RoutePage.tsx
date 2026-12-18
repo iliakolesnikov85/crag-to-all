@@ -11,7 +11,7 @@ import { useCrag } from '../../context/CragContext';
 import { Route, Sector } from '../../types';
 import { routePath, sectorPath } from '../../utils/routes/routePaths';
 import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
-import useDetailsEditors from '../../components/editors/useDetailsEditors';
+import useDetailsEditors from '../../utils/editors/useDetailsEditors';
 import './RoutePage.scss';
 
 interface RoutePageProps {

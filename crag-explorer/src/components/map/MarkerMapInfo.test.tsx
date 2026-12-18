@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmProvider } from '../../context/ConfirmContext';
-import type { MarkerEditor } from '../../hooks/useMarkerEditor';
+import type { MarkerEditor } from '../../utils/map/useMarkerEditor';
 import type { CragMapMarker } from '../../types';
 import { startMarkerEdit } from '../../utils/map/markerEditState';
 import MarkerMapInfo from './MarkerMapInfo';

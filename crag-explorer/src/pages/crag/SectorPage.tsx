@@ -25,7 +25,7 @@ import { moveRouteOnImage, removeRouteFromImage, setRouteLineOnImage } from '../
 import { moveTopoImage, removeTopoImage } from '../../utils/media/topoImages';
 import { sectorPath } from '../../utils/routes/routePaths';
 import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
-import useDetailsEditors from '../../components/editors/useDetailsEditors';
+import useDetailsEditors from '../../utils/editors/useDetailsEditors';
 import './SectorPage.scss';
 
 const DELETE_MISSING_ID_MESSAGE = 'This sector cannot be deleted because it has no id.';

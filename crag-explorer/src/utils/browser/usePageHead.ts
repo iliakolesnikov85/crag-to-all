@@ -8,7 +8,7 @@ import {
   siteImageUrl,
   type PageHeadTags,
 } from '@crag-to-all/shared-crag';
-import { siteOrigin } from '../utils/browser/siteUrl';
+import { siteOrigin } from './siteUrl';
 
 /** The head of a page that has none of its own, or whose own head could not be built. */
 const SITE_HEAD: PageHead = { title: SITE_NAME, description: SITE_DESCRIPTION };

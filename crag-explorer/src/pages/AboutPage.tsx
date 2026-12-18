@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { FaInstagram, FaTelegram } from 'react-icons/fa';
-import { usePageHead } from '../hooks/usePageHead';
+import { usePageHead } from '../utils/browser/usePageHead';
 import { shuffle } from '../utils/common/shuffle';
 import './AboutPage.scss';
 

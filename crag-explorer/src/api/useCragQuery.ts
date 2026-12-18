@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthSession } from '../auth/useAuthSession';
-import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useOnlineStatus } from '../utils/browser/useOnlineStatus';
 import type { CragData } from '../types';
 import { isCragOffline, loadCragDataJson, type LoadedCragData } from '../utils/offline';
 import { networkRetryDelay } from './networkRetry';

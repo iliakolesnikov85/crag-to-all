@@ -19,8 +19,8 @@ import AuditTable, { type AuditRowFilterKey } from '../components/audit/AuditTab
 import { actorLabel, targetLabel } from '../components/audit/auditFormat';
 import Button from '../components/ui/Button';
 import PagerNav from '../components/ui/PagerNav';
-import { useCursorPages } from '../hooks/useCursorPages';
-import { usePageHead } from '../hooks/usePageHead';
+import { useCursorPages } from '../utils/common/useCursorPages';
+import { usePageHead } from '../utils/browser/usePageHead';
 import type { Crag } from '../types';
 import NotFound from './NotFound';
 import './AuditPage.scss';

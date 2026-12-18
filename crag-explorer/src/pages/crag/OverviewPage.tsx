@@ -6,7 +6,7 @@ import GalleryPhoto from '../../components/gallery/GalleryPhoto';
 import GradeHistogram from '../../components/routes/GradeHistogram';
 import './OverviewPage.scss';
 import { useCrag } from '../../context/CragContext';
-import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useOnlineStatus } from '../../utils/browser/useOnlineStatus';
 import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import { createPieChartSVG, getGradeCounts, getSectorGradeCounts } from '../../utils/routes/grades';
 import { getEmbedKind, EmbedKind } from '../../utils/media/getEmbedKind';

@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { headContent, insertPatchedHead } from '../test/helpers';
+import { headContent, insertPatchedHead } from '../../test/helpers';
 import { usePageHead, useSiteHead, type PageHead } from './usePageHead';
 
 const Page: React.FC<{ build: () => PageHead; deps?: unknown[] }> = ({ build, deps = [] }) => {

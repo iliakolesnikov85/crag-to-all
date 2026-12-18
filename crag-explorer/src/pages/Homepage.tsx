@@ -8,11 +8,11 @@ import {
 } from '@crag-to-all/shared-crag';
 import { Crag } from '../types';
 import './Homepage.scss';
-import { useIsMobileLayout } from '../hooks/useIsMobileLayout';
-import { usePageHead } from '../hooks/usePageHead';
+import { useIsMobileLayout } from '../utils/browser/useIsMobileLayout';
+import { usePageHead } from '../utils/browser/usePageHead';
 import { siteOrigin } from '../utils/browser/siteUrl';
-import { useOfflineCrags } from '../hooks/useOfflineCrags';
-import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useOfflineCrags } from '../utils/offline/useOfflineCrags';
+import { useOnlineStatus } from '../utils/browser/useOnlineStatus';
 import OfflineStatusBadge, {
   OfflineBadgeState,
 } from '../components/offline/OfflineStatusBadge';

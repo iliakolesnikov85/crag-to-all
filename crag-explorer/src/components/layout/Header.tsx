@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router';
 import { MdCloudOff } from 'react-icons/md';
-import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useOnlineStatus } from '../../utils/browser/useOnlineStatus';
 import SignInButton from '../auth/SignInButton';
 import HeaderOptions from './HeaderOptions';
 import './Header.scss';

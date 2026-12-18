@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAllOfflineManifests, isOfflineDataOutdated } from '../utils/offline';
-import { useOnlineStatus } from './useOnlineStatus';
+import { useOnlineStatus } from '../browser/useOnlineStatus';
+import { isOfflineDataOutdated } from './offlineCrag';
+import { getAllOfflineManifests } from './offlineManifestDb';
 
 export function useOfflineCrags(): {
   downloadedIds: Set<string>;

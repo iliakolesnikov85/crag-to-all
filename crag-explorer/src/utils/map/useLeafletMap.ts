@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { CragData } from '../types';
+import type { CragData } from '../../types';
 import {
   applyInitialMapView,
   attachBaseLayers,
   buildBaseLayerOptions,
   saveMapView,
-} from '../utils/map/mapSetup';
+} from './mapSetup';
 
 export interface UseLeafletMapOptions {
   cragId: string;

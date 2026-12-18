@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { recordNextCursor } from '../utils/common/pager';
+import { recordNextCursor } from './pager';
 
 interface CursorPagesState {
   resetKey: string;

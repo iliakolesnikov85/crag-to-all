@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type * as L from 'leaflet';
-import { CRAG_MAP_MARKER_TYPES, type CragMapMarker, type CragMapMarkerType, type LatLng } from '../types';
+import { CRAG_MAP_MARKER_TYPES, type CragMapMarker, type CragMapMarkerType, type LatLng } from '../../types';
 import {
   DEFAULT_MARKER_TYPE,
   DRAFT_MARKER_KEY,
@@ -9,7 +9,7 @@ import {
   reduceMarkerEdit,
   type MarkerEditAction,
   type MarkerEditState,
-} from '../utils/map/markerEditState';
+} from './markerEditState';
 
 const MISSING_VERSION = 'This crag cannot be saved because it has no version.';
 

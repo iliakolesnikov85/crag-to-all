@@ -6,7 +6,7 @@ import {
   cragPageHead,
   type PageSeoText,
 } from '@crag-to-all/shared-crag';
-import { usePageHead } from '../../hooks/usePageHead';
+import { usePageHead } from '../../utils/browser/usePageHead';
 import type { Crag, CragData } from '../../types';
 import { siteOrigin } from '../../utils/browser/siteUrl';
 import { getFirebaseStorageUrl } from '../../utils/storage/firebaseStorage';

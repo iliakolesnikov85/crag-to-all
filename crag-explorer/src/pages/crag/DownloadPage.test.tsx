@@ -10,9 +10,9 @@ import {
   estimateStorage,
   getOfflineManifest,
   isCragOffline,
-  isOfflineDataOutdated,
   syncCragOffline,
 } from '../../utils/offline';
+import { isOfflineDataOutdated } from '../../utils/offline/offlineCrag';
 import DownloadPage from './DownloadPage';
 
 vi.mock('../../utils/offline', () => ({
@@ -20,9 +20,14 @@ vi.mock('../../utils/offline', () => ({
   estimateStorage: vi.fn(),
   getOfflineManifest: vi.fn(),
   isCragOffline: vi.fn(),
-  isOfflineDataOutdated: vi.fn(),
   removeCragOffline: vi.fn(),
   syncCragOffline: vi.fn(),
+}));
+
+// useOfflineUpdateStatus reads it from offlineCrag, not through the barrel.
+vi.mock('../../utils/offline/offlineCrag', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/offline/offlineCrag')>()),
+  isOfflineDataOutdated: vi.fn(),
 }));
 
 const cragOffline = vi.mocked(isCragOffline);

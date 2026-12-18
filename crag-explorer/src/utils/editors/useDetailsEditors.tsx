@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { EditConflictError } from '../../api/saveWithRebase';
 import { usePatchSector, type SectorSaveInput } from '../../api/useCragMutations';
 import { useCanEditCrag } from '../../auth/useAuthSession';
-import RouteDetailsModal from './RouteDetailsModal';
-import SectorDetailsModal from './SectorDetailsModal';
+import RouteDetailsModal from '../../components/editors/RouteDetailsModal';
+import SectorDetailsModal from '../../components/editors/SectorDetailsModal';
 import { confirm } from '../../context/ConfirmContext';
 import { useCrag } from '../../context/CragContext';
 import type { Route, Sector } from '../../types';
@@ -15,9 +15,9 @@ import {
   otherRouteNames,
   otherSectorNames,
   type EditableSector,
-} from '../../utils/editors/editAccess';
-import type { SectorDetailsPatch } from '../../utils/editors/sectorDetails';
-import { focusSectorOnMap } from '../../utils/map';
+} from './editAccess';
+import type { SectorDetailsPatch } from './sectorDetails';
+import { focusSectorOnMap } from '../map';
 
 const MISSING_SECTOR_MESSAGE = 'This sector could not be found. Reload the page and try again.';
 

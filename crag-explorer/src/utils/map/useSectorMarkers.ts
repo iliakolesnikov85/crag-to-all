@@ -1,38 +1,30 @@
 import { useEffect, useRef } from 'react';
 import * as L from 'leaflet';
-import type { CragMapMarker, CragMapMarkerType, LatLng } from '../types';
-import { bindPinDrag } from '../utils/map/bindPinDrag';
-import { DRAFT_MARKER_KEY, markerKeyFromIndex } from '../utils/map/markerEditState';
-import { createMapMarkerIcon } from '../utils/map/overlayLayers';
-import { syncPinState } from '../utils/map/pinState';
+import type { LatLng, Sector } from '../../types';
+import { bindPinDrag } from './bindPinDrag';
+import { createSectorMarkerIcon } from './overlayLayers';
+import { syncPinState } from './pinState';
+import { sectorMarkerKey } from './sectorEditState';
 
 interface MarkerEntry {
   marker: L.Marker;
   iconSignature: string;
 }
 
-interface MarkerPin {
-  key: string;
-  marker: CragMapMarker;
+/** Name, routes, and images — not coordinates. Geo is applied with setLatLng. */
+function sectorIconSignature(sector: Sector): string {
+  const routes = sector.routes.map((route) => `${route.name}:${route.grade}`).join(',');
+  const images = sector.images.map((image) => image.imageFile).join(',');
+  return `${sector.name}\0${routes}\0${images}`;
 }
 
-function pinsFrom(markers: readonly CragMapMarker[], draft: CragMapMarker | null): MarkerPin[] {
-  const pins = markers.map((marker, index): MarkerPin => ({
-    key: markerKeyFromIndex(index),
-    marker,
-  }));
-  if (draft) pins.push({ key: DRAFT_MARKER_KEY, marker: draft });
-  return pins;
-}
-
-export interface MapMarkerEdit {
+export interface SectorMarkerEdit {
   key: string;
   geo: LatLng;
-  type: CragMapMarkerType;
   dragging: boolean;
 }
 
-export interface MapMarkerCallbacks {
+export interface SectorMarkerCallbacks {
   onSelect(key: string): void;
   onDragStart(): void;
   onDrag(geo: LatLng): void;
@@ -40,18 +32,17 @@ export interface MapMarkerCallbacks {
 }
 
 /**
- * One Leaflet marker per crag map marker, keyed by array index. Markers are
- * added, moved, and restyled in place. The marker keyed `selectedKey` shows a
- * ring. The edited marker follows `edit` and can be dragged. A draft pin uses
- * DRAFT_MARKER_KEY and is not in `markers`.
+ * One Leaflet marker per sector with a location, keyed by sector id. Markers are
+ * added, moved, relabelled, and removed in place so an edit survives data updates.
+ * The marker keyed `selectedKey` shows a ring. The edited marker follows `edit.geo`
+ * and can be dragged.
  */
-export function useMapMarkers(
+export function useSectorMarkers(
   map: L.Map | null,
-  markers: readonly CragMapMarker[],
-  draft: CragMapMarker | null,
+  sectors: readonly Sector[],
   selectedKey: string | null,
-  edit: MapMarkerEdit | null,
-  callbacks: MapMarkerCallbacks,
+  edit: SectorMarkerEdit | null,
+  callbacks: SectorMarkerCallbacks,
 ): void {
   const entriesRef = useRef(new Map<string, MarkerEntry>());
   const groupRef = useRef<L.LayerGroup | null>(null);
@@ -76,17 +67,18 @@ export function useMapMarkers(
     const entries = entriesRef.current;
     const seen = new Set<string>();
 
-    for (const pin of pinsFrom(markers, draft)) {
-      const key = pin.key;
+    for (const sector of sectors) {
+      if (!sector.geo) continue;
+      const key = sectorMarkerKey(sector);
       seen.add(key);
       const edited = edit?.key === key;
-      const geo = edited ? edit.geo : pin.marker.geo;
-      const markerType = edited ? edit.type : pin.marker.type;
+      const geo = edited ? edit.geo : sector.geo;
 
       let entry = entries.get(key);
+      const iconSignature = sectorIconSignature(sector);
       if (!entry) {
         const marker = L.marker([geo.lat, geo.lon], {
-          icon: createMapMarkerIcon(markerType),
+          icon: createSectorMarkerIcon(sector),
           draggable: edited,
           autoPan: true,
           bubblingMouseEvents: false,
@@ -94,17 +86,17 @@ export function useMapMarkers(
         marker.on('click', () => callbacksRef.current.onSelect(key));
         bindPinDrag(marker, {
           onDragStart: () => callbacksRef.current.onDragStart(),
-          onDrag: (next) => callbacksRef.current.onDrag(next),
-          onDragEnd: (next) => callbacksRef.current.onDragEnd(next),
+          onDrag: (geo) => callbacksRef.current.onDrag(geo),
+          onDragEnd: (geo) => callbacksRef.current.onDragEnd(geo),
         });
         group.addLayer(marker);
-        entry = { marker, iconSignature: markerType };
+        entry = { marker, iconSignature };
         entries.set(key, entry);
       } else {
         // Replacing the icon during a drag unbinds Leaflet's draggable from the pin.
-        if (entry.iconSignature !== markerType && !(edited && edit.dragging)) {
-          entry.marker.setIcon(createMapMarkerIcon(markerType));
-          entry.iconSignature = markerType;
+        if (entry.iconSignature !== iconSignature && !(edited && edit.dragging)) {
+          entry.marker.setIcon(createSectorMarkerIcon(sector));
+          entry.iconSignature = iconSignature;
         }
         // Leaflet moves the marker itself during a drag.
         if (!(edited && edit.dragging)) {
@@ -123,5 +115,5 @@ export function useMapMarkers(
       group.removeLayer(entry.marker);
       entries.delete(key);
     }
-  }, [map, markers, draft, selectedKey, edit]);
+  }, [map, sectors, selectedKey, edit]);
 }

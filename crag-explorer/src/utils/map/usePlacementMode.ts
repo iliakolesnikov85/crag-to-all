@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as L from 'leaflet';
-import type { LatLng } from '../types';
+import type { LatLng } from '../../types';
 
 const PLACING_CLASS = 'leaflet-placing-sector';
 

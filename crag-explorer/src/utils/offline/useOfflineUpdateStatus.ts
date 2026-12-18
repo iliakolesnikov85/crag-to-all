@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isOfflineDataOutdated } from '../utils/offline';
-import { useOnlineStatus } from './useOnlineStatus';
+import { useOnlineStatus } from '../browser/useOnlineStatus';
+import { isOfflineDataOutdated } from './offlineCrag';
 
 export function useOfflineUpdateStatus(cragId: string | undefined): {
   needsUpdate: boolean;

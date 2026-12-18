@@ -8,8 +8,8 @@ import GpxDownloadButton from '../../components/offline/GpxDownloadButton';
 import OfflineInstructions from '../../components/offline/OfflineInstructions';
 import { getCragGuideUrl } from '../../utils/storage/firebaseStorage';
 import { CragData } from '../../types';
-import { useOnlineStatus } from '../../hooks/useOnlineStatus';
-import { useOfflineUpdateStatus } from '../../hooks/useOfflineUpdateStatus';
+import { useOnlineStatus } from '../../utils/browser/useOnlineStatus';
+import { useOfflineUpdateStatus } from '../../utils/offline/useOfflineUpdateStatus';
 import {
   estimateCragOfflineSize,
   estimateStorage,

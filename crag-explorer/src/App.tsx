@@ -42,8 +42,8 @@ import {
   type CragContextType,
 } from './context/CragContext';
 import { FilterContext, useFilterState } from './context/FilterContext';
-import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { usePageHead, useSiteHead } from './hooks/usePageHead';
+import { useOnlineStatus } from './utils/browser/useOnlineStatus';
+import { usePageHead, useSiteHead } from './utils/browser/usePageHead';
 
 const NOT_FOUND_HEAD = {
   title: `Page Not Found - ${SITE_NAME}`,

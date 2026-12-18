@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CragContext } from '../../context/CragContext';
-import { useSectorEditor, type NewSectorInput } from '../../hooks/useSectorEditor';
+import { useSectorEditor, type NewSectorInput } from '../../utils/map/useSectorEditor';
 import type { LatLng, Sector } from '../../types';
 import { DRAFT_SECTOR_ID, DRAFT_SECTOR_LABEL, type SectorEditPatch } from '../../utils/map/sectorEditState';
 import { TOPO_TYPE_ERROR, readTopoGps } from '../../utils/media/topoImage';
