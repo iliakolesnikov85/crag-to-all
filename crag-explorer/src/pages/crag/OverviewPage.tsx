@@ -2,11 +2,12 @@ import { sanitizeDescriptionHtml } from '@crag-to-all/shared-crag';
 import React from 'react';
 import { Link } from 'react-router';
 import { DescriptionSection, Sector, Image } from '../../types';
+import GalleryPhoto from '../../components/gallery/GalleryPhoto';
 import GradeHistogram from '../../components/routes/GradeHistogram';
 import './OverviewPage.scss';
 import { useCrag } from '../../context/CragContext';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
-import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
+import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import { createPieChartSVG, getGradeCounts, getSectorGradeCounts } from '../../utils/routes/grades';
 import { getEmbedKind, EmbedKind } from '../../utils/media/getEmbedKind';
 import { shuffle } from '../../utils/common/shuffle';
@@ -125,8 +126,13 @@ const OverviewPage: React.FC<OverviewPageProps> = ({ description, sectors }) => 
                   className="sector-card"
                 >
                   <div className="sector-card-image">
-                    <img
-                      src={getCragImageUrl(crag.id, image.imageFile)}
+                    <GalleryPhoto
+                      key={image.imageFile}
+                      className="sector-card-photo"
+                      sources={[
+                        getCragTopoThumbUrl(crag.id, image.imageFile),
+                        getCragImageUrl(crag.id, image.imageFile),
+                      ]}
                       alt={sector.name}
                       loading="lazy"
                     />

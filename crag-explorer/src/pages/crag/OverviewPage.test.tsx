@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppOnlineProvider } from '../../context/AppOnlineContext';
@@ -6,6 +6,7 @@ import { CragContext } from '../../context/CragContext';
 import { SAMPLE_CRAG_ID, sampleCragData } from '../../test/fixtures/cragData';
 import { setNavigatorOnLine } from '../../test/helpers';
 import type { DescriptionSection, Sector } from '../../types';
+import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import OverviewPage from './OverviewPage';
 
 vi.mock('../../components/routes/GradeHistogram', () => ({
@@ -93,6 +94,18 @@ describe('OverviewPage', () => {
     expect(screen.getByText('2 routes')).toBeInTheDocument();
     expect(screen.queryByText('Empty Sector')).not.toBeInTheDocument();
     expect(screen.getByTestId('grade-histogram')).toHaveTextContent('6A:1');
+  });
+
+  it('shows a sector card\'s topo thumbnail, and the full topo when the thumbnail fails', () => {
+    renderOverview();
+
+    const image = screen.getByRole('img', { name: 'Main Wall' });
+    expect(image).toHaveAttribute('src', getCragTopoThumbUrl(SAMPLE_CRAG_ID, 'wall.jpg'));
+    fireEvent.error(image);
+    expect(screen.getByRole('img', { name: 'Main Wall' })).toHaveAttribute(
+      'src',
+      getCragImageUrl(SAMPLE_CRAG_ID, 'wall.jpg'),
+    );
   });
 
   it('shows featured beta videos only while online', () => {

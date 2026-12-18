@@ -33,6 +33,12 @@ export interface OfflineCragManifest {
    * Absent on packs saved before galleries existed.
    */
   galleryThumbFiles?: string[];
+  /**
+   * Topo thumbnails saved in the pack (collectCragTopoThumbFiles), less any
+   * the last sync could not fetch, which the next sync tries again. Absent on
+   * a pack saved before it held them.
+   */
+  topoThumbFiles?: string[];
   downloadedAt: number;
   lastSyncedAt: number;
   /**

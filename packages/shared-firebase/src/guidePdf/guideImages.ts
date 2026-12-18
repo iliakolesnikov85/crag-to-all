@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { cragGalleryImagePath, cragStoragePath } from '@crag-to-all/shared-crag';
+import { cragGalleryImagePath, cragTopoImagePath } from '@crag-to-all/shared-crag';
 import sharp from 'sharp';
 import type { FirebaseStorageService } from '../storage';
 import type { CragGuide } from './guideData';
@@ -12,7 +12,12 @@ const TOPO_WIDTH_PX = 900;
 const COVER_WIDTH_PX = 1600;
 const JPEG_QUALITY = 75;
 
-/** A resized copy of the photo as a data URL. PNG stays PNG; anything else becomes JPEG. */
+/**
+ * A resized copy of the photo as a data URL. PNG stays PNG; anything else
+ * becomes JPEG, which has no transparency, so a transparent part of a WebP
+ * topo (a PNG drawing that prepareTopo converted) turns white like the page,
+ * not black.
+ */
 async function toDataUrl(input: Buffer, widthPx: number): Promise<string> {
   const { format } = await sharp(input).metadata();
   const resized = sharp(input).rotate().resize({ width: widthPx, withoutEnlargement: true });
@@ -20,7 +25,7 @@ async function toDataUrl(input: Buffer, widthPx: number): Promise<string> {
     const png = await resized.png({ compressionLevel: 9 }).toBuffer();
     return `data:image/png;base64,${png.toString('base64')}`;
   }
-  const jpeg = await resized.jpeg({ quality: JPEG_QUALITY }).toBuffer();
+  const jpeg = await resized.flatten({ background: '#ffffff' }).jpeg({ quality: JPEG_QUALITY }).toBuffer();
   return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
 }
 
@@ -49,7 +54,7 @@ export async function loadGuideImages(storage: GuideImageStorage, guide: CragGui
   for (const sector of guide.sectors) {
     for (const imageFile of sector.topos) {
       if (topos.has(imageFile)) continue;
-      const input = await storage.downloadFile(cragStoragePath(guide.cragId, 'topo-images', imageFile));
+      const input = await storage.downloadFile(cragTopoImagePath(guide.cragId, imageFile));
       topos.set(imageFile, await toDataUrl(input, TOPO_WIDTH_PX));
     }
   }

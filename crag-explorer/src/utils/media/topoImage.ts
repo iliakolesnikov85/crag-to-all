@@ -1,4 +1,4 @@
-import exifr from 'exifr';
+import { readImageGps } from '@crag-to-all/shared-crag';
 import type { LatLng } from '../../types';
 
 const MAX_TOPO_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -48,12 +48,12 @@ export async function validateTopoFile(file: File): Promise<TopoValidation> {
   return { ok: true };
 }
 
-/** GPS from the photo, when the file has it. Throws if the metadata cannot be read. */
+/**
+ * GPS position from the photo's EXIF, or null when it has none or it cannot
+ * be read. Reads the whole file, which validateTopoFile keeps to 10 MB,
+ * because a WebP keeps its EXIF at the end.
+ */
 export async function readTopoGps(file: File): Promise<LatLng | null> {
-  const gps = await exifr.gps(file);
-  if (!gps) return null;
-  const { latitude, longitude } = gps;
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
-  return { lat: latitude, lon: longitude };
+  const gps = readImageGps(new Uint8Array(await file.arrayBuffer()));
+  return gps.kind === 'position' ? gps.position : null;
 }

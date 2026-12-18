@@ -11,10 +11,11 @@ import {
 } from '../../api/client';
 import { APP_VERSION_ERROR_NAME, reportError } from '../../api/errorReporter';
 import { CragData, type OpenTopoTilePackInfo } from '../../types';
-import { getCragGalleryThumbUrl, getCragImageUrl } from '../storage/firebaseStorage';
+import { getCragGalleryThumbUrl, getCragImageUrl, getCragTopoThumbUrl } from '../storage/firebaseStorage';
 import {
   collectCragGalleryThumbFiles,
   collectCragImageFiles,
+  collectCragTopoThumbFiles,
   getOfflineCacheName,
 } from './offlineAssets';
 import {
@@ -44,6 +45,13 @@ const SERVER_DATA_OUTDATED =
 
 /** The last queued sync or removal of each crag's pack. See `withPackLock`. */
 const packWrites = new Map<string, Promise<void>>();
+
+/** The progress bar's count, shared by every fetch of one sync. */
+interface FetchProgress {
+  done: number;
+  readonly total: number;
+  readonly onProgress: (progress: OfflineProgress) => void;
+}
 
 /**
  * How much of the server's tile pack (`remote`) the device holds, given the
@@ -97,33 +105,37 @@ async function fetchAndCache(cache: Cache, url: string): Promise<void> {
 }
 
 /**
- * Fetches every URL with up to `CONCURRENCY` workers. After the first failure
- * no new URL starts. It waits for the fetches already running, then rethrows,
- * so nothing writes to the cache after it returns.
+ * Fetches every URL with up to `CONCURRENCY` workers. Without `onFailure`,
+ * after the first failure no new URL starts: it waits for the fetches already
+ * running, then rethrows, so nothing writes to the cache after it returns.
+ * With it, each failure is passed on and the other URLs still load.
  */
 async function runWithConcurrency(
-  urls: string[],
   cache: Cache,
-  onProgress: (progress: OfflineProgress) => void,
-  total: number,
+  urls: readonly string[],
+  progress: FetchProgress,
+  onFailure?: (index: number, error: unknown) => void,
 ): Promise<void> {
-  let done = 0;
-  let index = 0;
+  let next = 0;
   let failure: { error: unknown } | undefined;
 
   const worker = async () => {
-    while (!failure && index < urls.length) {
-      const url = urls[index++];
+    while (!failure && next < urls.length) {
+      const index = next++;
+      const url = urls[index];
       const label = url.split('/').pop()?.split('?')[0] ?? url;
-      onProgress({ done, total, label });
+      progress.onProgress({ done: progress.done, total: progress.total, label });
       try {
         await fetchAndCache(cache, url);
       } catch (error) {
-        failure ??= { error };
-        return;
+        if (!onFailure) {
+          failure ??= { error };
+          return;
+        }
+        onFailure(index, error);
       }
-      done++;
-      onProgress({ done, total, label });
+      progress.done++;
+      progress.onProgress({ done: progress.done, total: progress.total, label });
     }
   };
 
@@ -134,26 +146,24 @@ async function runWithConcurrency(
 }
 
 /**
- * Fetches gallery thumbnails and returns the names it could not save. A
- * thumbnail only decorates the homepage card, so a failure is logged, not
- * thrown: the pack still saves, without that name in its manifest, and the
- * next sync tries the thumbnail again.
+ * Fetches thumbnails and returns the names it could not save. A thumbnail
+ * only previews a photo on a card: the gallery cover on the homepage card, a
+ * sector topo on an Overview or map card, which falls back to the saved full
+ * topo. So a failure is logged, not thrown: the pack still saves, without that
+ * name in its manifest, and the next sync tries the thumbnail again.
  */
-async function fetchGalleryThumbs(
+async function fetchThumbnails(
   cache: Cache,
   cragId: string,
+  kind: 'gallery' | 'topo',
   files: readonly string[],
   toUrl: (file: string) => string,
+  progress: FetchProgress,
 ): Promise<Set<string>> {
-  const results = await Promise.allSettled(files.map((file) => fetchAndCache(cache, toUrl(file))));
   const failed = new Set<string>();
-  results.forEach((result, index) => {
-    if (result.status === 'fulfilled') return;
+  await runWithConcurrency(cache, files.map(toUrl), progress, (index, error) => {
     failed.add(files[index]);
-    console.warn(
-      `Could not save the gallery thumbnail "${files[index]}" for crag "${cragId}":`,
-      result.reason,
-    );
+    console.warn(`Could not save the ${kind} thumbnail "${files[index]}" for crag "${cragId}":`, error);
   });
   return failed;
 }
@@ -230,30 +240,49 @@ async function syncPack(
   const cache = await caches.open(cacheName);
   const imageFiles = collectCragImageFiles(cragData);
   const galleryThumbFiles = collectCragGalleryThumbFiles(cragData);
+  const topoThumbFiles = collectCragTopoThumbFiles(cragData);
   const prevFiles = new Set(existing?.imageFiles ?? []);
-  const prevThumbs = new Set(existing?.galleryThumbFiles ?? []);
+  const prevGalleryThumbs = new Set(existing?.galleryThumbFiles ?? []);
+  const prevTopoThumbs = new Set(existing?.topoThumbFiles ?? []);
   const topoUrl = (file: string) => getCragImageUrl(cragId, file);
-  const thumbUrl = (file: string) => getCragGalleryThumbUrl(cragId, file);
+  const galleryThumbUrl = (file: string) => getCragGalleryThumbUrl(cragId, file);
+  const topoThumbUrl = (file: string) => getCragTopoThumbUrl(cragId, file);
 
   // An image name changes whenever its bytes do: topo uploads are named by
   // content hash, each gallery upload gets a new random name, and the extractor
-  // never overwrites a stored file. So a saved name is still current, and only
-  // new names are fetched.
+  // never overwrites a stored file. A thumbnail is named after its image. So a
+  // saved name is still current, and only new names are fetched.
   const toFetch = imageFiles.filter((file) => !prevFiles.has(file)).map(topoUrl);
-  const newThumbs = galleryThumbFiles.filter((file) => !prevThumbs.has(file));
+  const newGalleryThumbs = galleryThumbFiles.filter((file) => !prevGalleryThumbs.has(file));
+  const newTopoThumbs = topoThumbFiles.filter((file) => !prevTopoThumbs.has(file));
   let mapTiles: OfflineMapTiles = 'missing';
 
   try {
-    const total = toFetch.length;
+    const total = toFetch.length + newGalleryThumbs.length + newTopoThumbs.length;
+    const progress: FetchProgress = { done: 0, total, onProgress };
     onProgress({
       done: 0,
       total,
       label: existing ? 'Syncing…' : 'Starting…',
     });
-    if (total > 0) {
-      await runWithConcurrency(toFetch, cache, onProgress, total);
-    }
-    const failedThumbs = await fetchGalleryThumbs(cache, cragId, newThumbs, thumbUrl);
+    await runWithConcurrency(cache, toFetch, progress);
+    // One after the other, so no more than CONCURRENCY fetches run at once.
+    const failedGalleryThumbs = await fetchThumbnails(
+      cache,
+      cragId,
+      'gallery',
+      newGalleryThumbs,
+      galleryThumbUrl,
+      progress,
+    );
+    const failedTopoThumbs = await fetchThumbnails(
+      cache,
+      cragId,
+      'topo',
+      newTopoThumbs,
+      topoThumbUrl,
+      progress,
+    );
 
     // Written only after the images, so a failed image fetch keeps the
     // previous JSON, which matches the images already saved.
@@ -304,7 +333,8 @@ async function syncPack(
       cragId,
       cragName: cragData.name?.trim() || cragId,
       imageFiles,
-      galleryThumbFiles: galleryThumbFiles.filter((file) => !failedThumbs.has(file)),
+      galleryThumbFiles: galleryThumbFiles.filter((file) => !failedGalleryThumbs.has(file)),
+      topoThumbFiles: topoThumbFiles.filter((file) => !failedTopoThumbs.has(file)),
       downloadedAt: existing?.downloadedAt ?? now,
       lastSyncedAt: now,
       contentHash: tilesCurrent ? contentHash : undefined,
@@ -331,8 +361,9 @@ async function syncPack(
       cragId,
       existing.galleryThumbFiles ?? [],
       galleryThumbFiles,
-      thumbUrl,
+      galleryThumbUrl,
     );
+    await pruneRemovedImages(cache, cragId, existing.topoThumbFiles ?? [], topoThumbFiles, topoThumbUrl);
   }
   notifyOfflineCragsChanged();
   requestPersistentStorage();
@@ -407,7 +438,7 @@ export async function isOfflineDataOutdated(cragId: string): Promise<boolean> {
  * everything; otherwise it only fetches new images and prunes removed ones.
  * While another sync or removal of this crag runs, it waits for that first.
  * A failed map tile download does not fail the sync: the result reports it.
- * Nor does a failed cover thumbnail: the next sync tries it again.
+ * Nor does a failed thumbnail: the next sync tries it again.
  */
 export function syncCragOffline(
   cragId: string,

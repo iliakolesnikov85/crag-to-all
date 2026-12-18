@@ -4,13 +4,14 @@ import { Link } from 'react-router';
 import { useCrag } from '../../context/CragContext';
 import type { SectorEditor } from '../../hooks/useSectorEditor';
 import type { LatLng, Sector } from '../../types';
-import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
+import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import {
   formatSectorCoordinate,
   parseLatitude,
   parseLongitude,
 } from '../../utils/map/sectorCoordinates';
 import { sectorMarkerKey, type SectorEditState } from '../../utils/map/sectorEditState';
+import GalleryPhoto from '../gallery/GalleryPhoto';
 import Button from '../ui/Button';
 import PhotoLocationPrompt from '../sectors/PhotoLocationPrompt';
 import { MapCoordinates, MapCoordinatesEditor } from './MapCoordinatesEditor';
@@ -75,9 +76,18 @@ const SectorMapInfo: React.FC<SectorMapInfoProps> = ({
   const displayName = edit ? edit.nameText : sector.name;
   const sectorPath = getUrl(`sector/${encodeURIComponent(displayName.toLowerCase())}`);
   const firstImage = sector.images?.[0];
-  const imageUrl = firstImage
-    ? getCragImageUrl(crag.id, firstImage.imageFile)
-    : null;
+  // The thumbnail, then the full topo when the thumbnail cannot be loaded.
+  const topoPreview = firstImage ? (
+    <GalleryPhoto
+      key={firstImage.imageFile}
+      className="sector-map-info__image"
+      sources={[
+        getCragTopoThumbUrl(crag.id, firstImage.imageFile),
+        getCragImageUrl(crag.id, firstImage.imageFile),
+      ]}
+      alt=""
+    />
+  ) : null;
   const routes = sector.routes ?? [];
   const visible = routes.slice(0, maxRoutes);
   const remaining = routes.length - visible.length;
@@ -126,14 +136,12 @@ const SectorMapInfo: React.FC<SectorMapInfoProps> = ({
               <p className="sector-map-info__topo-error" role="alert">{topo.error}</p>
             ) : null}
           </div>
-        ) : imageUrl ? (
+        ) : topoPreview ? (
           editing ? (
-            <span className="sector-map-info__image-frame">
-              <img className="sector-map-info__image" src={imageUrl} alt="" />
-            </span>
+            <span className="sector-map-info__image-frame">{topoPreview}</span>
           ) : (
             <Link to={sectorPath} className="sector-map-info__image-link">
-              <img className="sector-map-info__image" src={imageUrl} alt="" />
+              {topoPreview}
             </Link>
           )
         ) : null}

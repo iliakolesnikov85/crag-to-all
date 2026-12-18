@@ -1,4 +1,4 @@
-import exifr from 'exifr';
+import { readImageGps } from '@crag-to-all/shared-crag';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_TOPO_IMAGE_BYTES,
@@ -8,10 +8,9 @@ import {
   validateTopoFile,
 } from './topoImage';
 
-vi.mock('exifr', () => ({
-  default: {
-    gps: vi.fn(),
-  },
+vi.mock('@crag-to-all/shared-crag', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@crag-to-all/shared-crag')>(),
+  readImageGps: vi.fn(),
 }));
 
 function fileWith(bytes: number[], name: string): File {
@@ -71,19 +70,17 @@ describe('validateTopoFile', () => {
 describe('readTopoGps', () => {
   const file = fileWith(jpegBytes(), 'topo.jpg');
 
-  it('returns latitude and longitude from the photo', async () => {
-    vi.mocked(exifr.gps).mockResolvedValue({ latitude: 41.1, longitude: 44.2 });
+  it('returns the position from the bytes of the photo', async () => {
+    vi.mocked(readImageGps).mockReturnValue({ kind: 'position', position: { lat: 41.1, lon: 44.2 } });
     await expect(readTopoGps(file)).resolves.toEqual({ lat: 41.1, lon: 44.2 });
+    expect(readImageGps).toHaveBeenCalledWith(new Uint8Array(jpegBytes()));
   });
 
-  it('returns null when the photo has no usable location', async () => {
-    vi.mocked(exifr.gps).mockResolvedValue(undefined as unknown as { latitude: number; longitude: number });
+  it('returns null when the photo has no usable position', async () => {
+    vi.mocked(readImageGps).mockReturnValue({ kind: 'none' });
     await expect(readTopoGps(file)).resolves.toBeNull();
 
-    vi.mocked(exifr.gps).mockResolvedValue({ latitude: 91, longitude: 0 });
-    await expect(readTopoGps(file)).resolves.toBeNull();
-
-    vi.mocked(exifr.gps).mockResolvedValue({ latitude: Number.NaN, longitude: 0 });
+    vi.mocked(readImageGps).mockReturnValue({ kind: 'unusable' });
     await expect(readTopoGps(file)).resolves.toBeNull();
   });
 });

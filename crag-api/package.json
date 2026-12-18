@@ -29,7 +29,6 @@
     "express": "^5.1.0",
     "mongodb": "^7.6.0",
     "multer": "^2.0.2",
-    "sharp": "^0.35.6",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -39,6 +38,7 @@
     "@types/node": "^24.0.10",
     "@types/supertest": "^6.0.3",
     "mongodb-memory-server": "^10.2.1",
+    "sharp": "^0.35.6",
     "supertest": "^7.1.4",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3",

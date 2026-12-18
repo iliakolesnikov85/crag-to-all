@@ -1,5 +1,7 @@
 # Node modules
 node_modules/
+# The root package.json has no dependencies; each package keeps its own lockfile.
+/package-lock.json
 
 # Build outputs
 dist/

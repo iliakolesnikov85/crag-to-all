@@ -351,7 +351,13 @@ describe('audit entries from the API', () => {
       expect.objectContaining({
         action: 'image.upload',
         target: { type: 'image', id: topo.body.imageFile },
-        meta: { storagePath: topo.body.storagePath, bytes: PNG_1X1.length },
+        meta: {
+          storagePath: topo.body.storagePath,
+          converted: true,
+          uploadedBytes: PNG_1X1.length,
+          fullBytes: expect.any(Number),
+          thumbBytes: expect.any(Number),
+        },
       }),
       expect.objectContaining({
         action: 'gallery.upload',

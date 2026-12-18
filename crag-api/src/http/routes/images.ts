@@ -1,12 +1,16 @@
-import { cragGalleryImagePath, cragGalleryThumbPath } from '@crag-to-all/shared-crag';
+import {
+  cragGalleryImagePath,
+  cragGalleryThumbPath,
+  cragTopoImagePath,
+  cragTopoThumbPath,
+} from '@crag-to-all/shared-crag';
 import type { Db } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
 import { recordAudit } from '../../audit/record';
 import { processGalleryImage } from '../../images/galleryImages';
 import {
-  cragImageStoragePath,
   imageUploadMiddleware,
-  parseUploadedImage,
+  processTopoImage,
   readUploadedImage,
 } from '../../images/topoImages';
 import { logError } from '../../log/logger';
@@ -31,6 +35,8 @@ export function imageRoutes(
   const managedCrag = requireCragAccess(db, requireManagedCrag);
   const router = Router();
 
+  // Stores a topo, as WebP unless that would not help, and its thumbnail.
+  // Adding it to a sector is a separate write of the sector's `images`.
   router.post(
     '/api/crags/:cragId/images',
     authenticate,
@@ -38,13 +44,17 @@ export function imageRoutes(
     imageUploadMiddleware,
     asyncHandler(async (req, res) => {
       const cragId = loadedCrag(req)._id;
-      const uploaded = parseUploadedImage(req.file);
+      const upload = readUploadedImage(req.file);
       if (!storage) {
         throw storageUnavailable();
       }
-      const storagePath = cragImageStoragePath(cragId, uploaded.imageFile);
+      const { imageFile, full, thumb, converted } = await processTopoImage(upload);
+      const storagePath = cragTopoImagePath(cragId, imageFile);
       try {
-        await storage.uploadImage(storagePath, uploaded.buffer);
+        await Promise.all([
+          storage.uploadImage(storagePath, full),
+          storage.uploadImage(cragTopoThumbPath(cragId, imageFile), thumb),
+        ]);
       } catch (error) {
         logError('Failed to upload a topo image', { cragId, storagePath }, error);
         throw storageFailed();
@@ -52,13 +62,16 @@ export function imageRoutes(
       await recordAudit(db, req, res, {
         action: 'image.upload',
         cragId,
-        target: { type: 'image', id: uploaded.imageFile },
-        meta: { storagePath, bytes: uploaded.buffer.length },
+        target: { type: 'image', id: imageFile },
+        meta: {
+          storagePath,
+          converted,
+          uploadedBytes: upload.buffer.length,
+          fullBytes: full.length,
+          thumbBytes: thumb.length,
+        },
       });
-      const body: ImageUploadResponse = {
-        imageFile: uploaded.imageFile,
-        storagePath,
-      };
+      const body: ImageUploadResponse = { imageFile, storagePath };
       res.status(201).json(body);
     }),
   );

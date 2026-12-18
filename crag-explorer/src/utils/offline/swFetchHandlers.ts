@@ -58,6 +58,7 @@ export async function findCachedResponse(
  * Cache first. A saved copy of each kind of file an offline pack holds is
  * current, and serving it avoids hanging on a weak signal:
  * - Topo images: a name changes whenever the bytes do.
+ * - Sector topo thumbnails: named after their topo.
  * - Gallery cover thumbnails: each upload gets a new random name.
  * - Synthetic tile URLs that exist nowhere else.
  */

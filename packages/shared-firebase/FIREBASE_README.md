@@ -62,13 +62,18 @@ crags/
 │   │   ├── 0a1b….webp
 │   │   └── thumbs/
 │   │       └── 0a1b….webp      # same name, max 800 px
-│   └── topo-images/
-│       ├── abc123.jpg
-│       └── def456.jpg
+│   └── topo-images/            # topos (crag-api, extract): prepareTopo
+│       ├── abc123.webp         # converted, max 2048 px
+│       ├── def456.jpg          # kept as uploaded: WebP would not be smaller
+│       └── thumbs/
+│           ├── abc123.webp     # WebP of the topo's name, max 420 px
+│           └── def456.webp
 └── other-crag/
     ├── other-crag.json
     └── topo-images/
-        └── ghi789.jpg
+        ├── ghi789.jpg
+        └── thumbs/
+            └── ghi789.webp
 ```
 
 ## Environment Variables

@@ -86,11 +86,18 @@
     background-color: #f1f3f5;
   }
 
-  .sector-card-image img {
+  // The image, or the placeholder when neither the thumbnail nor the topo loads.
+  .sector-card-photo {
+    box-sizing: border-box;
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+
+  // Outranks display: block above, so the placeholder centres its text.
+  .sector-card-photo.gallery-photo--missing {
+    display: flex;
   }
 
   .sector-card-body {

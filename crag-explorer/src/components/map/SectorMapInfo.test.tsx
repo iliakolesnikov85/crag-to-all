@@ -8,6 +8,7 @@ import { useSectorEditor, type NewSectorInput } from '../../hooks/useSectorEdito
 import type { LatLng, Sector } from '../../types';
 import { DRAFT_SECTOR_ID, DRAFT_SECTOR_LABEL, type SectorEditPatch } from '../../utils/map/sectorEditState';
 import { TOPO_TYPE_ERROR, readTopoGps } from '../../utils/media/topoImage';
+import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import SectorMapInfo from './SectorMapInfo';
 
 vi.mock('../../utils/media/topoImage', async () => {
@@ -143,6 +144,17 @@ describe('SectorMapInfo', () => {
   function pin(): string {
     return screen.getByTestId('pin').textContent ?? '';
   }
+
+  it('shows the topo thumbnail, and the full topo when the thumbnail fails', () => {
+    const { container: root } = renderInfo({
+      sector: { ...sector, images: [{ imageFile: 'shaumian.webp' }] },
+    });
+
+    const image = root.querySelector('img')!;
+    expect(image).toHaveAttribute('src', getCragTopoThumbUrl('shulaveri', 'shaumian.webp'));
+    fireEvent.error(image);
+    expect(root.querySelector('img')).toHaveAttribute('src', getCragImageUrl('shulaveri', 'shaumian.webp'));
+  });
 
   describe('coordinates', () => {
     it('shows coordinates and no edit button when the pin cannot be moved', () => {

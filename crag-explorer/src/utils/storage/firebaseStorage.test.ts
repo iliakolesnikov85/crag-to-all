@@ -4,6 +4,7 @@ import {
   getCragImageUrl,
   getCragOpenTopoPackUrl,
   getCragOpenTopoTileUrl,
+  getCragTopoThumbUrl,
   getFirebaseStorageUrl,
 } from './firebaseStorage';
 
@@ -19,6 +20,12 @@ describe('firebaseStorage URLs', () => {
   it('encodes spaces in image filenames', () => {
     expect(getCragImageUrl('roshka', 'a b.jpg')).toBe(
       `${PROD_HOST}/crags%2Froshka%2Ftopo-images%2Fa%20b.jpg?alt=media`,
+    );
+  });
+
+  it('puts a topo thumbnail under topo-images/thumbs/ as a WebP of the topo name', () => {
+    expect(getCragTopoThumbUrl('roshka', 'abc.jpg')).toBe(
+      `${PROD_HOST}/crags%2Froshka%2Ftopo-images%2Fthumbs%2Fabc.webp?alt=media`,
     );
   });
 

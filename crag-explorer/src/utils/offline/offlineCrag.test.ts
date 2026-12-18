@@ -17,8 +17,9 @@ import {
   getCragGalleryThumbUrl,
   getCragImageUrl,
   getCragOpenTopoPackUrl,
+  getCragTopoThumbUrl,
 } from '../storage/firebaseStorage';
-import { collectCragImageFiles, getOfflineCacheName } from './offlineAssets';
+import { collectCragImageFiles, collectCragTopoThumbFiles, getOfflineCacheName } from './offlineAssets';
 import {
   estimateCragOfflineSize,
   isCragOffline,
@@ -26,6 +27,7 @@ import {
   loadCragDataJson,
   removeCragOffline,
   syncCragOffline,
+  type OfflineProgress,
 } from './offlineCrag';
 import {
   getOfflineManifest,
@@ -126,6 +128,7 @@ function mockSyncFetches(
 ): string[] {
   const fetched: string[] = [];
   const imageFiles = collectCragImageFiles(data);
+  const topoThumbFiles = collectCragTopoThumbFiles(data);
   vi.mocked(fetch).mockImplementation((input) => {
     const url = requestUrl(input);
     fetched.push(url);
@@ -136,6 +139,9 @@ function mockSyncFetches(
     }
     if (imageFiles.some((file) => url === getCragImageUrl(SAMPLE_CRAG_ID, file))) {
       return Promise.resolve(okResponse('img'));
+    }
+    if (topoThumbFiles.some((file) => url === getCragTopoThumbUrl(SAMPLE_CRAG_ID, file))) {
+      return Promise.resolve(okResponse('thumb'));
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
@@ -745,6 +751,97 @@ describe('syncCragOffline', () => {
 
       expect(fetched).toContain(getCragGalleryThumbUrl(SAMPLE_CRAG_ID, COVER));
       expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.galleryThumbFiles).toEqual([COVER]);
+    });
+  });
+
+  describe('sector topo thumbnails', () => {
+    const thumbUrl = getCragTopoThumbUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE);
+    const staleThumbUrl = getCragTopoThumbUrl(SAMPLE_CRAG_ID, STALE_IMAGE_FILE);
+
+    it('saves the thumbnail of each sector topo', async () => {
+      mockSyncFetches(withHash(sampleCragData));
+
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+      expect(await cache.match(thumbUrl)).toBeDefined();
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.topoThumbFiles).toEqual([SAMPLE_IMAGE_FILE]);
+    });
+
+    it('keeps a saved thumbnail and deletes the thumbnail of a removed topo', async () => {
+      const cache = await caches.open(getOfflineCacheName(SAMPLE_CRAG_ID));
+      await cache.put(thumbUrl, okResponse('saved'));
+      await cache.put(staleThumbUrl, okResponse('old'));
+      await putOfflineManifest(
+        manifest({
+          imageFiles: [SAMPLE_IMAGE_FILE],
+          topoThumbFiles: [STALE_IMAGE_FILE, SAMPLE_IMAGE_FILE],
+          contentHash: 'previous',
+        }),
+      );
+
+      const fetched = mockSyncFetches(withHash(sampleCragData));
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(fetched).not.toContain(thumbUrl);
+      expect(await cache.match(thumbUrl)).toBeDefined();
+      expect(await cache.match(staleThumbUrl)).toBeUndefined();
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.topoThumbFiles).toEqual([SAMPLE_IMAGE_FILE]);
+    });
+
+    it('saves the pack without a missing thumbnail, then tries it again', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mockSyncFetches(withHash(sampleCragData), {
+        extra: (url) => (url === thumbUrl ? Promise.resolve(new Response('nope', { status: 404 })) : null),
+      });
+
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(await cachedJson()).toBeDefined();
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.topoThumbFiles).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(`topo thumbnail "${SAMPLE_IMAGE_FILE}"`),
+        expect.any(Error),
+      );
+
+      const fetched = mockSyncFetches(withHash(sampleCragData));
+      await syncCragOffline(SAMPLE_CRAG_ID, () => {});
+
+      expect(fetched).toContain(thumbUrl);
+      expect((await getOfflineManifest(SAMPLE_CRAG_ID))?.topoThumbFiles).toEqual([SAMPLE_IMAGE_FILE]);
+    });
+
+    it('fetches at most four thumbnails at once and counts them in the progress', async () => {
+      const data = withHash(sampleCragData);
+      for (let i = 0; i < 10; i++) {
+        data.sectors[0].images.push({ imageFile: `extra-${i}.jpg` });
+      }
+      const thumbUrls = new Set(
+        collectCragTopoThumbFiles(data).map((file) => getCragTopoThumbUrl(SAMPLE_CRAG_ID, file)),
+      );
+      let inFlight = 0;
+      let maxInFlight = 0;
+      mockSyncFetches(data, {
+        extra: (url) => {
+          if (!thumbUrls.has(url)) return null;
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          return new Promise((resolve) =>
+            setTimeout(() => {
+              inFlight--;
+              resolve(okResponse('thumb'));
+            }, 5),
+          );
+        },
+      });
+      const progress: OfflineProgress[] = [];
+
+      await syncCragOffline(SAMPLE_CRAG_ID, (next) => progress.push(next));
+
+      expect(maxInFlight).toBe(4);
+      const total = collectCragImageFiles(data).length + thumbUrls.size;
+      expect(progress[0]).toMatchObject({ done: 0, total });
+      expect(progress[progress.length - 1]).toMatchObject({ done: total, total });
     });
   });
 

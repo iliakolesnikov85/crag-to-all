@@ -12,12 +12,19 @@
     "./pdf": {
       "types": "./dist/guidePdf/index.d.ts",
       "default": "./dist/guidePdf/index.js"
+    },
+    "./images": {
+      "types": "./dist/images/index.d.ts",
+      "default": "./dist/images/index.js"
     }
   },
   "typesVersions": {
     "*": {
       "pdf": [
         "dist/guidePdf/index.d.ts"
+      ],
+      "images": [
+        "dist/images/index.d.ts"
       ]
     }
   },

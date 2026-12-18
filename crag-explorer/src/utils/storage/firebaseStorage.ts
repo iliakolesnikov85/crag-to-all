@@ -3,6 +3,8 @@ import {
   cragGalleryThumbPath,
   cragGuidePdfPath,
   cragStoragePath,
+  cragTopoImagePath,
+  cragTopoThumbPath,
   DEFAULT_STORAGE_BUCKET,
   FIREBASE_STORAGE_ORIGIN,
   opentopoPackPath,
@@ -47,14 +49,17 @@ export function getCragGuideUrl(cragId: string): string {
   return getFirebaseStorageUrl(cragGuidePdfPath(cragId));
 }
 
-/**
- * Get the URL for a crag image
- * @param cragId - The crag identifier
- * @param imageFile - The image filename
- * @returns The Firebase Storage URL for the image
- */
+/** URL of a full-size topo (`Image.imageFile`). */
 export function getCragImageUrl(cragId: string, imageFile: string): string {
-  return getFirebaseStorageUrl(cragStoragePath(cragId, 'topo-images', imageFile));
+  return getFirebaseStorageUrl(cragTopoImagePath(cragId, imageFile));
+}
+
+/**
+ * URL of a topo's WebP thumbnail (`Image.imageFile`), `thumbs/<name>.webp`.
+ * Older topos may have none, so show it with getCragImageUrl as the fallback.
+ */
+export function getCragTopoThumbUrl(cragId: string, imageFile: string): string {
+  return getFirebaseStorageUrl(cragTopoThumbPath(cragId, imageFile));
 }
 
 /** URL of a full-size gallery photo (`CragImage.imageFile`). */

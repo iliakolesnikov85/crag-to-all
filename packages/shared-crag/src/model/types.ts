@@ -125,6 +125,11 @@ export interface Route {
   videos?: Array<{ url: string; addedBy: string }>;
 }
 
+/**
+ * A topo, stored at `crags/<cragId>/topo-images/<imageFile>`: a WebP, or a
+ * JPEG kept as uploaded when WebP would not be smaller. Its WebP thumbnail is
+ * `crags/<cragId>/topo-images/thumbs/<name>.webp` (cragTopoThumbPath).
+ */
 export interface Image {
   imageFile: string;
 }

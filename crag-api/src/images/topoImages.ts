@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { cragStoragePath } from '@crag-to-all/shared-crag';
+import { prepareTopo, type PreparedTopo } from '@crag-to-all/shared-firebase/images';
 import type { RequestHandler } from 'express';
 import multer from 'multer';
 import { badRequest } from '../http/errors';
+import { convertUploadedImage } from './uploadedImages';
 
 const IMAGE_FIELD_NAME = 'image';
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -29,11 +30,6 @@ function detectImageType(buffer: Buffer): { ext: string; contentType: string } |
   return null;
 }
 
-function hashedImageFileName(buffer: Buffer, ext: string): string {
-  const hash = createHash('sha256').update(buffer).digest('hex');
-  return `${hash}.${ext}`;
-}
-
 export { IMAGE_FIELD_NAME, MAX_IMAGE_BYTES };
 
 export const imageUploadMiddleware: RequestHandler = (req, res, next) => {
@@ -47,14 +43,12 @@ export interface UploadedImage {
   contentType: string;
 }
 
-export interface ParsedImageUpload {
-  buffer: Buffer;
+export interface ProcessedTopoImage extends PreparedTopo {
+  /**
+   * `<SHA-256 of the uploaded bytes>.webp`, or the uploaded extension when the
+   * upload is kept as it is. The thumbnail is named after it (cragTopoThumbPath).
+   */
   imageFile: string;
-  contentType: string;
-}
-
-export function cragImageStoragePath(cragId: string, imageFile: string): string {
-  return cragStoragePath(cragId, 'topo-images', imageFile);
 }
 
 /**
@@ -72,12 +66,14 @@ export function readUploadedImage(file: Express.Multer.File | undefined): Upload
   return { buffer: file.buffer, ...detected };
 }
 
-/** A topo upload, stored byte for byte and named by the SHA-256 of its bytes. */
-export function parseUploadedImage(file: Express.Multer.File | undefined): ParsedImageUpload {
-  const image = readUploadedImage(file);
-  return {
-    buffer: image.buffer,
-    imageFile: hashedImageFileName(image.buffer, image.ext),
-    contentType: image.contentType,
-  };
+/**
+ * Turns an uploaded topo into the file to store and its thumbnail
+ * (prepareTopo), one upload at a time (convertUploadedImage). It is named by
+ * the SHA-256 of the uploaded bytes, so the same file uploaded twice is stored
+ * once.
+ */
+export async function processTopoImage(upload: UploadedImage): Promise<ProcessedTopoImage> {
+  const topo = await convertUploadedImage('topo', () => prepareTopo(upload.buffer));
+  const hash = createHash('sha256').update(upload.buffer).digest('hex');
+  return { ...topo, imageFile: `${hash}.${topo.converted ? 'webp' : upload.ext}` };
 }

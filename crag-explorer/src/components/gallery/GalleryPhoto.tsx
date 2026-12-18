@@ -17,9 +17,12 @@ function unavailableText(): string {
 }
 
 /**
- * A gallery photo that falls back through `sources`. Offline, only the cover's
- * thumbnail is saved, so the other photos end on a placeholder. Give it a `key`
- * per photo so a new photo starts again from the first source.
+ * A photo that falls back through `sources`, such as a thumbnail and then the
+ * full-size file, and ends on a placeholder. Gallery photos and topo previews
+ * use it. Offline, a gallery shows only the cover's thumbnail, and a topo
+ * preview shows the saved thumbnail, or the saved full-size topo when the
+ * thumbnail was not saved. Give it a `key` per photo so a new photo starts
+ * again from the first source.
  */
 function GalleryPhoto({ sources, alt, className, loading, onLoad }: GalleryPhotoProps) {
   const [failed, setFailed] = useState(0);
@@ -28,7 +31,7 @@ function GalleryPhoto({ sources, alt, className, loading, onLoad }: GalleryPhoto
   if (failed >= sources.length) {
     const text = unavailableText();
     return (
-      <div className={`${classes} gallery-photo--missing`} role="img" aria-label={`${alt}: ${text}`}>
+      <div className={`${classes} gallery-photo--missing`} role="img" aria-label={alt ? `${alt}: ${text}` : text}>
         <span aria-hidden="true">{text}</span>
       </div>
     );

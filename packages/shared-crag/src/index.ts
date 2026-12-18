@@ -11,6 +11,8 @@ export * from './storage/storageUrl';
 export * from './storage/cragImages';
 export * from './map/geo';
 export * from './map/gpx';
+export * from './media/imageExif';
+export * from './media/exifGps';
 export * from './routes/routeStats';
 export * from './routes/line';
 export * from './routes/topoRoutes';
