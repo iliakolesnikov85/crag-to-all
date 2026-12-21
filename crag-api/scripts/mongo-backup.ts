@@ -123,6 +123,7 @@ function formatCounts(counts: BackupCounts): string {
     `${counts.members} member row(s)`,
     ...(counts.ascents !== undefined ? [`${counts.ascents} ascent(s)`] : []),
     ...(counts.routeComments !== undefined ? [`${counts.routeComments} route comment(s)`] : []),
+    ...(counts.userProfiles !== undefined ? [`${counts.userProfiles} user profile(s)`] : []),
   ];
   return parts.join(', ');
 }
@@ -132,8 +133,11 @@ function keptUserLists(backup: MongoBackup): string | null {
   const kept = [
     ...(backup.ascents ? [] : ['ascents']),
     ...(backup.routeComments ? [] : ['route comments']),
+    ...(backup.userProfiles ? [] : ['user profiles']),
   ];
-  return kept.length > 0 ? kept.join(' and ') : null;
+  if (kept.length === 0) return null;
+  if (kept.length === 1) return kept[0];
+  return `${kept.slice(0, -1).join(', ')} and ${kept[kept.length - 1]}`;
 }
 
 async function runList(storage: BackupStorage): Promise<void> {

@@ -1,5 +1,5 @@
 import { CRAG_DATA_PROTOCOL, type AuditEntry } from '@crag-to-all/shared-crag';
-import type { CragDocument, Db, SectorDocument, StoredRoute } from '@crag-to-all/shared-firebase';
+import type { CragDocument, Db, SectorDocument, StoredRoute, UserProfileDocument } from '@crag-to-all/shared-firebase';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -7,21 +7,34 @@ import { setLogSink, type LogRecord } from '../../log/logger';
 import { useApiServer } from '../../test/apiServer';
 import type { AuthCaller, AuthDirectory } from '../../types';
 
-const CLIMBER: AuthCaller = { uid: 'climber', email: 'climber@example.com', emailVerified: true, superadmin: false };
-const OTHER: AuthCaller = { uid: 'other', email: 'other@example.com', emailVerified: true, superadmin: false };
+const CLIMBER: AuthCaller = {
+  uid: 'climber',
+  email: 'climber@example.com',
+  emailVerified: true,
+  name: 'Clara Climber',
+  superadmin: false,
+};
+const OTHER: AuthCaller = {
+  uid: 'other',
+  email: 'other@example.com',
+  emailVerified: true,
+  name: 'Oscar Other',
+  superadmin: false,
+};
 const OWNER: AuthCaller = { uid: 'owner', email: 'owner@example.com', emailVerified: true, superadmin: false };
 const SUPERADMIN: AuthCaller = { uid: 'boss', email: 'boss@example.com', emailVerified: true, superadmin: true };
 const UPDATED = new Date('2026-11-01T10:00:00.000Z');
 
+/** Comments never read Auth, so every call fails the request that made it. */
 const directory: AuthDirectory = {
   async findByEmail() {
-    return null;
+    throw new Error('Comments read no Auth email');
   },
-  async getByUids(uids) {
-    const names: Record<string, string> = { climber: 'Clara Climber', other: 'Oscar Other' };
-    return uids
-      .filter((uid) => names[uid])
-      .map((uid) => ({ uid, email: `${uid}@example.com`, emailVerified: true, name: names[uid] }));
+  async getByUids() {
+    throw new Error('Comments read names from user_profiles, not Auth');
+  },
+  async setName() {
+    throw new Error('Comments set no Auth name');
   },
 };
 
@@ -102,6 +115,10 @@ describe('route comment routes', () => {
 
   async function auditEntries(): Promise<AuditEntry[]> {
     return db.collection<AuditEntry>('audit_log').find().toArray();
+  }
+
+  function profiles() {
+    return db.collection<UserProfileDocument>('user_profiles');
   }
 
   it('lists a route\'s comments to anyone, newest first, with author names and no emails', async () => {
@@ -214,24 +231,49 @@ describe('route comment routes', () => {
     expect((await request(server.app).get('/api/routes/r1/comments')).status).toBe(404);
   });
 
-  it('lists comments without names when Auth cannot be read', async () => {
-    const records: LogRecord[] = [];
-    setLogSink((record) => records.push(record));
+  it('saves the author\'s profile from their first comment and keeps it when a later token has another name', async () => {
+    await seedRoshka();
+    await comment(climber, 'r1', 'First');
+    const renamed = server.appFor({ ...CLIMBER, name: 'Old Token Name' }, directory);
+    await comment(renamed, 'r1', 'Second');
+
+    const profile = await profiles().findOne({ _id: 'climber' });
+    expect(profile).toMatchObject({ name: 'Clara Climber', createdAt: expect.any(Date), updatedAt: expect.any(Date) });
+    const res = await request(server.app).get('/api/routes/r1/comments');
+    expect(res.body.comments.map((item: { author: unknown }) => item.author)).toEqual([
+      { uid: 'climber', name: 'Clara Climber' },
+      { uid: 'climber', name: 'Clara Climber' },
+    ]);
+  });
+
+  it('shows a saved name change on every comment of the author', async () => {
     await seedRoshka();
     await comment(climber, 'r1', 'Hello');
-    const failing = server.appFor(CLIMBER, {
-      async findByEmail() {
-        return null;
-      },
-      async getByUids() {
-        throw new Error('Auth is down');
-      },
+    await profiles().updateOne({ _id: 'climber' }, { $set: { name: 'Clara C.' } });
+
+    const res = await request(server.app).get('/api/routes/r1/comments');
+
+    expect(res.body.comments[0].author).toEqual({ uid: 'climber', name: 'Clara C.' });
+  });
+
+  it('shows an author without a name when the token had none or there is no profile', async () => {
+    await seedRoshka();
+    const { name: _name, ...nameless } = OTHER;
+    await comment(server.appFor(nameless, directory), 'r1', 'No name yet');
+    await db.collection('route_comments').insertOne({
+      uid: 'ghost',
+      cragId: 'roshka',
+      routeId: 'r1',
+      comment: 'Before profiles',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      updatedAt: new Date('2026-01-01T00:00:00Z'),
     });
 
-    const res = await request(failing).get('/api/routes/r1/comments');
+    const res = await request(server.app).get('/api/routes/r1/comments');
 
-    expect(res.status).toBe(200);
-    expect(res.body.comments[0].author).toEqual({ uid: 'climber', name: null });
-    expect(records.map((record) => record.message)).toContain('Failed to read Auth profiles for route comments');
+    expect(res.body.comments.map((item: { author: unknown }) => item.author)).toEqual([
+      { uid: 'other', name: null },
+      { uid: 'ghost', name: null },
+    ]);
   });
 });

@@ -6,8 +6,8 @@ import {
   sendPasswordReset,
   sendVerificationEmail,
   signOutCurrentUser,
-  updateDisplayName,
 } from '../../auth/firebaseAuth';
+import { saveDisplayName } from '../../auth/profileName';
 import { setAuthAccount, type AuthAccount } from '../../auth/session';
 import { signInTestUser } from '../../test/authAccount';
 import { withQueryClient } from '../../test/helpers';
@@ -19,7 +19,10 @@ vi.mock('../../auth/firebaseAuth', () => ({
   sendVerificationEmail: vi.fn(),
   signOutCurrentUser: vi.fn(),
   startAuthListener: vi.fn(),
-  updateDisplayName: vi.fn(),
+}));
+
+vi.mock('../../auth/profileName', () => ({
+  saveDisplayName: vi.fn(),
 }));
 
 const visitor: AuthAccount = {
@@ -56,8 +59,8 @@ function openProfile(): HTMLElement {
 
 describe('HeaderOptions', () => {
   beforeEach(() => {
-    vi.mocked(updateDisplayName).mockReset();
-    vi.mocked(updateDisplayName).mockResolvedValue(undefined);
+    vi.mocked(saveDisplayName).mockReset();
+    vi.mocked(saveDisplayName).mockResolvedValue(undefined);
     vi.mocked(sendVerificationEmail).mockReset();
     vi.mocked(sendVerificationEmail).mockResolvedValue(undefined);
     vi.mocked(sendPasswordReset).mockReset();
@@ -218,7 +221,7 @@ describe('HeaderOptions', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: '  Ada  ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save name' }));
     await waitFor(() => {
-      expect(updateDisplayName).toHaveBeenCalledWith('  Ada  ');
+      expect(saveDisplayName).toHaveBeenCalledWith('  Ada  ');
     });
     expect(await within(dialog).findByText('Name saved.')).toBeInTheDocument();
 
@@ -234,6 +237,41 @@ describe('HeaderOptions', () => {
       'Check your email for a link to reset your password.',
     )).toBeInTheDocument();
     expect(sendPasswordReset).toHaveBeenCalledWith('testver@test1.ru');
+  });
+
+  it('saves the name the account already has, so a failed profile write can be fixed', async () => {
+    setAuthAccount(visitor);
+    renderHeader();
+    const dialog = openProfile();
+
+    const save = within(dialog).getByRole('button', { name: 'Save name' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => {
+      expect(saveDisplayName).toHaveBeenCalledWith('Vera');
+    });
+    expect(await within(dialog).findByText('Name saved.')).toBeInTheDocument();
+  });
+
+  it('explains a name over the limit and saves it once it is short enough', async () => {
+    setAuthAccount({ ...visitor, displayName: 'a'.repeat(81) });
+    renderHeader();
+    const dialog = openProfile();
+
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'A name can have at most 80 characters.',
+    );
+    const save = within(dialog).getByRole('button', { name: 'Save name' });
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest('form') as HTMLFormElement);
+    expect(saveDisplayName).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'a'.repeat(80) } });
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(save);
+    await waitFor(() => {
+      expect(saveDisplayName).toHaveBeenCalledWith('a'.repeat(80));
+    });
   });
 
   it('keeps Profile closed after the next sign-in', async () => {
@@ -284,7 +322,7 @@ describe('HeaderOptions', () => {
     setAuthAccount(visitor);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failure = Object.assign(new Error('stale login'), { code: 'auth/requires-recent-login' });
-    vi.mocked(updateDisplayName).mockRejectedValue(failure);
+    vi.mocked(saveDisplayName).mockRejectedValue(failure);
     renderHeader();
     const dialog = openProfile();
 

@@ -20,6 +20,7 @@ import {
   CRAG_SOURCES,
   DEFAULT_CRAG_COUNTRY,
   MAX_CRAG_IMAGES,
+  PROFILE_NAME_MAX_LENGTH,
   ROUTE_COMMENT_MAX_LENGTH,
   ROUTE_TYPES,
   sanitizeDescriptionHtml,
@@ -32,6 +33,7 @@ import {
   type ClientErrorReport,
   type CragFieldCheck,
   type CragMemberRole,
+  type MyProfile,
   type Route,
   type RouteCommentWrite,
 } from '@crag-to-all/shared-crag';
@@ -364,6 +366,16 @@ const routeCommentWriteSchema = z.strictObject({
   comment: nonemptyString(ROUTE_COMMENT_MAX_LENGTH),
 });
 
+/** Body of `PUT /api/me/profile`. Blank or null clears the name. */
+const profileWriteSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .max(PROFILE_NAME_MAX_LENGTH)
+    .nullable()
+    .transform((value) => value || null),
+});
+
 const clientErrorContextSchema = z
   .record(
     z.string().max(64),
@@ -588,6 +600,10 @@ function parseRouteCommentWrite(body: unknown): RouteCommentWrite {
   return parseWith(routeCommentWriteSchema, body);
 }
 
+function parseProfileWrite(body: unknown): MyProfile {
+  return parseWith(profileWriteSchema, body);
+}
+
 export {
   parseAscentWrite,
   parseAuditQuery,
@@ -600,6 +616,7 @@ export {
   parseMemberRole,
   parseMemberUserId,
   parseObjectId,
+  parseProfileWrite,
   parseReplaceSector,
   parseRouteCommentWrite,
   parseRouteId,

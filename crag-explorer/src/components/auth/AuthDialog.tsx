@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import { FaFacebook } from 'react-icons/fa';
 import { FcGoogle } from 'react-icons/fc';
 import { MdLockReset, MdLogin, MdPersonAdd } from 'react-icons/md';
@@ -307,6 +308,7 @@ function AuthDialog({ onClose }: AuthDialogProps) {
               className="auth-form__input"
               type="text"
               autoComplete="nickname"
+              maxLength={PROFILE_NAME_MAX_LENGTH}
               value={displayName}
               disabled={busy}
               onChange={(event) => setDisplayName(event.target.value)}

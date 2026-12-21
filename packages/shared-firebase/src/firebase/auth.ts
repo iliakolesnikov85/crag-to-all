@@ -72,6 +72,16 @@ export async function getFirebaseUsersByUid(uids: readonly string[]): Promise<Fi
   return profiles;
 }
 
+/** Sets the Auth display name of one user. Null removes it. */
+export async function setFirebaseUserName(uid: string, name: string | null): Promise<void> {
+  try {
+    await getAuth().updateUser(uid, { displayName: name });
+  } catch (error) {
+    console.error('Failed to set a Firebase user name:', error);
+    throw error;
+  }
+}
+
 /**
  * Sets the custom claim `superadmin` to the boolean `true` for one user.
  * Other custom claims are kept. Call `initializeFirebase(false)` first.

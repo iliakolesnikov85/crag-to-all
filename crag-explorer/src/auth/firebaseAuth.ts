@@ -1,3 +1,4 @@
+import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   FacebookAuthProvider,
@@ -197,7 +198,9 @@ export async function createAccount(
   displayName = '',
 ): Promise<void> {
   const credential = await createUserWithEmailAndPassword(getFirebaseAuth(), email, password);
-  const name = visibleDisplayName(displayName);
+  // The limit crag-api keeps for profile names, so the Profile dialog can save
+  // this name again as it is.
+  const name = visibleDisplayName(displayName.trim().slice(0, PROFILE_NAME_MAX_LENGTH));
   if (name) {
     await updateProfile(credential.user, { displayName: name });
     publishDisplayName(credential.user.uid, name);
@@ -210,14 +213,23 @@ export async function createAccount(
   }
 }
 
-export async function updateDisplayName(displayName: string): Promise<void> {
+/**
+ * Shows a name that crag-api saved for the signed-in user, then reloads the
+ * Firebase user and refreshes its ID token so both carry the name too. A
+ * profile that crag-api creates later from the token then gets this name,
+ * not the one before. A failure is only logged: the name is saved, and the
+ * next page load reads it.
+ */
+export async function applySavedDisplayName(displayName: string | null): Promise<void> {
   const current = getFirebaseAuth().currentUser;
-  if (!current) {
-    throw new Error('Sign in before changing your name.');
+  if (!current) return;
+  publishDisplayName(current.uid, visibleDisplayName(displayName));
+  try {
+    await current.reload();
+    await current.getIdToken(true);
+  } catch (error) {
+    console.error('Failed to refresh the user after saving the name:', error);
   }
-  const name = visibleDisplayName(displayName);
-  await updateProfile(current, { displayName: name });
-  publishDisplayName(current.uid, name);
 }
 
 export async function sendVerificationEmail(): Promise<void> {

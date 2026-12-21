@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { recordAudit } from '../../audit/record';
 import {
   deleteAscent,
+  ensureUserProfile,
   findAscent,
   hasWriteMembership,
   insertAscent,
@@ -48,6 +49,7 @@ export function ascentRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
       const routeId = parseRouteId(req.params.routeId);
       const input = parseAscentWrite(req.body);
       const found = await requireReadableRoute(db, routeId, caller);
+      await ensureUserProfile(db, caller.uid, caller.name ?? null);
       const created = await insertAscent(db, caller.uid, found, input);
       const view = toAscentView(created, found, found.cragName);
       res.locals.auditExempt = true;

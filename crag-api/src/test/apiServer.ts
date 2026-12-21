@@ -122,6 +122,7 @@ export function useApiServer() {
     await db.collection('audit_log').deleteMany({});
     await db.collection('ascents').deleteMany({});
     await db.collection('route_comments').deleteMany({});
+    await db.collection('user_profiles').deleteMany({});
     uploaded.clear();
   });
 

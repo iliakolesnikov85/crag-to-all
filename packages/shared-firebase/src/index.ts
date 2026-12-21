@@ -1,6 +1,7 @@
 export {
   findFirebaseUserByEmail,
   getFirebaseUsersByUid,
+  setFirebaseUserName,
   setSuperadminClaim,
   verifyFirebaseIdToken,
 } from './firebase/auth';
@@ -31,6 +32,7 @@ export type {
   RouteCommentDocument,
   SectorDocument,
   StoredRoute,
+  UserProfileDocument,
 } from './mongo/documents';
 
 // Consumers use these instead of their own `mongodb` copy, so sessions and

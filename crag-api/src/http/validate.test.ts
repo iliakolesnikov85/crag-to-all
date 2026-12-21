@@ -1,3 +1,4 @@
+import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import { describe, expect, it } from 'vitest';
 import { HttpError } from './errors';
 import {
@@ -7,6 +8,7 @@ import {
   parseCragSettingsPatch,
   parseCreateCrag,
   parseObjectId,
+  parseProfileWrite,
   parseRouteCommentWrite,
   parseRouteId,
   parseSectorPatch,
@@ -446,6 +448,16 @@ describe('ascent and comment parsers', () => {
     expect(rejection(() => parseRouteCommentWrite({ comment: '   ' }))).toMatch(/^comment:/);
     expect(rejection(() => parseRouteCommentWrite({ comment: 'x'.repeat(2001) }))).toMatch(/^comment:/);
     expect(rejection(() => parseRouteCommentWrite({ comment: 'ok', uid: 'someone' }))).toMatch(/uid/);
+  });
+
+  it('takes a trimmed profile name, and null for a blank one', () => {
+    expect(parseProfileWrite({ name: '  Ada Lovelace ' })).toEqual({ name: 'Ada Lovelace' });
+    expect(parseProfileWrite({ name: '   ' })).toEqual({ name: null });
+    expect(parseProfileWrite({ name: null })).toEqual({ name: null });
+    expect(parseProfileWrite({ name: 'x'.repeat(PROFILE_NAME_MAX_LENGTH) }).name).toHaveLength(PROFILE_NAME_MAX_LENGTH);
+    expect(rejection(() => parseProfileWrite({ name: 'x'.repeat(PROFILE_NAME_MAX_LENGTH + 1) }))).toMatch(/^name:/);
+    expect(rejection(() => parseProfileWrite({}))).toMatch(/^name:/);
+    expect(rejection(() => parseProfileWrite({ name: 'Ada', photoUrl: 'x' }))).toMatch(/photoUrl/);
   });
 
   it('takes ids as the API returns them', () => {

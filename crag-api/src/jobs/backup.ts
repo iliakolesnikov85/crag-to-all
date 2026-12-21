@@ -9,6 +9,7 @@ import {
   type Document,
   type RouteCommentDocument,
   type SectorDocument,
+  type UserProfileDocument,
   type WithId,
 } from '@crag-to-all/shared-firebase';
 import {
@@ -18,6 +19,7 @@ import {
   membersCol,
   routeCommentsCol,
   sectorsCol,
+  userProfilesCol,
 } from '../store/collections';
 import type { BackupStorage } from '../types';
 
@@ -76,6 +78,11 @@ function isMember(doc: Record<string, unknown>): boolean {
   return typeof doc.cragId === 'string' && typeof doc.userId === 'string';
 }
 
+/** A user's public profile, keyed by their uid. */
+function isUserProfile(doc: Record<string, unknown>): boolean {
+  return typeof doc._id === 'string' && (doc.name === null || typeof doc.name === 'string');
+}
+
 /** An ascent or a route comment: a user's entry on a route. */
 function isUserEntry(doc: Record<string, unknown>): boolean {
   return typeof doc.uid === 'string' && typeof doc.cragId === 'string' && typeof doc.routeId === 'string';
@@ -127,6 +134,7 @@ function countBackup(backup: BackupLists, cragId?: string): BackupCounts {
     members: backup.members.filter((doc) => inScope(doc.cragId)).length,
     ...(cragId === undefined && backup.ascents ? { ascents: backup.ascents.length } : {}),
     ...(cragId === undefined && backup.routeComments ? { routeComments: backup.routeComments.length } : {}),
+    ...(cragId === undefined && backup.userProfiles ? { userProfiles: backup.userProfiles.length } : {}),
   };
 }
 
@@ -170,7 +178,8 @@ async function readSnapshot(db: Db): Promise<Required<BackupLists>> {
     const members = await membersCol(db).find({}, { session }).toArray();
     const ascents = await ascentsCol(db).find({}, { session }).toArray();
     const routeComments = await routeCommentsCol(db).find({}, { session }).toArray();
-    return { crags, sectors, members, ascents, routeComments };
+    const userProfiles = await userProfilesCol(db).find({}, { session }).toArray();
+    return { crags, sectors, members, ascents, routeComments, userProfiles };
   } finally {
     await endSession(session, 'reading the backup snapshot');
   }
@@ -246,18 +255,24 @@ export interface MongoBackup {
   ascents?: BackupAscent[];
   /** Absent in files written before they were backed up. */
   routeComments?: BackupRouteComment[];
+  /** Names shown next to comments. Absent in files written before they were backed up. */
+  userProfiles?: UserProfileDocument[];
 }
 
 /** The document lists of a backup. */
-export type BackupLists = Pick<MongoBackup, 'crags' | 'sectors' | 'members' | 'ascents' | 'routeComments'>;
+export type BackupLists = Pick<
+  MongoBackup,
+  'crags' | 'sectors' | 'members' | 'ascents' | 'routeComments' | 'userProfiles'
+>;
 
-/** `ascents` and `routeComments` only for the whole database, and only when the file has them. */
+/** Users' data only for the whole database, and only when the file has it. */
 export interface BackupCounts {
   crags: number;
   sectors: number;
   members: number;
   ascents?: number;
   routeComments?: number;
+  userProfiles?: number;
 }
 
 export interface RestoreSummary {
@@ -312,6 +327,9 @@ export function decodeBackup(bytes: Buffer): MongoBackup {
   const routeComments = readOptionalList(parsed, 'routeComments', isUserEntry) as
     | BackupRouteComment[]
     | undefined;
+  const userProfiles = readOptionalList(parsed, 'userProfiles', isUserProfile) as
+    | UserProfileDocument[]
+    | undefined;
   return {
     format: BACKUP_FORMAT,
     createdAt: parsed.createdAt,
@@ -321,6 +339,7 @@ export function decodeBackup(bytes: Buffer): MongoBackup {
     members: readList(parsed, 'members', isMember) as BackupMember[],
     ...(ascents ? { ascents } : {}),
     ...(routeComments ? { routeComments } : {}),
+    ...(userProfiles ? { userProfiles } : {}),
   };
 }
 
@@ -393,8 +412,8 @@ export async function pruneBackups(storage: BackupStorage, now: Date): Promise<P
 
 /**
  * Counts in the file and in the database, for one crag or for everything.
- * The database's ascents and comments are counted only when the file has
- * them, since only then does a restore replace them.
+ * The database's ascents, comments, and profiles are counted only when the
+ * file has them, since only then does a restore replace them.
  */
 export async function summarizeRestore(
   db: Db,
@@ -415,13 +434,17 @@ export async function summarizeRestore(
   if (cragId === undefined && backup.routeComments) {
     current.routeComments = await routeCommentsCol(db).countDocuments();
   }
+  if (cragId === undefined && backup.userProfiles) {
+    current.userProfiles = await userProfilesCol(db).countDocuments();
+  }
   return { inFile: countBackup(backup, cragId), current };
 }
 
 /**
  * Replaces one crag, its sectors, and its members with the backed-up copies,
- * in one transaction. Other crags are not touched, nor are users' ascents and
- * comments: they find their routes again by id or upstream id. A duplicate
+ * in one transaction. Other crags are not touched, nor are users' ascents,
+ * comments, and profiles: ascents and comments find their routes again by id
+ * or upstream id. A duplicate
  * key, such as a backed-up sector id that another crag now owns, aborts the
  * whole restore.
  */
@@ -469,9 +492,9 @@ export async function restoreCrag(
 }
 
 /**
- * Replaces the crag collections with the backup, and the users' ascents and
- * comments when the file has them: an older file without them leaves them
- * as they are. Indexes are kept. It fills a staging copy of each collection
+ * Replaces the crag collections with the backup, and the users' ascents,
+ * comments, and profiles when the file has them: an older file without them
+ * leaves them as they are. Indexes are kept. It fills a staging copy of each collection
  * first, with no transaction and so no time limit, then renames each copy
  * over the live one. If filling fails, the live collections are untouched.
  * The renames run back to back, so for a
@@ -498,6 +521,9 @@ export async function restoreAll(db: Db, backup: MongoBackup, now: Date): Promis
     ...(backup.ascents ? [{ name: ascentsCol(db).collectionName, docs: backup.ascents }] : []),
     ...(backup.routeComments
       ? [{ name: routeCommentsCol(db).collectionName, docs: backup.routeComments }]
+      : []),
+    ...(backup.userProfiles
+      ? [{ name: userProfilesCol(db).collectionName, docs: backup.userProfiles }]
       : []),
   ];
 

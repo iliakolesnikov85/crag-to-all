@@ -11,6 +11,7 @@ import { clientErrorRoutes, type ClientErrorRouteOptions } from './routes/client
 import { cragRoutes } from './routes/crags';
 import { imageRoutes } from './routes/images';
 import { memberRoutes } from './routes/members';
+import { profileRoutes } from './routes/profile';
 import { routeCommentRoutes } from './routes/routeComments';
 import { sectorRoutes } from './routes/sectors';
 
@@ -56,7 +57,8 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
   app.use(sectorRoutes(db, options.auth));
   app.use(auditRoutes(db, options.auth, options.accounts));
   app.use(ascentRoutes(db, options.auth));
-  app.use(routeCommentRoutes(db, options.auth, options.accounts));
+  app.use(routeCommentRoutes(db, options.auth));
+  app.use(profileRoutes(db, options.auth, options.accounts));
 
   app.use('/api', (_req, _res, next) => {
     next(new HttpError(404, { error: 'not_found' }));

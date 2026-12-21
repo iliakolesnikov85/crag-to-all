@@ -1,3 +1,4 @@
+import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import { describe, expect, it } from 'vitest';
 import { toAuthCaller } from './auth';
 
@@ -26,6 +27,15 @@ describe('toAuthCaller', () => {
       emailVerified: true,
       superadmin: false,
     });
+  });
+
+  it('keeps the token name trimmed and cut to the profile limit, and leaves out a blank one', () => {
+    expect(toAuthCaller({ uid: 'abc', name: '  Ada Lovelace  ' }).name).toBe('Ada Lovelace');
+    expect(toAuthCaller({ uid: 'abc', name: 'x'.repeat(PROFILE_NAME_MAX_LENGTH + 5) }).name)
+      .toBe('x'.repeat(PROFILE_NAME_MAX_LENGTH));
+    expect(toAuthCaller({ uid: 'abc', name: '   ' })).not.toHaveProperty('name');
+    expect(toAuthCaller({ uid: 'abc', name: 42 })).not.toHaveProperty('name');
+    expect(toAuthCaller({ uid: 'abc' })).not.toHaveProperty('name');
   });
 
   it('sets superadmin only when the custom claim is the boolean true', () => {

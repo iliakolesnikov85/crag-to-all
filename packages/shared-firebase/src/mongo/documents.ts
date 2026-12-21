@@ -116,6 +116,18 @@ export interface AscentDocument {
   updatedAt: Date;
 }
 
+/**
+ * Mongo `user_profiles` document. `_id` is the Firebase Auth uid. The public
+ * part of an account that other users see next to what it wrote, such as a
+ * comment. The email stays in Firebase Auth only.
+ */
+export interface UserProfileDocument {
+  _id: string;
+  name: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** Mongo `route_comments` document. `_id` is an ObjectId. Found by route as an ascent is. */
 export interface RouteCommentDocument {
   /** Firebase Auth uid of the author. */

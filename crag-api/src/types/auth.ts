@@ -4,6 +4,12 @@ export interface AuthCaller {
   /** Trimmed address from the token, or null when the token has none. */
   email: string | null;
   emailVerified: boolean;
+  /**
+   * The display name the token was issued with, trimmed and cut to the
+   * profile limit. Left out when the token has none. It can be older than the
+   * account's name, so only a new profile takes it.
+   */
+  name?: string;
   /** True only when the custom claim `superadmin` is the boolean `true`. */
   superadmin: boolean;
 }
@@ -22,7 +28,7 @@ export interface AuthAccountProfile {
 }
 
 /**
- * Account reads against Firebase Auth.
+ * Account reads and name changes against Firebase Auth.
  * Tests pass a stub. The server passes the Admin SDK implementation.
  */
 export interface AuthDirectory {
@@ -30,4 +36,6 @@ export interface AuthDirectory {
   findByEmail(email: string): Promise<AuthAccountProfile | null>;
   /** Profiles for these uids. Uids with no Auth user are omitted. */
   getByUids(uids: readonly string[]): Promise<AuthAccountProfile[]>;
+  /** Sets the account's display name. Null removes it. */
+  setName(uid: string, name: string | null): Promise<void>;
 }

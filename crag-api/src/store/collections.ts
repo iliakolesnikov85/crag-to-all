@@ -6,6 +6,7 @@ import type {
   Db,
   RouteCommentDocument,
   SectorDocument,
+  UserProfileDocument,
 } from '@crag-to-all/shared-firebase';
 import { isDuplicateKeyError } from '../http/errors';
 
@@ -15,6 +16,7 @@ const CRAG_MEMBERS = 'crag_members';
 const AUDIT_LOG = 'audit_log';
 const ASCENTS = 'ascents';
 const ROUTE_COMMENTS = 'route_comments';
+const USER_PROFILES = 'user_profiles';
 const DUPLICATE_SECTOR_NAMES =
   'Sector names must be unique within a crag, ignoring case. Resolve duplicate sector names and retry.';
 const DUPLICATE_ROUTE_IDS =
@@ -42,6 +44,10 @@ export function ascentsCol(db: Db) {
 
 export function routeCommentsCol(db: Db) {
   return db.collection<RouteCommentDocument>(ROUTE_COMMENTS);
+}
+
+export function userProfilesCol(db: Db) {
+  return db.collection<UserProfileDocument>(USER_PROFILES);
 }
 
 export function now(): Date {

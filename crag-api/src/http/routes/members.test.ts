@@ -64,6 +64,7 @@ describe('member routes', () => {
         const wanted = new Set(uids);
         return profiles.filter((profile) => wanted.has(profile.uid));
       },
+      async setName() {},
     };
   }
 
@@ -435,6 +436,9 @@ describe('member routes', () => {
         throw new Error('auth down');
       },
       async getByUids() {
+        throw new Error('auth down');
+      },
+      async setName() {
         throw new Error('auth down');
       },
     };

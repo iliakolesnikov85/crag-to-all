@@ -2,10 +2,11 @@ import type { RouteCommentList } from '@crag-to-all/shared-crag';
 import type { Db, RouteCommentDocument, WithId } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
 import { recordAudit } from '../../audit/record';
-import { logWarn } from '../../log/logger';
 import {
   deleteRouteComment,
+  ensureUserProfile,
   findRouteComment,
+  findUserNames,
   hasWriteMembership,
   insertRouteComment,
   listRouteComments,
@@ -14,29 +15,10 @@ import {
   updateRouteComment,
 } from '../../store';
 import { toRouteCommentView } from '../../store/convertors';
-import type { AuthDirectory, IdTokenVerifier } from '../../types';
+import type { IdTokenVerifier } from '../../types';
 import { asyncHandler, forbidden } from '../errors';
 import { bearerAuth, loadedCaller } from '../middleware';
 import { parseObjectId, parseRouteCommentWrite, parseRouteId } from '../validate';
-
-/**
- * Current Auth display names of the comments' authors. Empty when there is no
- * directory or it fails: a comment still shows, without a name.
- */
-async function authorNames(
-  docs: ReadonlyArray<RouteCommentDocument>,
-  directory: AuthDirectory | undefined,
-): Promise<Map<string, string | null>> {
-  const uids = [...new Set(docs.map((doc) => doc.uid))];
-  if (uids.length === 0 || !directory) return new Map();
-  try {
-    const profiles = await directory.getByUids(uids);
-    return new Map(profiles.map((profile) => [profile.uid, profile.name]));
-  } catch (error) {
-    logWarn('Failed to read Auth profiles for route comments', { uids: uids.length }, error);
-    return new Map();
-  }
-}
 
 /** The comment's route id now. The stored one when the route is gone. */
 async function currentRouteId(db: Db, doc: RouteCommentDocument): Promise<string> {
@@ -48,19 +30,18 @@ async function currentRouteId(db: Db, doc: RouteCommentDocument): Promise<string
  * signed-in user writes one. Only the author edits a comment. The author, a
  * superadmin, or an owner or admin of the crag deletes it. A comment is the
  * author's data, so only a delete by someone else leaves an audit entry,
- * which the crag's owners and admins can read.
+ * which the crag's owners and admins can read. Authors' names come from
+ * `user_profiles`, so a page of comments never calls Firebase Auth. Writing a
+ * comment creates the author's profile. An author with no profile shows
+ * without a name.
  */
-export function routeCommentRoutes(
-  db: Db,
-  auth: IdTokenVerifier | undefined,
-  accounts: AuthDirectory | undefined,
-): Router {
+export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   const authenticate = bearerAuth(auth, false);
   const readCaller = bearerAuth(auth, true);
   const router = Router();
 
   async function view(doc: WithId<RouteCommentDocument>, routeId: string) {
-    const names = await authorNames([doc], accounts);
+    const names = await findUserNames(db, [doc.uid]);
     return toRouteCommentView(doc, routeId, names.get(doc.uid) ?? null);
   }
 
@@ -71,7 +52,7 @@ export function routeCommentRoutes(
       const routeId = parseRouteId(req.params.routeId);
       const found = await requireReadableRoute(db, routeId, req.caller ?? null);
       const docs = await listRouteComments(db, found);
-      const names = await authorNames(docs, accounts);
+      const names = await findUserNames(db, docs.map((doc) => doc.uid));
       const body: RouteCommentList = {
         comments: docs.map((doc) => toRouteCommentView(doc, found.route.id, names.get(doc.uid) ?? null)),
       };
@@ -87,6 +68,7 @@ export function routeCommentRoutes(
       const routeId = parseRouteId(req.params.routeId);
       const { comment } = parseRouteCommentWrite(req.body);
       const found = await requireReadableRoute(db, routeId, caller);
+      await ensureUserProfile(db, caller.uid, caller.name ?? null);
       const created = await insertRouteComment(db, caller.uid, found, comment);
       const body = await view(created, found.route.id);
       res.locals.auditExempt = true;

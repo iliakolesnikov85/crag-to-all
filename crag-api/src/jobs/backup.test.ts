@@ -7,6 +7,7 @@ import {
   MongoClient,
   type RouteCommentDocument,
   type SectorDocument,
+  type UserProfileDocument,
 } from '@crag-to-all/shared-firebase';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -92,6 +93,10 @@ function commentDoc(fields: Partial<RouteCommentDocument> = {}): RouteCommentDoc
     updatedAt: EARLIER,
     ...fields,
   };
+}
+
+function profileDoc(fields: Partial<UserProfileDocument> = {}): UserProfileDocument {
+  return { _id: 'climber', name: 'Clara Climber', createdAt: EARLIER, updatedAt: EARLIER, ...fields };
 }
 
 function memoryStorage(): BackupStorage & { files: Map<string, Buffer> } {
@@ -225,8 +230,13 @@ describe('encodeBackup and decodeBackup', () => {
     expect(() => decodeBackup(Buffer.from('not gzip'))).toThrow(/gzip/);
   });
 
-  it('round-trips ascents and comments, and reads a file without them', () => {
-    const backup = { ...sampleBackup(), ascents: [ascentDoc()], routeComments: [commentDoc()] };
+  it('round-trips ascents, comments, and profiles, and reads a file without them', () => {
+    const backup = {
+      ...sampleBackup(),
+      ascents: [ascentDoc()],
+      routeComments: [commentDoc()],
+      userProfiles: [profileDoc(), profileDoc({ _id: 'nameless', name: null })],
+    };
     const decoded = decodeBackup(encodeBackup(backup));
     expect(decoded).toEqual(backup);
     expect(decoded.ascents?.[0].createdAt).toEqual(EARLIER);
@@ -235,6 +245,7 @@ describe('encodeBackup and decodeBackup', () => {
     const older = decodeBackup(encodeBackup(sampleBackup()));
     expect(older).not.toHaveProperty('ascents');
     expect(older).not.toHaveProperty('routeComments');
+    expect(older).not.toHaveProperty('userProfiles');
   });
 
   it('rejects an ascent or a comment without a user, crag, or route', () => {
@@ -242,6 +253,13 @@ describe('encodeBackup and decodeBackup', () => {
     expect(() => decodeBackup(encodeBackup(noUser))).toThrow(/ascents\[0\]/);
     const noRoute = { ...sampleBackup(), routeComments: [commentDoc({ routeId: undefined })] };
     expect(() => decodeBackup(encodeBackup(noRoute))).toThrow(/routeComments\[0\]/);
+  });
+
+  it('rejects a profile without a uid or with a name that is not text', () => {
+    const noUid = { ...sampleBackup(), userProfiles: [profileDoc({ _id: undefined })] };
+    expect(() => decodeBackup(encodeBackup(noUid))).toThrow(/userProfiles\[0\]/);
+    const badName = { ...sampleBackup(), userProfiles: [{ ...profileDoc(), name: 42 as unknown as string }] };
+    expect(() => decodeBackup(encodeBackup(badName))).toThrow(/userProfiles\[0\]/);
   });
 
   it('rejects a sector without a crag id', () => {
@@ -272,6 +290,7 @@ describe('backup and restore in MongoDB', () => {
   const members = () => db.collection('crag_members');
   const ascents = () => db.collection<AscentDocument>('ascents');
   const comments = () => db.collection<RouteCommentDocument>('route_comments');
+  const profiles = () => db.collection<UserProfileDocument>('user_profiles');
 
   async function takeBackup(): Promise<MongoBackup> {
     const { path } = await createBackup(db, storage, EARLIER);
@@ -311,6 +330,7 @@ describe('backup and restore in MongoDB', () => {
     await members().deleteMany({});
     await ascents().deleteMany({});
     await comments().deleteMany({});
+    await profiles().deleteMany({});
     await crags().insertMany([cragDoc('roshka'), cragDoc('other')]);
     await sectors().insertMany([
       sectorDoc('r1', 'roshka'),
@@ -327,7 +347,7 @@ describe('backup and restore in MongoDB', () => {
     const result = await createBackup(db, storage, NOW);
     expect(result).toEqual({
       path: 'backups/mongo/2026-12-01T21-00-00Z.json.gz',
-      counts: { crags: 2, sectors: 3, members: 2, ascents: 0, routeComments: 0 },
+      counts: { crags: 2, sectors: 3, members: 2, ascents: 0, routeComments: 0, userProfiles: 0 },
     });
     const backup = decodeBackup(await storage.download(result.path));
     expect(backup.db).toBe('crag-api-backup-test');
@@ -367,6 +387,7 @@ describe('backup and restore in MongoDB', () => {
       members: 2,
       ascents: 0,
       routeComments: 0,
+      userProfiles: 0,
     });
 
     const roshka = await crags().findOne({ _id: 'roshka' });
@@ -525,13 +546,13 @@ describe('backup and restore in MongoDB', () => {
       current: { crags: 1, sectors: 3, members: 1 },
     });
     expect(await summarizeRestore(db, backup)).toEqual({
-      inFile: { crags: 2, sectors: 3, members: 2, ascents: 0, routeComments: 0 },
-      current: { crags: 2, sectors: 4, members: 2, ascents: 0, routeComments: 0 },
+      inFile: { crags: 2, sectors: 3, members: 2, ascents: 0, routeComments: 0, userProfiles: 0 },
+      current: { crags: 2, sectors: 4, members: 2, ascents: 0, routeComments: 0, userProfiles: 0 },
     });
   });
 
   it('leaves out the database ascents and comments that a file without them would not replace', async () => {
-    const { routeComments: _comments, ...older } = await takeBackup();
+    const { routeComments: _comments, userProfiles: _profiles, ...older } = await takeBackup();
     await comments().insertOne(commentDoc());
 
     expect(await summarizeRestore(db, older)).toEqual({
@@ -540,15 +561,18 @@ describe('backup and restore in MongoDB', () => {
     });
   });
 
-  it('backs up ascents and comments, and a full restore brings them back', async () => {
+  it('backs up ascents, comments, and profiles, and a full restore brings them back', async () => {
     const kept = ascentDoc();
     const note = commentDoc();
+    const profile = profileDoc();
     await ascents().insertOne(kept);
     await comments().insertOne(note);
+    await profiles().insertOne(profile);
     const backup = await takeBackup();
     await ascents().deleteMany({});
     await ascents().insertOne(ascentDoc({ uid: 'later' }));
     await comments().deleteMany({});
+    await profiles().updateOne({ _id: 'climber' }, { $set: { name: 'Renamed later' } });
 
     expect(await restoreAll(db, backup, NOW)).toEqual({
       crags: 2,
@@ -556,29 +580,35 @@ describe('backup and restore in MongoDB', () => {
       members: 2,
       ascents: 1,
       routeComments: 1,
+      userProfiles: 1,
     });
     expect(await ascents().find().toArray()).toEqual([kept]);
     expect(await comments().find().toArray()).toEqual([note]);
+    expect(await profiles().find().toArray()).toEqual([profile]);
   });
 
-  it('leaves ascents and comments alone in a full restore from a file without them', async () => {
-    const { ascents: _ascents, routeComments: _comments, ...older } = await takeBackup();
+  it('leaves ascents, comments, and profiles alone in a full restore from a file without them', async () => {
+    const { ascents: _ascents, routeComments: _comments, userProfiles: _profiles, ...older } = await takeBackup();
     await ascents().insertOne(ascentDoc());
     await comments().insertOne(commentDoc());
+    await profiles().insertOne(profileDoc());
 
     expect(await restoreAll(db, older, NOW)).toEqual({ crags: 2, sectors: 3, members: 2 });
     expect(await ascents().countDocuments()).toBe(1);
     expect(await comments().countDocuments()).toBe(1);
+    expect(await profiles().countDocuments()).toBe(1);
   });
 
-  it('leaves ascents and comments alone in a crag restore', async () => {
+  it('leaves ascents, comments, and profiles alone in a crag restore', async () => {
     const backup = await takeBackup();
     await ascents().insertOne(ascentDoc());
     await comments().insertOne(commentDoc());
+    await profiles().insertOne(profileDoc());
 
     await restoreCrag(db, backup, 'roshka', NOW);
 
     expect(await ascents().countDocuments({ cragId: 'roshka' })).toBe(1);
     expect(await comments().countDocuments({ cragId: 'roshka' })).toBe(1);
+    expect(await profiles().countDocuments()).toBe(1);
   });
 });

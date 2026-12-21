@@ -30,6 +30,7 @@ const directory: AuthDirectory = {
       .filter((uid) => uid === 'owner')
       .map((uid) => ({ uid, email: 'owner@new.example.com', emailVerified: true, name: 'Olga Owner' }));
   },
+  async setName() {},
 };
 
 describe('GET /api/audit', () => {

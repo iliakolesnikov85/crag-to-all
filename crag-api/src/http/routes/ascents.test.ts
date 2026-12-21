@@ -5,6 +5,7 @@ import type {
   Db,
   SectorDocument,
   StoredRoute,
+  UserProfileDocument,
 } from '@crag-to-all/shared-firebase';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -153,6 +154,16 @@ describe('ascent routes', () => {
     const mine = await as(climber).get('/api/me/ascents');
     expect(mine.status).toBe(200);
     expect(mine.body).toEqual({ ascents: [res.body] });
+  });
+
+  it('saves the climber\'s profile with the token\'s name on their first ascent', async () => {
+    await seedRoshka();
+    const named = server.appFor({ ...CLIMBER, name: 'Clara Climber' });
+
+    expect((await as(named).post('/api/routes/r1/ascents').send({ date: '2026-06-01', type: 'flash' })).status).toBe(201);
+
+    const profile = await db.collection<UserProfileDocument>('user_profiles').findOne({ _id: 'climber' });
+    expect(profile).toMatchObject({ name: 'Clara Climber' });
   });
 
   it('keeps a grade opinion and stores nothing for fields not given', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { reportError } from '../api/errorReporter';
 import { getAuthAccount, isAuthReady, isSignedIn, setAuthAccount, setAuthPending } from './session';
 import {
+  applySavedDisplayName,
   createAccount,
   readIdToken,
   refreshEmailVerified,
@@ -12,7 +13,6 @@ import {
   signInWithGoogle,
   signOutCurrentUser,
   startAuthListener,
-  updateDisplayName,
 } from './firebaseAuth';
 
 const firebaseMocks = vi.hoisted(() => {
@@ -368,7 +368,7 @@ describe('firebaseAuth', () => {
       await expect(auth.signInWithFacebook()).rejects.toThrow(/not configured/);
       await expect(auth.sendPasswordReset('ada@example.com')).rejects.toThrow(/not configured/);
       await expect(auth.sendVerificationEmail()).rejects.toThrow(/not configured/);
-      await expect(auth.updateDisplayName('Ada')).rejects.toThrow(/not configured/);
+      await expect(auth.applySavedDisplayName('Ada')).rejects.toThrow(/not configured/);
       await expect(auth.refreshEmailVerified()).resolves.toBeUndefined();
       await expect(auth.signOutCurrentUser()).rejects.toThrow(/not configured/);
       await expect(auth.readIdToken()).resolves.toBeNull();
@@ -526,6 +526,16 @@ describe('firebaseAuth', () => {
     }
   });
 
+  it('cuts a sign-up name to the profile name limit', async () => {
+    firebaseMocks.updateProfile.mockClear();
+    await createAccount('long@example.com', 'secret1', `  ${'a'.repeat(79)} ${'b'.repeat(20)}`);
+    // 79 letters and the space fit. The trailing space is trimmed.
+    expect(firebaseMocks.updateProfile).toHaveBeenCalledWith(
+      { uid: 'new-user' },
+      { displayName: 'a'.repeat(79) },
+    );
+  });
+
   it('skips the verification email when saving the new name fails', async () => {
     const failure = new Error('profile down');
     firebaseMocks.updateProfile.mockRejectedValueOnce(failure);
@@ -538,8 +548,8 @@ describe('firebaseAuth', () => {
     }
   });
 
-  it('saves the display name on the signed-in account', async () => {
-    await expect(updateDisplayName('Ada')).rejects.toThrow(/Sign in before/);
+  it('shows a saved display name on the signed-in account and refreshes the Firebase user', async () => {
+    await expect(applySavedDisplayName('Ada')).resolves.toBeUndefined();
     setAuthAccount({
       uid: 'user-1',
       email: 'ada@example.com',
@@ -551,20 +561,56 @@ describe('firebaseAuth', () => {
     const currentUser = {
       uid: 'user-1',
       email: 'ada@example.com',
-      getIdToken: async () => 'token',
+      getIdToken: vi.fn(async (_forceRefresh?: boolean) => 'token'),
+      reload: vi.fn(async () => undefined),
     };
     firebaseMocks.authInstance.currentUser = currentUser;
+    firebaseMocks.updateProfile.mockClear();
     try {
-      await updateDisplayName('  Ada  ');
-      expect(firebaseMocks.updateProfile).toHaveBeenCalledWith(currentUser, { displayName: 'Ada' });
+      await applySavedDisplayName('  Ada  ');
       expect(getAuthAccount()?.displayName).toBe('Ada');
       expect(getAuthAccount()?.roles).toEqual({ roshka: 'admin' });
-      await updateDisplayName('   ');
-      expect(firebaseMocks.updateProfile).toHaveBeenLastCalledWith(currentUser, { displayName: null });
+      expect(currentUser.reload).toHaveBeenCalledTimes(1);
+      // A new ID token carries the new name, for a profile crag-api creates from it.
+      expect(currentUser.getIdToken).toHaveBeenCalledWith(true);
+      await applySavedDisplayName(null);
       expect(getAuthAccount()?.displayName).toBeNull();
+      // crag-api writes Firebase Auth. The browser never does for a name change.
+      expect(firebaseMocks.updateProfile).not.toHaveBeenCalled();
     } finally {
       firebaseMocks.authInstance.currentUser = null;
       setAuthAccount(null);
+    }
+  });
+
+  it('keeps the saved name shown when reloading the Firebase user fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setAuthAccount({
+      uid: 'user-1',
+      email: 'ada@example.com',
+      displayName: 'Old',
+      emailVerified: true,
+      superadmin: false,
+      roles: null,
+      getIdToken: async () => 'token',
+    });
+    const failure = new Error('offline');
+    firebaseMocks.authInstance.currentUser = {
+      uid: 'user-1',
+      email: 'ada@example.com',
+      getIdToken: async () => 'token',
+      reload: vi.fn(async () => {
+        throw failure;
+      }),
+    };
+    try {
+      await expect(applySavedDisplayName('Ada')).resolves.toBeUndefined();
+      expect(getAuthAccount()?.displayName).toBe('Ada');
+      expect(error).toHaveBeenCalledWith('Failed to refresh the user after saving the name:', failure);
+    } finally {
+      firebaseMocks.authInstance.currentUser = null;
+      setAuthAccount(null);
+      error.mockRestore();
     }
   });
 });

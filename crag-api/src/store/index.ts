@@ -50,3 +50,4 @@ export {
   type RouteRef,
 } from './routeRefs';
 export { addSector, deleteSector, patchSector, replaceSector } from './sectors';
+export { ensureUserProfile, findUserNames, saveUserName } from './userProfiles';

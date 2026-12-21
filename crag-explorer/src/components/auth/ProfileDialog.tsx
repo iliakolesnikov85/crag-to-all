@@ -1,11 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import { useMutation } from '@tanstack/react-query';
 import {
   refreshEmailVerified,
   sendPasswordReset,
   sendVerificationEmail,
-  updateDisplayName,
 } from '../../auth/firebaseAuth';
+import { saveDisplayName } from '../../auth/profileName';
 import { useAuthSession } from '../../auth/useAuthSession';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
@@ -36,7 +37,7 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
   const nameId = useId();
   const [name, setName] = useState(account?.displayName ?? '');
   const saveName = useMutation({
-    mutationFn: (nextName: string) => updateDisplayName(nextName),
+    mutationFn: (nextName: string) => saveDisplayName(nextName),
     onError: (error) => {
       console.error('Failed to save the profile name:', error);
     },
@@ -57,8 +58,10 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
   const busy = saveName.isPending || sendVerification.isPending || sendReset.isPending;
   const email = account?.email?.trim() ?? '';
   const verified = account?.emailVerified === true;
-  const savedName = account?.displayName ?? '';
-  const nameUnchanged = name.trim() === savedName;
+  // Saving the name it already has is allowed: when crag-api saved it to
+  // Firebase Auth but not to the profile, saving again puts both in step.
+  // A name over the limit can come from sign-up or from Google.
+  const nameTooLong = name.trim().length > PROFILE_NAME_MAX_LENGTH;
 
   useEffect(() => {
     if (!email || verified) return undefined;
@@ -79,7 +82,7 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
 
   const submitName = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || nameUnchanged) return;
+    if (busy || nameTooLong) return;
     saveName.mutate(name);
   };
 
@@ -114,6 +117,7 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
               className="profile-dialog__input"
               type="text"
               autoComplete="nickname"
+              maxLength={PROFILE_NAME_MAX_LENGTH}
               value={name}
               disabled={busy}
               onChange={(event) => {
@@ -121,11 +125,16 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
                 saveName.reset();
               }}
             />
-            <Button type="submit" disabled={busy || nameUnchanged}>
+            <Button type="submit" disabled={busy || nameTooLong}>
               {saveName.isPending ? 'Saving...' : 'Save name'}
             </Button>
           </span>
         </label>
+        {nameTooLong ? (
+          <p className="profile-dialog__error" role="alert">
+            {`A name can have at most ${PROFILE_NAME_MAX_LENGTH} characters.`}
+          </p>
+        ) : null}
         {saveName.isSuccess ? (
           <p className="profile-dialog__notice" role="status">
             Name saved.

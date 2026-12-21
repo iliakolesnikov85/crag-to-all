@@ -202,7 +202,9 @@ describe('SignInButton', () => {
     fireEvent.change(within(dialog).getByLabelText('Email'), {
       target: { value: 'ada@example.com' },
     });
-    fireEvent.change(within(dialog).getByLabelText('Display name (optional)'), {
+    const nameInput = within(dialog).getByLabelText('Display name (optional)');
+    expect(nameInput).toHaveAttribute('maxlength', '80');
+    fireEvent.change(nameInput, {
       target: { value: '  Ada  ' },
     });
     fireEvent.change(within(dialog).getByLabelText('Password'), {

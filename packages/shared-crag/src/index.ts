@@ -1,5 +1,6 @@
 export * from './model/types';
 export * from './model/members';
+export * from './model/profile';
 export * from './model/protocol';
 export * from './model/cragFields';
 export * from './model/countries';
