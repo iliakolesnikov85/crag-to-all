@@ -1,12 +1,20 @@
 import type { AuditEntry } from '@crag-to-all/shared-crag';
-import type { Db } from '@crag-to-all/shared-firebase';
+import type {
+  AscentDocument,
+  CragDocument,
+  CragMemberDocument,
+  Db,
+  RouteCommentDocument,
+  SectorDocument,
+} from '@crag-to-all/shared-firebase';
 import { isDuplicateKeyError } from '../http/errors';
-import type { CragDocument, CragMemberDocument, SectorDocument } from '../types';
 
 const CRAGS = 'crags';
 const SECTORS = 'sectors';
 const CRAG_MEMBERS = 'crag_members';
 const AUDIT_LOG = 'audit_log';
+const ASCENTS = 'ascents';
+const ROUTE_COMMENTS = 'route_comments';
 const DUPLICATE_SECTOR_NAMES =
   'Sector names must be unique within a crag, ignoring case. Resolve duplicate sector names and retry.';
 const DUPLICATE_ROUTE_IDS =
@@ -26,6 +34,14 @@ export function membersCol(db: Db) {
 
 export function auditCol(db: Db) {
   return db.collection<AuditEntry>(AUDIT_LOG);
+}
+
+export function ascentsCol(db: Db) {
+  return db.collection<AscentDocument>(ASCENTS);
+}
+
+export function routeCommentsCol(db: Db) {
+  return db.collection<RouteCommentDocument>(ROUTE_COMMENTS);
 }
 
 export function now(): Date {
@@ -83,5 +99,15 @@ export async function ensureIndexes(db: Db): Promise<void> {
     { key: { 'target.id': 1, ts: -1, _id: -1 } },
     { key: { 'subChanges.action': 1, ts: -1, _id: -1 } },
     { key: { 'subChanges.id': 1, ts: -1, _id: -1 } },
+  ]);
+  // A user's logbook, newest day first.
+  await ascentsCol(db).createIndex({ uid: 1, date: -1, createdAt: -1 });
+  // A route's comments, by its id or, once the id changed, by its upstream id.
+  await routeCommentsCol(db).createIndexes([
+    { key: { routeId: 1, createdAt: -1 } },
+    {
+      key: { cragId: 1, routeExternalId: 1 },
+      partialFilterExpression: { routeExternalId: { $type: 'string' } },
+    },
   ]);
 }

@@ -23,6 +23,15 @@ export type { CloudConfig, FirebaseSettings, ReadCloudConfigOptions } from './co
 
 export { connectMongo } from './mongo/connectMongo';
 export type { MongoSettings } from './mongo/connectMongo';
+export type {
+  AscentDocument,
+  AscentRouteSnapshot,
+  CragDocument,
+  CragMemberDocument,
+  RouteCommentDocument,
+  SectorDocument,
+  StoredRoute,
+} from './mongo/documents';
 
 // Consumers use these instead of their own `mongodb` copy, so sessions and
 // `ObjectId`s match the driver that connectMongo returns.

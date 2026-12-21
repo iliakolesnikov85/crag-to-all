@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Image, LatLng, Sector, StoredRoute } from '@crag-to-all/shared-crag';
-import type { Db } from '@crag-to-all/shared-firebase';
+import type { Image, LatLng, Sector } from '@crag-to-all/shared-crag';
+import type { Db, SectorDocument, StoredRoute } from '@crag-to-all/shared-firebase';
 import {
   alreadyExists,
   duplicateKeyField,
@@ -8,7 +8,7 @@ import {
   notFound,
   versionConflict,
 } from '../http/errors';
-import type { SectorDocument, SectorPatch, SectorWriteInput } from '../types';
+import type { SectorPatch, SectorWriteInput } from '../types';
 import { now, sectorsCol } from './collections';
 import { sectorNameKey, toSector, toSectorDocument } from './convertors';
 

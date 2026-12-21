@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { HttpError } from './errors';
-import { parseCragContentPatch, parseCragId, parseCragSettingsPatch, parseCreateCrag, parseSectorPatch, parseSectorWrite } from './validate';
+import {
+  parseAscentWrite,
+  parseCragContentPatch,
+  parseCragId,
+  parseCragSettingsPatch,
+  parseCreateCrag,
+  parseObjectId,
+  parseRouteCommentWrite,
+  parseRouteId,
+  parseSectorPatch,
+  parseSectorWrite,
+} from './validate';
 
 describe('validate', () => {
   it('requires an explicit lowercase id and defaults source to explorer', () => {
@@ -372,5 +383,77 @@ describe('validate', () => {
       expect(error).toBeInstanceOf(HttpError);
       expect((error as HttpError).status).toBe(400);
     }
+  });
+});
+
+describe('ascent and comment parsers', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const day = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+
+  function rejection(parse: () => unknown): string {
+    try {
+      parse();
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpError);
+      expect((error as HttpError).status).toBe(400);
+      return String((error as HttpError).payload.message);
+    }
+    throw new Error('expected the parser to throw');
+  }
+
+  it('keeps what the climber gave and drops blanks and nulls', () => {
+    expect(parseAscentWrite({
+      date: ' 2026-06-01 ',
+      type: 'redpoint',
+      tries: 3,
+      gradeOpinion: ' 7a ',
+      rating: 0,
+      comment: ' Wet start ',
+    })).toEqual({ date: '2026-06-01', type: 'redpoint', tries: 3, gradeOpinion: '7a', rating: 0, comment: 'Wet start' });
+    const bare = parseAscentWrite({ date: '2026-06-01', type: 'flash', tries: null, gradeOpinion: ' ', rating: null, comment: '' });
+    expect(bare).toEqual({ date: '2026-06-01', type: 'flash' });
+    expect(Object.keys(bare)).toEqual(['date', 'type']);
+  });
+
+  it('allows tries on a redpoint only, from two', () => {
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'flash', tries: 2 }))).toMatch(/^tries: only a redpoint/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'onsight', tries: 2 }))).toMatch(/^tries:/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'redpoint', tries: 1 }))).toMatch(/^tries:/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'redpoint', tries: 2.5 }))).toMatch(/^tries:/);
+  });
+
+  it('takes a real calendar day, no later than tomorrow in UTC', () => {
+    expect(parseAscentWrite({ date: day(1), type: 'onsight' }).date).toBe(day(1));
+    expect(parseAscentWrite({ date: '1900-01-01', type: 'onsight' }).date).toBe('1900-01-01');
+    for (const date of ['2026-02-31', '2026-13-01', '2026-6-1', '2026-06-01T10:00:00Z', 'yesterday', day(3), '1899-12-31']) {
+      expect(rejection(() => parseAscentWrite({ date, type: 'onsight' }))).toMatch(/^date:/);
+    }
+  });
+
+  it('rejects a rating off the 0 to 3 whole-star scale, an unknown type, and unknown fields', () => {
+    for (const rating of [-1, 4, 1.5]) {
+      expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'flash', rating }))).toMatch(/^rating:/);
+    }
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'toprope' }))).toMatch(/^type:/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01' }))).toMatch(/^type:/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'flash', routeId: 'r1' }))).toMatch(/routeId/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'flash', gradeOpinion: 'x'.repeat(33) }))).toMatch(/^gradeOpinion:/);
+    expect(rejection(() => parseAscentWrite({ date: '2026-06-01', type: 'flash', comment: 'x'.repeat(2001) }))).toMatch(/^comment:/);
+  });
+
+  it('takes a trimmed comment that is not blank', () => {
+    expect(parseRouteCommentWrite({ comment: ' Loose block on the right ' })).toEqual({ comment: 'Loose block on the right' });
+    expect(rejection(() => parseRouteCommentWrite({ comment: '   ' }))).toMatch(/^comment:/);
+    expect(rejection(() => parseRouteCommentWrite({ comment: 'x'.repeat(2001) }))).toMatch(/^comment:/);
+    expect(rejection(() => parseRouteCommentWrite({ comment: 'ok', uid: 'someone' }))).toMatch(/uid/);
+  });
+
+  it('takes ids as the API returns them', () => {
+    expect(parseObjectId('65a1b2c3d4e5f60718293a4b').toHexString()).toBe('65a1b2c3d4e5f60718293a4b');
+    for (const id of ['abc', '65A1B2C3D4E5F60718293A4B', '65a1b2c3d4e5f60718293a4bz']) {
+      rejection(() => parseObjectId(id));
+    }
+    expect(parseRouteId(' r1 ')).toBe('r1');
+    rejection(() => parseRouteId('x'.repeat(129)));
   });
 });

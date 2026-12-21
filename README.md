@@ -66,7 +66,7 @@ Firebase Storage holds topo images, map-tile packs, and private MongoDB backups 
 | [`crag-explorer/`](crag-explorer/)                           | Vite + React explorer (Firebase Hosting) |
 | [`crag-api/`](crag-api/)                                     | Local Express API (port 3010) + MongoDB documents |
 | [`packages/shared-crag/`](packages/shared-crag/)             | Shared TypeScript types, geo, Bézier, and GPX helpers |
-| [`packages/shared-firebase/`](packages/shared-firebase/)     | Firebase Admin SDK, Auth and Storage emulators, Storage rules, the MongoDB client, and the PDF guide builder |
+| [`packages/shared-firebase/`](packages/shared-firebase/)     | Firebase Admin SDK, Auth and Storage emulators, Storage rules, the MongoDB client and document types, and the PDF guide builder |
 | [`cost-guard/`](cost-guard/)                                 | Cloud Function that disables billing for the project when costs or traffic spike |
 
 Hosting is configured in [`firebase.json`](firebase.json). App Hosting for the API is configured in [`crag-api/apphosting.yaml`](crag-api/apphosting.yaml).

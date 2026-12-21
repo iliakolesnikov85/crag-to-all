@@ -78,6 +78,8 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   'member.delete': 'Removed member',
   'image.upload': 'Uploaded topo image',
   'gallery.upload': 'Uploaded gallery photo',
+  'ascent.delete': 'Deleted ascent',
+  'comment.delete': 'Deleted comment',
 };
 
 /** Readable names for the sub-actions. A new one is a type error here until it has one. */
@@ -92,6 +94,8 @@ export const TARGET_TYPE_LABELS: Record<AuditEntryView['target']['type'], string
   sector: 'Sector',
   member: 'Member',
   image: 'Image',
+  ascent: 'Ascent',
+  comment: 'Comment',
 };
 
 /**

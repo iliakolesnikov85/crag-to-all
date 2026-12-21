@@ -5,7 +5,12 @@ import {
   type CragRouteStats,
   type SectorRouteStatsInput,
 } from '@crag-to-all/shared-crag';
-import type { Db } from '@crag-to-all/shared-firebase';
+import type {
+  CragDocument,
+  CragMemberDocument,
+  Db,
+  SectorDocument,
+} from '@crag-to-all/shared-firebase';
 import {
   alreadyExists,
   conflict,
@@ -17,15 +22,7 @@ import {
   versionConflict,
 } from '../http/errors';
 import { logWarn } from '../log/logger';
-import type {
-  AuthCaller,
-  CragCreateInput,
-  CragDocument,
-  CragMemberDocument,
-  CragPatchInput,
-  CragResponse,
-  SectorDocument,
-} from '../types';
+import type { AuthCaller, CragCreateInput, CragPatchInput, CragResponse } from '../types';
 import { canReadCrag, hasWriteMembership, isPublicCrag } from './access';
 import { cragsCol, membersCol, now, sectorsCol } from './collections';
 import { toCrag, toCragData, toCragResponse } from './convertors';

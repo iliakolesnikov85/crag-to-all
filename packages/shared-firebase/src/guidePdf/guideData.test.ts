@@ -1,6 +1,6 @@
-import type { CragDocument, SectorDocument } from '@crag-to-all/shared-crag';
 import type { Db } from 'mongodb';
 import { describe, expect, it } from 'vitest';
+import type { CragDocument, SectorDocument } from '../mongo/documents';
 import { loadCragGuide } from './guideData';
 
 type StoredCrag = Pick<CragDocument, '_id' | 'name' | 'images'>;

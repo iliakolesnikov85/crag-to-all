@@ -1,4 +1,4 @@
-import type { CragDocument } from '@crag-to-all/shared-crag';
+import type { CragDocument } from '@crag-to-all/shared-firebase';
 import type { AuthCaller } from './auth';
 
 declare global {

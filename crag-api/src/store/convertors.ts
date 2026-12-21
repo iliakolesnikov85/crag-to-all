@@ -1,12 +1,23 @@
 import {
   findTitleImage,
+  type AscentRouteView,
+  type AscentView,
   type Crag,
   type CragData,
   type Route,
+  type RouteCommentView,
   type Sector,
-  type StoredRoute,
 } from '@crag-to-all/shared-crag';
-import type { CragDocument, CragResponse, SectorDocument, SectorWriteInput } from '../types';
+import type {
+  AscentDocument,
+  CragDocument,
+  RouteCommentDocument,
+  SectorDocument,
+  StoredRoute,
+  WithId,
+} from '@crag-to-all/shared-firebase';
+import type { CragResponse, SectorWriteInput } from '../types';
+import type { ResolvedRoute } from './routeRefs';
 
 /** Long enough for the homepage line clamp to ellipsize, short enough for the catalog. */
 const DESCRIPTION_EXCERPT_MAX = 400;
@@ -38,6 +49,36 @@ function descriptionExcerpt(sections: CragDocument['description']): string | und
 function toPublicRoute(route: StoredRoute): Route {
   const { externalId: _externalId, ...rest } = route;
   return rest;
+}
+
+/** The route as it is now, or the ascent's snapshot of it when it is gone. */
+function ascentRouteView(
+  doc: AscentDocument,
+  live: ResolvedRoute | undefined,
+  cragName: string | undefined,
+): AscentRouteView {
+  if (!live) {
+    return {
+      id: null,
+      name: doc.route.name,
+      grade: doc.route.grade,
+      ...(doc.route.type ? { type: doc.route.type } : {}),
+      sectorId: null,
+      sectorName: doc.route.sectorName,
+      cragId: doc.cragId,
+      cragName: cragName ?? doc.route.cragName,
+    };
+  }
+  return {
+    id: live.route.id,
+    name: live.route.name,
+    grade: live.route.grade,
+    ...(live.route.type ? { type: live.route.type } : {}),
+    sectorId: live.sectorId,
+    sectorName: live.sectorName,
+    cragId: live.cragId,
+    cragName: cragName ?? doc.route.cragName,
+  };
 }
 
 export function toCrag(doc: CragDocument, sectorCount: number, includeExternalId = false): Crag {
@@ -110,6 +151,42 @@ export function toCragData(crag: CragDocument, sectors: SectorDocument[]): CragD
     source: crag.source,
     version: crag.version,
     updatedAt: crag.updatedAt.toISOString(),
+  };
+}
+
+/** `live` is the route found now. `cragName` is its crag's current name. */
+export function toAscentView(
+  doc: WithId<AscentDocument>,
+  live: ResolvedRoute | undefined,
+  cragName: string | undefined,
+): AscentView {
+  return {
+    id: doc._id.toHexString(),
+    date: doc.date,
+    type: doc.type,
+    ...(doc.tries !== undefined ? { tries: doc.tries } : {}),
+    gradeOpinion: doc.gradeOpinion,
+    ...(doc.rating !== undefined ? { rating: doc.rating } : {}),
+    ...(doc.comment !== undefined ? { comment: doc.comment } : {}),
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+    route: ascentRouteView(doc, live, cragName),
+  };
+}
+
+/** `routeId` is the route's id now, which may differ from the stored one. */
+export function toRouteCommentView(
+  doc: WithId<RouteCommentDocument>,
+  routeId: string,
+  authorName: string | null,
+): RouteCommentView {
+  return {
+    id: doc._id.toHexString(),
+    routeId,
+    comment: doc.comment,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+    author: { uid: doc.uid, name: authorName },
   };
 }
 

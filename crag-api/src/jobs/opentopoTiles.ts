@@ -3,12 +3,12 @@ import {
   OpenTopoUnavailableError,
   publishOpenTopoPack,
   syncOpenTopoTiles,
+  type CragDocument,
   type Db,
   type Filter,
   type OpenTopoPackStorage,
 } from '@crag-to-all/shared-firebase';
 import { cragsCol, sectorsCol } from '../store/collections';
-import type { CragDocument } from '../types';
 
 /**
  * Crags in a row that got no tile from OpenTopoMap before the run stops. Each

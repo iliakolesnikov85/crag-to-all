@@ -1,13 +1,25 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import {
+  type AscentDocument,
   BSON,
   type ClientSession,
+  type CragDocument,
+  type CragMemberDocument,
   type Db,
   type Document,
+  type RouteCommentDocument,
+  type SectorDocument,
   type WithId,
 } from '@crag-to-all/shared-firebase';
-import { cragsCol, ensureIndexes, membersCol, sectorsCol } from '../store/collections';
-import type { BackupStorage, CragDocument, CragMemberDocument, SectorDocument } from '../types';
+import {
+  ascentsCol,
+  cragsCol,
+  ensureIndexes,
+  membersCol,
+  routeCommentsCol,
+  sectorsCol,
+} from '../store/collections';
+import type { BackupStorage } from '../types';
 
 const BACKUP_FOLDER = 'backups/mongo';
 const BACKUP_FORMAT = 1;
@@ -23,6 +35,8 @@ const BACKUP_PATH_PATTERN =
 const STAGING_SUFFIX = '_restore';
 
 type BackupMember = WithId<CragMemberDocument>;
+type BackupAscent = WithId<AscentDocument>;
+type BackupRouteComment = WithId<RouteCommentDocument>;
 
 /** One live collection and the documents that replace everything in it. */
 interface Replacement {
@@ -62,6 +76,11 @@ function isMember(doc: Record<string, unknown>): boolean {
   return typeof doc.cragId === 'string' && typeof doc.userId === 'string';
 }
 
+/** An ascent or a route comment: a user's entry on a route. */
+function isUserEntry(doc: Record<string, unknown>): boolean {
+  return typeof doc.uid === 'string' && typeof doc.cragId === 'string' && typeof doc.routeId === 'string';
+}
+
 function readList(
   backup: Record<string, unknown>,
   key: string,
@@ -81,6 +100,15 @@ function readList(
   return value;
 }
 
+/** Absent in a file written before the collection was backed up. */
+function readOptionalList(
+  backup: Record<string, unknown>,
+  key: string,
+  isValid: (doc: Record<string, unknown>) => boolean,
+): unknown[] | undefined {
+  return backup[key] === undefined ? undefined : readList(backup, key, isValid);
+}
+
 function datedNewestFirst(paths: readonly string[]): DatedPath[] {
   return paths
     .flatMap((path) => {
@@ -90,15 +118,15 @@ function datedNewestFirst(paths: readonly string[]): DatedPath[] {
     .sort((a, b) => b.time - a.time);
 }
 
-function countBackup(
-  backup: Pick<MongoBackup, 'crags' | 'sectors' | 'members'>,
-  cragId?: string,
-): BackupCounts {
+/** User entries count only for the whole database: a crag restore leaves them alone. */
+function countBackup(backup: BackupLists, cragId?: string): BackupCounts {
   const inScope = (id: string) => cragId === undefined || id === cragId;
   return {
     crags: backup.crags.filter((doc) => inScope(doc._id)).length,
     sectors: backup.sectors.filter((doc) => inScope(doc.cragId)).length,
     members: backup.members.filter((doc) => inScope(doc.cragId)).length,
+    ...(cragId === undefined && backup.ascents ? { ascents: backup.ascents.length } : {}),
+    ...(cragId === undefined && backup.routeComments ? { routeComments: backup.routeComments.length } : {}),
   };
 }
 
@@ -133,14 +161,16 @@ async function endSession(session: ClientSession, action: string): Promise<void>
 }
 
 /** One snapshot, so a crag saved during the backup is stored all before or all after that save. */
-async function readSnapshot(db: Db): Promise<Pick<MongoBackup, 'crags' | 'sectors' | 'members'>> {
+async function readSnapshot(db: Db): Promise<Required<BackupLists>> {
   const session = db.client.startSession({ snapshot: true });
   try {
     // A session runs one operation at a time.
     const crags = await cragsCol(db).find({}, { session }).toArray();
     const sectors = await sectorsCol(db).find({}, { session }).toArray();
     const members = await membersCol(db).find({}, { session }).toArray();
-    return { crags, sectors, members };
+    const ascents = await ascentsCol(db).find({}, { session }).toArray();
+    const routeComments = await routeCommentsCol(db).find({}, { session }).toArray();
+    return { crags, sectors, members, ascents, routeComments };
   } finally {
     await endSession(session, 'reading the backup snapshot');
   }
@@ -212,12 +242,22 @@ export interface MongoBackup {
   crags: CragDocument[];
   sectors: SectorDocument[];
   members: BackupMember[];
+  /** Users' logbooks. Absent in files written before they were backed up. */
+  ascents?: BackupAscent[];
+  /** Absent in files written before they were backed up. */
+  routeComments?: BackupRouteComment[];
 }
 
+/** The document lists of a backup. */
+export type BackupLists = Pick<MongoBackup, 'crags' | 'sectors' | 'members' | 'ascents' | 'routeComments'>;
+
+/** `ascents` and `routeComments` only for the whole database, and only when the file has them. */
 export interface BackupCounts {
   crags: number;
   sectors: number;
   members: number;
+  ascents?: number;
+  routeComments?: number;
 }
 
 export interface RestoreSummary {
@@ -268,6 +308,10 @@ export function decodeBackup(bytes: Buffer): MongoBackup {
   if (!(parsed.createdAt instanceof Date) || typeof parsed.db !== 'string') {
     throw new Error('The backup has no createdAt date or database name.');
   }
+  const ascents = readOptionalList(parsed, 'ascents', isUserEntry) as BackupAscent[] | undefined;
+  const routeComments = readOptionalList(parsed, 'routeComments', isUserEntry) as
+    | BackupRouteComment[]
+    | undefined;
   return {
     format: BACKUP_FORMAT,
     createdAt: parsed.createdAt,
@@ -275,6 +319,8 @@ export function decodeBackup(bytes: Buffer): MongoBackup {
     crags: readList(parsed, 'crags', isVersioned) as CragDocument[],
     sectors: readList(parsed, 'sectors', isSector) as SectorDocument[],
     members: readList(parsed, 'members', isMember) as BackupMember[],
+    ...(ascents ? { ascents } : {}),
+    ...(routeComments ? { routeComments } : {}),
   };
 }
 
@@ -345,7 +391,11 @@ export async function pruneBackups(storage: BackupStorage, now: Date): Promise<P
   return result;
 }
 
-/** Counts in the file and in the database, for one crag or for everything. */
+/**
+ * Counts in the file and in the database, for one crag or for everything.
+ * The database's ascents and comments are counted only when the file has
+ * them, since only then does a restore replace them.
+ */
 export async function summarizeRestore(
   db: Db,
   backup: MongoBackup,
@@ -358,13 +408,22 @@ export async function summarizeRestore(
     sectorsCol(db).countDocuments(childFilter),
     membersCol(db).countDocuments(childFilter),
   ]);
-  return { inFile: countBackup(backup, cragId), current: { crags, sectors, members } };
+  const current: BackupCounts = { crags, sectors, members };
+  if (cragId === undefined && backup.ascents) {
+    current.ascents = await ascentsCol(db).countDocuments();
+  }
+  if (cragId === undefined && backup.routeComments) {
+    current.routeComments = await routeCommentsCol(db).countDocuments();
+  }
+  return { inFile: countBackup(backup, cragId), current };
 }
 
 /**
  * Replaces one crag, its sectors, and its members with the backed-up copies,
- * in one transaction. Other crags are not touched. A duplicate key, such as a
- * backed-up sector id that another crag now owns, aborts the whole restore.
+ * in one transaction. Other crags are not touched, nor are users' ascents and
+ * comments: they find their routes again by id or upstream id. A duplicate
+ * key, such as a backed-up sector id that another crag now owns, aborts the
+ * whole restore.
  */
 export async function restoreCrag(
   db: Db,
@@ -410,10 +469,12 @@ export async function restoreCrag(
 }
 
 /**
- * Replaces all three collections with the backup. Indexes are kept. It fills a
- * staging copy of each collection first, with no transaction and so no time
- * limit, then renames each copy over the live one. If filling fails, the live
- * collections are untouched. The three renames run back to back, so for a
+ * Replaces the crag collections with the backup, and the users' ascents and
+ * comments when the file has them: an older file without them leaves them
+ * as they are. Indexes are kept. It fills a staging copy of each collection
+ * first, with no transaction and so no time limit, then renames each copy
+ * over the live one. If filling fails, the live collections are untouched.
+ * The renames run back to back, so for a
  * moment a reader can see restored crags with the old sectors. Afterwards it
  * creates the API's indexes, which a collection that was missing lacks.
  */
@@ -434,6 +495,10 @@ export async function restoreAll(db: Db, backup: MongoBackup, now: Date): Promis
       docs: backup.sectors.map((doc) => restamp(doc, sectorVersions, now)),
     },
     { name: membersCol(db).collectionName, docs: backup.members },
+    ...(backup.ascents ? [{ name: ascentsCol(db).collectionName, docs: backup.ascents }] : []),
+    ...(backup.routeComments
+      ? [{ name: routeCommentsCol(db).collectionName, docs: backup.routeComments }]
+      : []),
   ];
 
   try {

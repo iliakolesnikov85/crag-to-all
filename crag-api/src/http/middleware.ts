@@ -1,7 +1,7 @@
 import type { Request, RequestHandler } from 'express';
-import type { Db } from '@crag-to-all/shared-firebase';
+import type { CragDocument, Db } from '@crag-to-all/shared-firebase';
 import { currentRequestContext, logError, logWarn } from '../log/logger';
-import type { AuthCaller, CragDocument, IdTokenVerifier } from '../types';
+import type { AuthCaller, IdTokenVerifier } from '../types';
 import { asyncHandler, forbidden, unauthorized } from './errors';
 import { parseCragId } from './validate';
 

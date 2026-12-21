@@ -18,6 +18,7 @@ import {
   restoreCrag,
   summarizeRestore,
   type BackupCounts,
+  type MongoBackup,
 } from '../src/jobs/backup';
 import { createFirebaseBackupStorage } from '../src/firebase/storage';
 import type { BackupStorage } from '../src/types';
@@ -116,7 +117,23 @@ function readRequest(argv: readonly string[]): Request | string {
 }
 
 function formatCounts(counts: BackupCounts): string {
-  return `${counts.crags} crag(s), ${counts.sectors} sector(s), ${counts.members} member row(s)`;
+  const parts = [
+    `${counts.crags} crag(s)`,
+    `${counts.sectors} sector(s)`,
+    `${counts.members} member row(s)`,
+    ...(counts.ascents !== undefined ? [`${counts.ascents} ascent(s)`] : []),
+    ...(counts.routeComments !== undefined ? [`${counts.routeComments} route comment(s)`] : []),
+  ];
+  return parts.join(', ');
+}
+
+/** What a whole-database restore keeps because the file, written before they were backed up, lacks them. */
+function keptUserLists(backup: MongoBackup): string | null {
+  const kept = [
+    ...(backup.ascents ? [] : ['ascents']),
+    ...(backup.routeComments ? [] : ['route comments']),
+  ];
+  return kept.length > 0 ? kept.join(' and ') : null;
 }
 
 async function runList(storage: BackupStorage): Promise<void> {
@@ -158,6 +175,10 @@ async function runRestore(db: Db, storage: BackupStorage, request: RestoreReques
   console.log(`${file} was taken ${backup.createdAt.toISOString()} from database "${backup.db}".`);
   console.log(`For ${scope}, the file has ${formatCounts(summary.inFile)}.`);
   console.log(`For ${scope}, the database has ${formatCounts(summary.current)}.`);
+  const kept = cragId ? null : keptUserLists(backup);
+  if (kept) {
+    console.log(`The file has no ${kept}, so the restore leaves the database's ${kept} as they are.`);
+  }
 
   if (backup.db !== db.databaseName) {
     if (!request.allowOtherDb) {

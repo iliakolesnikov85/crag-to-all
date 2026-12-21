@@ -1,4 +1,5 @@
-import type { CragDocument, CragSource, Image, LatLng, Route, Sector } from '@crag-to-all/shared-crag';
+import type { CragSource, Image, LatLng, Route, Sector } from '@crag-to-all/shared-crag';
+import type { CragDocument } from '@crag-to-all/shared-firebase';
 
 export interface CragCreateInput {
   name: string;

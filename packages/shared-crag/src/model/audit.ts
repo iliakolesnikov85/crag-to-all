@@ -12,6 +12,8 @@ export const AUDIT_ACTIONS = [
   'member.delete',
   'image.upload',
   'gallery.upload',
+  'ascent.delete',
+  'comment.delete',
 ] as const;
 
 /**
@@ -25,7 +27,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export type AuditSubAction = (typeof AUDIT_SUB_ACTIONS)[number];
 
-export type AuditTargetType = 'crag' | 'sector' | 'member' | 'image';
+export type AuditTargetType = 'crag' | 'sector' | 'member' | 'image' | 'ascent' | 'comment';
 
 /** A signed-in account, as its verified ID token named it at the time. */
 export interface AuditUserActor {
@@ -47,7 +49,7 @@ export type AuditActor = AuditUserActor | AuditSystemActor;
 
 export interface AuditTarget {
   type: AuditTargetType;
-  /** Crag id, sector id, member uid, or image file name. */
+  /** Crag id, sector id, member uid, image file name, ascent id, or comment id. */
   id: string;
   /** Name at the time of the change, so a deleted sector still reads well. */
   label?: string;

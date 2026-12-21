@@ -1,9 +1,14 @@
 import { CRAG_DATA_PROTOCOL, type OpenTopoTilePackInfo } from '@crag-to-all/shared-crag';
-import { type Db, MongoClient, type OpenTopoPackStorage } from '@crag-to-all/shared-firebase';
+import {
+  type CragDocument,
+  type Db,
+  MongoClient,
+  type OpenTopoPackStorage,
+  type SectorDocument,
+} from '@crag-to-all/shared-firebase';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensureIndexes } from '../store';
-import type { CragDocument, SectorDocument } from '../types';
 import { syncExplorerTilePacks } from './opentopoTiles';
 
 const EARLIER = new Date('2026-11-01T10:00:00.000Z');

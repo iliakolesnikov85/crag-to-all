@@ -120,6 +120,8 @@ export function useApiServer() {
     await db.collection('sectors').deleteMany({});
     await db.collection('crag_members').deleteMany({});
     await db.collection('audit_log').deleteMany({});
+    await db.collection('ascents').deleteMany({});
+    await db.collection('route_comments').deleteMany({});
     uploaded.clear();
   });
 

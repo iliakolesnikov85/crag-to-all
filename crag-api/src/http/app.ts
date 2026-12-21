@@ -5,11 +5,13 @@ import { logError } from '../log/logger';
 import type { AuthDirectory, IdTokenVerifier, ImageStorage } from '../types';
 import { asyncHandler, errorHandler, HttpError } from './errors';
 import { REQUEST_ID_HEADER, requestLog } from './requestLog';
+import { ascentRoutes } from './routes/ascents';
 import { auditRoutes } from './routes/audit';
 import { clientErrorRoutes, type ClientErrorRouteOptions } from './routes/clientErrors';
 import { cragRoutes } from './routes/crags';
 import { imageRoutes } from './routes/images';
 import { memberRoutes } from './routes/members';
+import { routeCommentRoutes } from './routes/routeComments';
 import { sectorRoutes } from './routes/sectors';
 
 export interface AppOptions {
@@ -53,6 +55,8 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
   app.use(imageRoutes(db, options.auth, options.storage));
   app.use(sectorRoutes(db, options.auth));
   app.use(auditRoutes(db, options.auth, options.accounts));
+  app.use(ascentRoutes(db, options.auth));
+  app.use(routeCommentRoutes(db, options.auth, options.accounts));
 
   app.use('/api', (_req, _res, next) => {
     next(new HttpError(404, { error: 'not_found' }));

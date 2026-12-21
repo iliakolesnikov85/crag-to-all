@@ -1,5 +1,5 @@
 import { generateGPX } from '@crag-to-all/shared-crag';
-import type { Db } from '@crag-to-all/shared-firebase';
+import type { CragDocument, Db } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
 import { recordAudit } from '../../audit/record';
 import {
@@ -13,7 +13,7 @@ import {
 } from '../../store';
 import { cragContentHash } from '../../store/contentHash';
 import { toCragResponse } from '../../store/convertors';
-import type { CragContentPatchInput, CragDocument, IdTokenVerifier } from '../../types';
+import type { CragContentPatchInput, IdTokenVerifier } from '../../types';
 import { asyncHandler, readOnly } from '../errors';
 import { bearerAuth, loadedCrag, requireCragAccess, requireSuperadmin } from '../middleware';
 import { parseCragContentPatch, parseCragId, parseCragSettingsPatch, parseCreateCrag } from '../validate';

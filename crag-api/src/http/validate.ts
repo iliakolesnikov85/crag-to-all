@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ASCENT_COMMENT_MAX_LENGTH,
+  ASCENT_RATING_MAX,
+  ASCENT_TRIES_MAX,
+  ASCENT_TRIES_MIN,
+  ASCENT_TYPES,
   AUDIT_ACTIONS,
   AUDIT_SUB_ACTIONS,
   CLIENT_ERROR_MAX_MESSAGE,
@@ -15,6 +20,7 @@ import {
   CRAG_SOURCES,
   DEFAULT_CRAG_COUNTRY,
   MAX_CRAG_IMAGES,
+  ROUTE_COMMENT_MAX_LENGTH,
   ROUTE_TYPES,
   sanitizeDescriptionHtml,
   validateCragCountry,
@@ -22,16 +28,19 @@ import {
   validateCragId,
   validateCragName,
   validateNewCragId,
+  type AscentWrite,
   type ClientErrorReport,
   type CragFieldCheck,
+  type CragMemberRole,
   type Route,
+  type RouteCommentWrite,
 } from '@crag-to-all/shared-crag';
+import { BSON } from '@crag-to-all/shared-firebase';
 import { z, ZodError } from 'zod';
 import { AUDIT_CURSOR_PATTERN, type AuditQuery } from '../store';
 import type {
   CragContentPatchInput,
   CragCreateInput,
-  CragMemberRole,
   CragSettingsPatchInput,
   SectorPatch,
   SectorWriteInput,
@@ -44,6 +53,11 @@ const MAX_TEXT_LENGTH = 2000;
 const MAX_DESCRIPTION_HTML_LENGTH = 20_000;
 /** Longest route id a write accepts, and so the longest `routeId` audit filter. */
 const MAX_ROUTE_ID_LENGTH = 128;
+/** A route grade, and the grade a climber gives it. */
+const MAX_GRADE_LENGTH = 32;
+/** An ObjectId as the API writes it: 24 lowercase hex digits. */
+const OBJECT_ID_PATTERN = /^[0-9a-f]{24}$/;
+const EARLIEST_ASCENT_DATE = '1900-01-01';
 const AUDIT_PAGE_DEFAULT = 50;
 const AUDIT_PAGE_MAX = 100;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,6 +80,11 @@ const cragIdSchema = z
 const createCragIdSchema = cragString(validateNewCragId);
 
 const sectorIdSchema = z.string().trim().min(1, 'sectorId is required');
+
+const routeIdSchema = nonemptyString(MAX_ROUTE_ID_LENGTH);
+
+/** The id of an ascent or a comment, as the API returned it. */
+const objectIdSchema = z.string().regex(OBJECT_ID_PATTERN, 'must be an id the API returned');
 
 const memberUserIdSchema = z.string().trim().min(1, 'userId is required').max(128);
 
@@ -130,7 +149,7 @@ const routeSchema = z.object({
   id: nonemptyString(MAX_ROUTE_ID_LENGTH).optional(),
   name: nonemptyString(MAX_NAME_LENGTH),
   /** Scraped routes can omit a grade. An empty grade must not reject the rest of the patch. */
-  grade: z.string().trim().max(32).default(''),
+  grade: z.string().trim().max(MAX_GRADE_LENGTH).default(''),
   sectorName: nonemptyString(MAX_NAME_LENGTH).optional(),
   description: z.string().max(20_000).default(''),
   tags: z.array(nonemptyString(MAX_TEXT_LENGTH)).default([]),
@@ -313,6 +332,38 @@ const auditQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).default(AUDIT_PAGE_DEFAULT),
 });
 
+/**
+ * A calendar day, from 1900 to tomorrow in UTC: east of Greenwich the
+ * climber's today can already be tomorrow there.
+ */
+const ascentDateSchema = z
+  .string()
+  .trim()
+  .regex(DATE_ONLY_PATTERN, 'must be a date as YYYY-MM-DD')
+  .refine(isCalendarDay, 'must be a real date')
+  .refine((value) => value >= EARLIEST_ASCENT_DATE, `must be ${EARLIEST_ASCENT_DATE} or later`)
+  .refine((value) => value <= latestAscentDay(), 'must not be in the future');
+
+/** Body of an ascent create or replace. Null, like a field left out, means not given. */
+const ascentWriteSchema = z
+  .strictObject({
+    date: ascentDateSchema,
+    type: z.enum(ASCENT_TYPES),
+    tries: z.number().int().min(ASCENT_TRIES_MIN).max(ASCENT_TRIES_MAX).nullish(),
+    gradeOpinion: optionalText(MAX_GRADE_LENGTH),
+    rating: z.number().int().min(0).max(ASCENT_RATING_MAX).nullish(),
+    comment: optionalText(ASCENT_COMMENT_MAX_LENGTH),
+  })
+  .refine((body) => body.type === 'redpoint' || body.tries == null, {
+    message: 'only a redpoint has tries: an onsight or a flash is the first try',
+    path: ['tries'],
+  });
+
+/** Plain text. The explorer renders it as text, never as HTML. */
+const routeCommentWriteSchema = z.strictObject({
+  comment: nonemptyString(ROUTE_COMMENT_MAX_LENGTH),
+});
+
 const clientErrorContextSchema = z
   .record(
     z.string().max(64),
@@ -351,6 +402,22 @@ function nonemptyString(max: number) {
 
 function clippedString(max: number) {
   return z.string().transform((value) => value.slice(0, max));
+}
+
+/** Blank, null, or left out: not given. */
+function optionalText(max: number) {
+  return z.string().trim().max(max).nullish().transform((value) => value || undefined);
+}
+
+/** False for a day that does not exist, such as 2026-02-31. */
+function isCalendarDay(value: string): boolean {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** Tomorrow in UTC, `YYYY-MM-DD`. */
+function latestAscentDay(): string {
+  return new Date(Date.now() + DAY_MS).toISOString().slice(0, 10);
 }
 
 /** `to` is inclusive, so a date alone stands for that whole day: its last millisecond. */
@@ -427,6 +494,14 @@ function parseSectorId(value: unknown): string {
   return parseWith(sectorIdSchema, value);
 }
 
+function parseRouteId(value: unknown): string {
+  return parseWith(routeIdSchema, value);
+}
+
+function parseObjectId(value: unknown): BSON.ObjectId {
+  return new BSON.ObjectId(parseWith(objectIdSchema, value));
+}
+
 function parseMemberUserId(value: unknown): string {
   return parseWith(memberUserIdSchema, value);
 }
@@ -499,7 +574,22 @@ function parseClientErrorReport(body: unknown): ClientErrorReport {
   return parseWith(clientErrorSchema, body);
 }
 
+function parseAscentWrite(body: unknown): AscentWrite {
+  const parsed = parseWith(ascentWriteSchema, body);
+  const input: AscentWrite = { date: parsed.date, type: parsed.type };
+  if (parsed.tries != null) input.tries = parsed.tries;
+  if (parsed.gradeOpinion !== undefined) input.gradeOpinion = parsed.gradeOpinion;
+  if (parsed.rating != null) input.rating = parsed.rating;
+  if (parsed.comment !== undefined) input.comment = parsed.comment;
+  return input;
+}
+
+function parseRouteCommentWrite(body: unknown): RouteCommentWrite {
+  return parseWith(routeCommentWriteSchema, body);
+}
+
 export {
+  parseAscentWrite,
   parseAuditQuery,
   parseClientErrorReport,
   parseCragContentPatch,
@@ -509,7 +599,10 @@ export {
   parseAccountEmail,
   parseMemberRole,
   parseMemberUserId,
+  parseObjectId,
   parseReplaceSector,
+  parseRouteCommentWrite,
+  parseRouteId,
   parseSectorDeleteVersion,
   parseSectorPatch,
   parseSectorId,

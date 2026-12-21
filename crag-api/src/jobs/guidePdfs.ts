@@ -1,4 +1,4 @@
-import type { Db, Filter } from '@crag-to-all/shared-firebase';
+import type { CragDocument, Db, Filter } from '@crag-to-all/shared-firebase';
 import {
   loadCragGuide,
   syncGuidePdf,
@@ -6,7 +6,6 @@ import {
   type PrintPdf,
 } from '@crag-to-all/shared-firebase/pdf';
 import { cragsCol } from '../store/collections';
-import type { CragDocument } from '../types';
 
 export interface GuidePdfSyncSummary {
   built: number;

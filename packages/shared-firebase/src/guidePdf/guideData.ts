@@ -1,12 +1,6 @@
-import {
-  findTitleImage,
-  type CragDocument,
-  type LatLng,
-  type RouteImage,
-  type SectorDocument,
-  type StoredRoute,
-} from '@crag-to-all/shared-crag';
+import { findTitleImage, type LatLng, type RouteImage } from '@crag-to-all/shared-crag';
 import type { Db } from 'mongodb';
+import type { CragDocument, SectorDocument, StoredRoute } from '../mongo/documents';
 
 function compareSectorsByName(a: SectorDocument, b: SectorDocument): number {
   return a.name.localeCompare(b.name, undefined, { numeric: true });

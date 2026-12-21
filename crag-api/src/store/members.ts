@@ -1,6 +1,7 @@
-import type { Db, Filter } from '@crag-to-all/shared-firebase';
+import type { CragMemberRole } from '@crag-to-all/shared-crag';
+import type { CragMemberDocument, Db, Filter } from '@crag-to-all/shared-firebase';
 import { forbidden, isDuplicateKeyError, notFound } from '../http/errors';
-import type { AuthCaller, CragMemberDocument, CragMemberResponse, CragMemberRole } from '../types';
+import type { AuthCaller, CragMemberResponse } from '../types';
 import { canReadCrag } from './access';
 import { cragsCol, membersCol } from './collections';
 

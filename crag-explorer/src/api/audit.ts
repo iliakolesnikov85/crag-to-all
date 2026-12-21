@@ -22,7 +22,7 @@ const MAX_FILTER_LENGTHS: Readonly<Partial<Record<AuditFilterKey, number>>> = {
   routeId: 128,
 };
 const ACTOR_TYPES = new Set(['user', 'system']);
-const TARGET_TYPES = new Set(['crag', 'sector', 'member', 'image']);
+const TARGET_TYPES = new Set(['crag', 'sector', 'member', 'image', 'ascent', 'comment']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,0 +1,101 @@
+import type { MyAscents } from '@crag-to-all/shared-crag';
+import type { Db } from '@crag-to-all/shared-firebase';
+import { Router } from 'express';
+import { recordAudit } from '../../audit/record';
+import {
+  deleteAscent,
+  findAscent,
+  hasWriteMembership,
+  insertAscent,
+  listUserAscents,
+  replaceAscent,
+  requireReadableRoute,
+  toAscentViews,
+} from '../../store';
+import { toAscentView } from '../../store/convertors';
+import type { IdTokenVerifier } from '../../types';
+import { asyncHandler, notFound } from '../errors';
+import { bearerAuth, loadedCaller } from '../middleware';
+import { parseAscentWrite, parseObjectId, parseRouteId } from '../validate';
+
+/**
+ * A signed-in user's logbook. The climber reads, edits, and deletes their own
+ * ascents. A superadmin, or an owner or admin of the ascent's crag, may also
+ * delete one, such as spam. An ascent is the climber's data, not the crag's,
+ * so only a delete by someone else leaves an audit entry, which the crag's
+ * owners and admins can read. To anyone else, another user's ascent is not
+ * found, so a logbook stays private.
+ */
+export function ascentRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
+  const authenticate = bearerAuth(auth, false);
+  const router = Router();
+
+  router.get(
+    '/api/me/ascents',
+    authenticate,
+    asyncHandler(async (req, res) => {
+      const docs = await listUserAscents(db, loadedCaller(req).uid);
+      const body: MyAscents = { ascents: await toAscentViews(db, docs) };
+      res.json(body);
+    }),
+  );
+
+  router.post(
+    '/api/routes/:routeId/ascents',
+    authenticate,
+    asyncHandler(async (req, res) => {
+      const caller = loadedCaller(req);
+      const routeId = parseRouteId(req.params.routeId);
+      const input = parseAscentWrite(req.body);
+      const found = await requireReadableRoute(db, routeId, caller);
+      const created = await insertAscent(db, caller.uid, found, input);
+      const view = toAscentView(created, found, found.cragName);
+      res.locals.auditExempt = true;
+      res.status(201).location(`/api/ascents/${view.id}`).json(view);
+    }),
+  );
+
+  router.put(
+    '/api/ascents/:ascentId',
+    authenticate,
+    asyncHandler(async (req, res) => {
+      const caller = loadedCaller(req);
+      const ascentId = parseObjectId(req.params.ascentId);
+      const input = parseAscentWrite(req.body);
+      const replaced = await replaceAscent(db, caller.uid, ascentId, input);
+      const [view] = await toAscentViews(db, [replaced]);
+      res.locals.auditExempt = true;
+      res.json(view);
+    }),
+  );
+
+  router.delete(
+    '/api/ascents/:ascentId',
+    authenticate,
+    asyncHandler(async (req, res) => {
+      const caller = loadedCaller(req);
+      const ascentId = parseObjectId(req.params.ascentId);
+      const existing = await findAscent(db, ascentId);
+      if (existing.uid === caller.uid) {
+        await deleteAscent(db, ascentId);
+        res.locals.auditExempt = true;
+        res.status(204).send();
+        return;
+      }
+      if (!caller.superadmin && !(await hasWriteMembership(db, existing.cragId, caller.uid))) {
+        throw notFound('ascent');
+      }
+      const [view] = await toAscentViews(db, [existing]);
+      await deleteAscent(db, ascentId);
+      await recordAudit(db, req, res, {
+        action: 'ascent.delete',
+        cragId: existing.cragId,
+        target: { type: 'ascent', id: ascentId.toHexString(), label: view.route.name },
+        before: { uid: existing.uid, ...view },
+      });
+      res.status(204).send();
+    }),
+  );
+
+  return router;
+}

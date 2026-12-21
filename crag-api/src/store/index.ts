@@ -1,3 +1,12 @@
+export { hasWriteMembership } from './access';
+export {
+  deleteAscent,
+  findAscent,
+  insertAscent,
+  listUserAscents,
+  replaceAscent,
+  toAscentViews,
+} from './ascents';
 export {
   AUDIT_CURSOR_PATTERN,
   insertAuditEntry,
@@ -25,4 +34,19 @@ export {
   requireMemberManager,
   upsertMember,
 } from './members';
+export {
+  deleteRouteComment,
+  findRouteComment,
+  insertRouteComment,
+  listRouteComments,
+  updateRouteComment,
+} from './routeComments';
+export {
+  findRoute,
+  requireReadableRoute,
+  resolveRoutes,
+  type ReadableRoute,
+  type ResolvedRoute,
+  type RouteRef,
+} from './routeRefs';
 export { addSector, deleteSector, patchSector, replaceSector } from './sectors';

@@ -1,7 +1,9 @@
 import type {
-  CragMapMarker,
+  AscentType,
   CragImage,
+  CragMapMarker,
   CragMapTrail,
+  CragMemberRole,
   CragRouteStats,
   CragSource,
   DescriptionSection,
@@ -9,7 +11,8 @@ import type {
   LatLng,
   OpenTopoTilePackInfo,
   Route,
-} from './types';
+  RouteType,
+} from '@crag-to-all/shared-crag';
 
 /** Mongo `crags` document. `_id` is the stable crag id (slug). */
 export interface CragDocument {
@@ -55,6 +58,8 @@ export interface SectorDocument {
   _id: string;
   cragId: string;
   name: string;
+  /** Lowercase name for crag-api's per-crag unique index. Omitted on extracted sectors. */
+  nameKey?: string;
   geo: LatLng | null;
   season?: string;
   approachTime?: string;
@@ -71,12 +76,54 @@ export interface SectorDocument {
   updatedAt: Date;
 }
 
-export type CragMemberRole = 'owner' | 'admin';
-
 /** Mongo `crag_members` document. One row per user on a crag. */
 export interface CragMemberDocument {
   cragId: string;
   /** Firebase Auth uid. */
   userId: string;
   role: CragMemberRole;
+}
+
+/** The route of an ascent at its last save, shown when the route is gone. */
+export interface AscentRouteSnapshot {
+  name: string;
+  grade: string;
+  type?: RouteType;
+  sectorName: string;
+  cragName: string;
+}
+
+/**
+ * Mongo `ascents` document. `_id` is an ObjectId. One user's logbook entry.
+ * A route can lose its id when the extract matches it again, so the entry
+ * also keeps the route's upstream id, when it has one, to find it by.
+ */
+export interface AscentDocument {
+  /** Firebase Auth uid of the climber. */
+  uid: string;
+  cragId: string;
+  routeId: string;
+  routeExternalId?: string;
+  route: AscentRouteSnapshot;
+  /** Calendar day, `YYYY-MM-DD`, with no time zone. */
+  date: string;
+  type: AscentType;
+  tries?: number;
+  gradeOpinion: string;
+  rating?: number;
+  comment?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Mongo `route_comments` document. `_id` is an ObjectId. Found by route as an ascent is. */
+export interface RouteCommentDocument {
+  /** Firebase Auth uid of the author. */
+  uid: string;
+  cragId: string;
+  routeId: string;
+  routeExternalId?: string;
+  comment: string;
+  createdAt: Date;
+  updatedAt: Date;
 }

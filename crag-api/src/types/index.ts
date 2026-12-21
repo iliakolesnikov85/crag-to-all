@@ -1,4 +1,3 @@
-export type * from './documents';
 export type * from './inputs';
 export type * from './responses';
 export type * from './auth';
