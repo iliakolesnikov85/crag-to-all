@@ -36,23 +36,17 @@ The claim is copied into the ID token. The explorer refreshes that token when si
 
 Install MongoDB locally so it listens on `127.0.0.1:27017` (the Windows installer can run it as a service).
 
-Image upload talks to the Firebase Storage emulator (port **9199**). ID tokens are checked by the Auth emulator (port **9099**). Start both from the repo root (Java 21+ required):
+Image upload talks to the Firebase Storage emulator (port **9199**). ID tokens are checked by the Auth emulator (port **9099**). Java 21+ is required for the emulators.
+
+From the repo root, run `npm run setup` once after a clone, then `npm run dev-local:start`. It starts the emulators, this API, and the explorer together.
+
+To run the API alone, start the emulators from the repo root with `npm run emulator:start`, then in this folder:
 
 ```bash
-npm run emulator:start
-```
-
-Then:
-
-```bash
-npm run build-shared-crag
-npm run build-shared-firebase
-cd crag-api
-npm ci
 npm run dev-local
 ```
 
-Or from the repo root: `npm run dev:api`.
+It reads `@crag-to-all/shared-crag` and `@crag-to-all/shared-firebase` from their `dist` folders. `npm run dev-local:start` rebuilds both. After you change one of them, rebuild it with `npm run build` in that package.
 
 Optional `.env` (see `.env.example`): `PORT`, `MONGODB_URI`, `MONGODB_DB`, `FIREBASE_USE_EMULATOR` (default `true`), `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET_v2` (default `crag-to-all`), `FIREBASE_STORAGE_EMULATOR_HOST` (default `127.0.0.1:9199`), `FIREBASE_AUTH_EMULATOR_HOST` (default `127.0.0.1:9099`). An Atlas `MONGODB_URI` includes the database user and password. Mongo and Firebase settings are read by `@crag-to-all/shared-firebase`.
 
@@ -141,8 +135,8 @@ For each explorer crag, it builds `crags/<id>/<id>-guide.pdf`, the guide behind 
 | GET | `/api/health` | anonymous | `{ status: "ok" }` when MongoDB answers a ping, **503** `{ status: "unavailable" }` otherwise. For the uptime check |
 | GET | `/api/audit` | bearer | Superadmin, or an owner or admin of at least one crag. The audit trail, newest first: `{ entries, nextCursor }`. An owner or admin sees only the entries of their own crags. See [Logging and audit](#logging-and-audit) |
 | GET | `/api/me/ascents` | bearer | Any signed-in user. Every ascent of the caller, newest day first: `{ ascents }` (`MyAscents` in shared-crag). No paging. Each ascent carries its route as it is now; see [Logbook and route comments](#logbook-and-route-comments) |
-| POST | `/api/routes/:routeId/ascents` | bearer | Any signed-in user. `{ date, type, tries?, gradeOpinion?, rating?, comment? }` (`AscentWrite`). **201** `AscentView`. A missing route, or one of a hidden crag the caller cannot read, is **404** |
-| PUT | `/api/ascents/:ascentId` | bearer | The caller's own ascent only; another user's is **404**. Same body; replaces every field the climber wrote. The route stays |
+| POST | `/api/routes/:routeId/ascents` | bearer | Any signed-in user. `{ date, type, tries?, gradeOpinion?, rating?, comment? }` (`AscentWrite`). **201** `AscentView`. A missing route, or one of a hidden crag the caller cannot read, is **404**. A second ascent of the route on the same day is **409** `already_exists` |
+| PUT | `/api/ascents/:ascentId` | bearer | The caller's own ascent only; another user's is **404**. Same body; replaces every field the climber wrote. The route stays. Moving it to a day with another ascent of the route is **409** `already_exists` |
 | DELETE | `/api/ascents/:ascentId` | bearer | The caller's own ascent, or, for a superadmin or an owner or admin of the ascent's crag, anyone's, such as spam. Anyone else gets **404**, as for a missing ascent, so a logbook stays private. A delete by someone other than the climber writes an `ascent.delete` audit entry. **204** |
 | GET | `/api/routes/:routeId/comments` | anonymous | The route's comments, newest first: `{ comments }` (`RouteCommentList`), each with `author: { uid, name }` and never an email. The name comes from `user_profiles`; see [User profiles](#user-profiles). Same visibility as the crag |
 | POST | `/api/routes/:routeId/comments` | bearer | Any signed-in user. `{ comment }`, plain text, 1 to 2000 characters after trimming. **201** `RouteCommentView` |
@@ -166,6 +160,7 @@ An ascent (`ascents`) is one user's entry in their logbook: the route, the day (
 - `gradeOpinion`: the grade the climber felt, up to 32 characters. Left out, it is the route's grade at the time.
 - `rating`: whole stars from 0 to 3, as on a route. `comment`: up to 2000 characters.
 - `date` is a real day from 1900-01-01 to tomorrow in UTC, since east of Greenwich today can already be tomorrow there.
+- A climber logs a route at most once a day. Another ascent of the same route on that day, by route id or by upstream id in the same crag, makes a `POST`, or a `PUT` that moves an ascent to that day, **409** `already_exists`. Other days, other routes, and other climbers are not limited. The API checks this before writing and keeps no unique index, so two requests at the same moment could still both pass.
 - Blank text, `null`, and a field left out all mean not given. A body with any other field is **400**.
 
 Ascents and route comments store the route's `routeId`, its `cragId`, and, when the route has one, its upstream id as `routeExternalId`, which is never in a response. The extract can give a route a new id, for example when the upstream id of its sector changes; a route that thetopo moves to another sector keeps its id. A read looks a route up by id first, then by upstream id within the same crag, which also finds a route that moved to another sector. The stored id is not rewritten on a read; an ascent's `PUT` saves the route's current id.

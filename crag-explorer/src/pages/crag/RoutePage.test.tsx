@@ -4,13 +4,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { patchSector } from '../../api/client';
 import { signInTestUser } from '../../test/authAccount';
 import { CragContext } from '../../context/CragContext';
-import { chooseConfirm, withQueryClient } from '../../test/helpers';
+import { chooseConfirm, setNavigatorOnLine, withQueryClient } from '../../test/helpers';
 import { SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE, sampleCragData } from '../../test/fixtures/cragData';
 import type { Sector } from '../../types';
 import RoutePage from './RoutePage';
 
 vi.mock('../../api/client', () => ({
   patchSector: vi.fn(),
+}));
+
+vi.mock('../../api/ascents', () => ({
+  listMyAscents: vi.fn(async () => []),
+  createAscent: vi.fn(),
+  updateAscent: vi.fn(),
+  deleteAscent: vi.fn(),
 }));
 
 const cragValue = {
@@ -314,5 +321,35 @@ describe('RoutePage options', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete route (500)');
     expect(screen.getByRole('heading', { name: 'Classic' })).toBeInTheDocument();
+  });
+});
+
+describe('RoutePage ascents', () => {
+  it('shows the checkmark right after the route name', () => {
+    signInTestUser();
+    renderRoute('/sector/main%20wall/classic', [editableSector]);
+
+    const heading = screen.getByRole('heading', { name: 'Classic' });
+    const title = heading.parentElement;
+    if (!(title instanceof HTMLElement)) throw new Error('Missing title row');
+    expect(title).toHaveClass('page-header__title');
+    expect(within(title).getByRole('button', { name: 'Log an ascent of Classic' })).toHaveClass(
+      'send-route__button--lg',
+    );
+    expect(within(title).queryByRole('button', { name: 'Route options' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Route options' })).toBeInTheDocument();
+  });
+
+  it('hides the checkmark when signed out or offline', () => {
+    const { unmount } = renderRoute('/sector/main%20wall/classic', [editableSector]);
+    expect(screen.queryByRole('button', { name: 'Log an ascent of Classic' })).not.toBeInTheDocument();
+    unmount();
+
+    signInTestUser();
+    setNavigatorOnLine(false);
+    renderRoute('/sector/main%20wall/classic', [editableSector]);
+
+    expect(screen.getByRole('heading', { name: 'Classic' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log an ascent of Classic' })).not.toBeInTheDocument();
   });
 });

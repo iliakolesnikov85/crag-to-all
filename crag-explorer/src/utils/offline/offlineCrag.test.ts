@@ -25,6 +25,7 @@ import {
   isCragOffline,
   isOfflineDataOutdated,
   loadCragDataJson,
+  pruneUnlistedPack,
   removeCragOffline,
   syncCragOffline,
   type OfflineProgress,
@@ -993,5 +994,57 @@ describe('removeCragOffline and estimateCragOfflineSize', () => {
 
     expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(false);
     expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
+  });
+});
+
+describe('pruneUnlistedPack', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const NOW = Date.UTC(2026, 11, 22);
+
+  it('keeps a pack last synced 90 days ago, with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack(sampleCragData, { lastSyncedAt: NOW - 90 * DAY_MS });
+
+    expect(await pruneUnlistedPack(SAMPLE_CRAG_ID, NOW)).toBe(false);
+
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
+    expect(await cachedJson()).toBeDefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Keeping its pack'));
+  });
+
+  it('removes a pack last synced more than 90 days ago, with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const changed = vi.fn();
+    window.addEventListener('offline-crags-changed', changed);
+    await seedPack(sampleCragData, { lastSyncedAt: NOW - 90 * DAY_MS - 1 });
+
+    try {
+      expect(await pruneUnlistedPack(SAMPLE_CRAG_ID, NOW)).toBe(true);
+    } finally {
+      window.removeEventListener('offline-crags-changed', changed);
+    }
+
+    expect(await getOfflineManifest(SAMPLE_CRAG_ID)).toBeUndefined();
+    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
+    expect(changed).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Removed the offline pack'));
+  });
+
+  it('does nothing when no pack is saved', async () => {
+    expect(await pruneUnlistedPack(SAMPLE_CRAG_ID, NOW)).toBe(false);
+    expect(await caches.has(getOfflineCacheName(SAMPLE_CRAG_ID))).toBe(false);
+  });
+
+  it('judges the pack that a running sync leaves', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await seedPack(withHash(sampleCragData), { lastSyncedAt: 1 });
+    mockSyncFetches(withHash(sampleCragData));
+
+    const sync = syncCragOffline(SAMPLE_CRAG_ID, () => {});
+    const pruned = pruneUnlistedPack(SAMPLE_CRAG_ID);
+    await sync;
+
+    expect(await pruned).toBe(false);
+    expect(await isCragOffline(SAMPLE_CRAG_ID)).toBe(true);
   });
 });

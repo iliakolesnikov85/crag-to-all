@@ -1,8 +1,9 @@
 import React from 'react';
 import { MdArrowDownward, MdArrowUpward, MdVideocam } from 'react-icons/md';
 import { Link, useNavigate } from 'react-router';
-import { useCanEditCrag } from '../../auth/useAuthSession';
+import { useAuthSession, useCanEditCrag } from '../../auth/useAuthSession';
 import { AddSectorButton, Pager, RoutesFilter } from '../../components';
+import SendRouteButton from '../../components/ascents/SendRouteButton';
 import RouteRating from '../../components/routes/RouteRating';
 import { useCrag } from '../../context/CragContext';
 import { useFilter } from '../../context/FilterContext';
@@ -32,6 +33,9 @@ function sectorNamed(sectors: readonly Sector[], name: string): Sector | undefin
 const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
   const { crag, getUrl } = useCrag();
   const canEdit = useCanEditCrag(crag);
+  const signedIn = useAuthSession() !== null;
+  // Offline, the checkmarks hide but their cells stay, so an ascent modal opened from one stays open.
+  const showActions = canEdit || signedIn;
   const navigate = useNavigate();
   const [actionError, setActionError] = React.useState<string | null>(null);
   const editors = useDetailsEditors({
@@ -134,7 +138,7 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
               >
                 Sector {getSortIcon('sectorName')}
               </th>
-              {canEdit ? <th className="options-header" aria-label="Options" /> : null}
+              {showActions ? <th className="options-header" aria-label="Actions" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -185,18 +189,23 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
                   <td>{
                     <Link className='link' to={getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}`)}>{route.sectorName}</Link>
                   }</td>
-                  {canEdit ? (
+                  {showActions ? (
                     <td className="options-cell">
-                      <RoutesPageListOptionsMenu
-                        label={
-                          isEmptySectorRow
-                            ? `Options for ${route.sectorName}`
-                            : `Options for ${route.name}`
-                        }
-                        disabled={editors.saving}
-                        onEditRoute={isEmptySectorRow ? undefined : () => openRouteDetails(route)}
-                        onEditSector={() => openSectorDetails(route)}
-                      />
+                      <div className="routes-page__row-actions">
+                        {isEmptySectorRow ? null : <SendRouteButton size="md" route={route} />}
+                        {canEdit ? (
+                          <RoutesPageListOptionsMenu
+                            label={
+                              isEmptySectorRow
+                                ? `Options for ${route.sectorName}`
+                                : `Options for ${route.name}`
+                            }
+                            disabled={editors.saving}
+                            onEditRoute={isEmptySectorRow ? undefined : () => openRouteDetails(route)}
+                            onEditSector={() => openSectorDetails(route)}
+                          />
+                        ) : null}
+                      </div>
                     </td>
                   ) : null}
                 </tr>

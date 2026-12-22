@@ -103,6 +103,14 @@
     padding-right: 8px;
   }
 
+  /* The checkmark, then the options menu, at the end of the row. */
+  .routes-page__row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
   .routes-page__alert {
     margin: 12px 0 0;
     color: #b42318;

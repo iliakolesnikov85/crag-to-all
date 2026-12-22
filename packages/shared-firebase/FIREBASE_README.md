@@ -34,7 +34,7 @@ For local development, one emulator process serves Storage and Authentication. T
 The emulators require **Java 21+** on PATH (`java -version`). Eclipse Temurin 21 works. Storage is the piece that needs Java.
 
 #### Start Emulator Only
-From the repository root, which installs this package first:
+From the repository root, after `npm run setup`. `npm run dev-local:start` also starts it, with `crag-api` and the explorer.
 ```bash
 npm run emulator:start
 ```

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { routesOnTopo } from '@crag-to-all/shared-crag';
 import { useCanEditCrag } from '../../auth/useAuthSession';
+import SendRouteButton from '../../components/ascents/SendRouteButton';
 import RoutePageOptionsMenu from '../../components/routes/RoutePageOptionsMenu';
 import RouteRating from '../../components/routes/RouteRating';
 import RouteTags from '../../components/sectors/RouteTags';
@@ -76,7 +77,10 @@ const RoutePage: React.FC<RoutePageProps> = ({ sectors }) => {
     <div className="page">
       <div className="route-page">
         <div className="page-header">
-          <h2>{route.name}</h2>
+          <div className="page-header__title">
+            <h2>{route.name}</h2>
+            <SendRouteButton size="lg" route={route} />
+          </div>
           {canEdit ? (
             <RoutePageOptionsMenu
               disabled={editors.saving}

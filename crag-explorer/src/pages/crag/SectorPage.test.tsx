@@ -7,7 +7,8 @@ import { deleteSector, patchSector, uploadCragImage } from '../../api/client';
 import { canEditCrag } from '../../api/permissions';
 import { createAppQueryClient, queryKeys } from '../../api/queryClient';
 import { CragContext } from '../../context/CragContext';
-import { chooseConfirm, withQueryClient } from '../../test/helpers';
+import { signInTestUser } from '../../test/authAccount';
+import { chooseConfirm, setNavigatorOnLine, withQueryClient } from '../../test/helpers';
 import { SAMPLE_CRAG_ID, sampleCragData } from '../../test/fixtures/cragData';
 import type { CragData, Sector } from '../../types';
 import { readTopoGps } from '../../utils/media/topoImage';
@@ -21,6 +22,13 @@ vi.mock('../../api/client', () => ({
   deleteSector: vi.fn(),
   patchSector: vi.fn(),
   uploadCragImage: vi.fn(),
+}));
+
+vi.mock('../../api/ascents', () => ({
+  listMyAscents: vi.fn(async () => []),
+  createAscent: vi.fn(),
+  updateAscent: vi.fn(),
+  deleteAscent: vi.fn(),
 }));
 
 vi.mock('../../utils/media/topoImage', async () => {
@@ -1365,5 +1373,59 @@ describe('SectorPage add topo', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to upload image (500)');
     expect(screen.getByRole('dialog', { name: 'Add topo image' })).toBeInTheDocument();
     expect(patchSector).not.toHaveBeenCalled();
+  });
+});
+
+describe('SectorPage ascents', () => {
+  beforeEach(() => {
+    vi.mocked(canEditCrag).mockReturnValue(true);
+  });
+
+  function classicRow(): HTMLElement {
+    const row = screen.getByRole('link', { name: 'Classic' }).closest('li');
+    if (!(row instanceof HTMLElement)) throw new Error('Missing Classic row');
+    return row;
+  }
+
+  it('puts the checkmark left of the route options menu', () => {
+    signInTestUser();
+    renderSector('/sector/main%20wall');
+
+    const buttons = within(classicRow()).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Log an ascent of Classic',
+      'Options for Classic',
+    ]);
+    expect(buttons[0]).toHaveClass('send-route__button--sm');
+  });
+
+  it('shows the checkmark without the menu when the crag cannot be edited', () => {
+    vi.mocked(canEditCrag).mockReturnValue(false);
+    signInTestUser();
+    renderSector('/sector/main%20wall');
+
+    expect(within(classicRow()).getByRole('button', { name: 'Log an ascent of Classic' })).toBeInTheDocument();
+    expect(within(classicRow()).queryByRole('button', { name: 'Options for Classic' })).not.toBeInTheDocument();
+  });
+
+  it('opens the ascent without highlighting the route', async () => {
+    signInTestUser();
+    renderSector('/sector/main%20wall');
+
+    const check = within(classicRow()).getByRole('button', { name: 'Log an ascent of Classic' });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+
+    expect(screen.getByRole('dialog', { name: 'Log ascent' })).toBeInTheDocument();
+    expect(classicRow()).not.toHaveClass('highlighted');
+  });
+
+  it('hides the checkmark offline', () => {
+    signInTestUser();
+    setNavigatorOnLine(false);
+    renderSector('/sector/main%20wall');
+
+    expect(within(classicRow()).queryByRole('button', { name: 'Log an ascent of Classic' })).not.toBeInTheDocument();
+    expect(within(classicRow()).getByRole('button', { name: 'Options for Classic' })).toBeInTheDocument();
   });
 });

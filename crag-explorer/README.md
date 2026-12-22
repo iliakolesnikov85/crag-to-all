@@ -6,16 +6,11 @@ Crag documents are loaded from crag-api. Images, GPX, PDFs, and offline map-tile
 
 ## Development
 
-From the repo root:
+From the repo root, run `npm run setup` once after a clone, then `npm run dev-local:start`. It starts the emulators, `crag-api`, and this app in `dev-local` mode at http://localhost:3005.
+
+Inside this folder, after `npm run setup`:
 
 ```bash
-npm run dev
-```
-
-Or inside this folder after `shared-crag` is built:
-
-```bash
-npm ci
 npm run dev          # local API via the /api proxy, production Storage files
 npm run dev-local    # local API, Storage emulator at localhost:9199, Auth emulator at 127.0.0.1:9099
 npm run build
@@ -31,18 +26,7 @@ Each report names the build's `VITE_APP_RELEASE`: the deploy workflow sets the c
 
 ## Sign in
 
-Local editing with the Auth emulator is three processes. From the repo root, start the emulators, then the API:
-
-```bash
-npm run emulator:start
-npm run dev:api
-```
-
-Then in this folder:
-
-```bash
-npm run dev-local
-```
+Local editing with the Auth emulator is three processes: the emulators, `crag-api`, and this app with `npm run dev-local`. `npm run dev-local:start` from the repo root runs all three.
 
 `dev-local` sets `VITE_DEV_LOCAL=true`. The app connects Firebase Auth to `http://127.0.0.1:9099` with a demo web config for project `crag-to-all`. Accounts stay in gitignored `emulator-data` on this machine. The emulator does not send mail. Read the reset and verification messages in the emulator UI at http://localhost:4000. Google and Facebook sign-in there are fake account forms.
 
@@ -61,6 +45,8 @@ The explorer shows edit controls for a superadmin, or for an owner or admin of t
 Two people can edit the same crag or sector at once. Every save sends the version it started from, so the API answers **409** when someone else saved first. The explorer then reloads the crag and puts this save's own changes over the other person's version, matching routes by id and gallery or topo photos by file, then sends the result again (`saveWithRebase`, `rebase.ts`). Changes to different routes, or to different fields of one route, both stay, and so do routes both people added. If both changed the same field of the same route, both moved routes, or one deleted a route the other changed, the save stops instead. The page then shows the other person's version, the open editor keeps this draft, and the message names what they changed. A second Save puts this draft over it. Deleting a sector also sends its version: a stale delete reloads the crag and asks to delete again.
 
 The account menu opens **Audit Log** (`/admin/audit`) for a superadmin, and for an owner or admin of at least one crag. It lists saved changes from `GET /api/audit`, newest first, one page at a time with the same pager as the routes list. The API decides what each user sees: a superadmin sees every crag, an owner or admin only their own crags. Filter by crag, action, date range, or the email that made the change, or click a crag, a person, a target, or a route in a row. Routes have no API of their own, so a row names the routes its sector write added, edited, or deleted under its action, and the Action list offers **Route added**, **Route edited**, and **Route deleted** under **Edited sector**. Those match any action that changed routes, so **Route deleted** also finds a sector delete that took routes. The filters stay in the URL, so a filtered view can be shared or bookmarked. A date range uses the browser's time zone. Details opens one entry's changes, or the whole record for a create or a delete.
+
+Any signed-in user keeps a logbook of their ascents. A round checkmark marks each route: in the last column of the Routes tab, just after a route page's title, and left of each route's menu in a sector's route list. It is grey until the user logs an ascent of that route, then green. Grey opens **Log ascent**; green opens **Edit ascent** on the newest ascent of that route, with Delete and **Log another ascent**, since a route can be logged more than once, on different days: the form refuses a day that already has an ascent of that route, and so does the API. The form asks for the day (today by default, never in the future), the ascent type (Onsight, Flash, or Red point, with no onsight on a boulder: `ascentTypesFor`), tries for a red point, the grade the climber felt (the route's grade by default), up to three stars, and a comment. The explorer reads the whole `GET /api/me/ascents` once, matches ascents to routes by route id, and updates that list after each save, so the checkmark changes at once. Signed out or offline, no checkmark shows. The logbook page and a route's feed of ascents and comments are not built yet.
 
 ## SEO
 

@@ -1,19 +1,23 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildHomepageSeo, renderHeadTags } from '@crag-to-all/shared-crag';
+import { getCragApiUrl } from '../api/client';
 import SeoDynamic from '../components/layout/SeoDynamic';
 import { AppOnlineProvider } from '../context/AppOnlineContext';
 import { SAMPLE_CRAG_ID } from '../test/fixtures/cragData';
 import {
   headContent,
   insertPatchedHead,
+  jsonResponse,
   managedHeadTags,
+  requestUrl,
   setNavigatorOnLine,
 } from '../test/helpers';
-import type { Crag } from '../types';
+import { CRAG_DATA_PROTOCOL, type Crag } from '../types';
 import { getCragGalleryThumbUrl } from '../utils/storage/firebaseStorage';
 import {
+  getOfflineManifest,
   putOfflineManifest,
   type OfflineCragManifest,
 } from '../utils/offline';
@@ -116,6 +120,35 @@ describe('Homepage offline disable', () => {
       screen.getByText('Other Crag').closest('.crag-card__link'),
     ).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText(/You are offline/i)).toBeInTheDocument();
+  });
+});
+
+describe('Homepage saved packs of crags not in the list', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  it('checks only listed crags for updates, and removes an old pack of a crag not in the list', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse({ contentHash: 'abc' }));
+    const recent = Date.now() - DAY_MS;
+    const current = { protocolVersion: CRAG_DATA_PROTOCOL, lastSyncedAt: recent };
+    await putOfflineManifest(manifest({ cragId: SAMPLE_CRAG_ID, ...current }));
+    await putOfflineManifest(manifest({ cragId: 'gone-crag', ...current, lastSyncedAt: 1 }));
+    await putOfflineManifest(manifest({ cragId: 'hidden-crag', ...current }));
+
+    renderHomepage();
+
+    await waitFor(async () => {
+      expect(await getOfflineManifest('gone-crag')).toBeUndefined();
+    });
+    await waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Crag "hidden-crag" is saved for offline use but is not in the crag list'),
+      );
+    });
+    expect(await getOfflineManifest('hidden-crag')).toBeDefined();
+    const fetched = vi.mocked(fetch).mock.calls.map(([input]) => requestUrl(input));
+    expect(fetched).toContain(`${getCragApiUrl(SAMPLE_CRAG_ID)}/content-hash`);
+    expect(fetched.filter((url) => /gone-crag|hidden-crag/.test(url))).toEqual([]);
   });
 });
 

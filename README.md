@@ -73,41 +73,35 @@ Hosting is configured in [`firebase.json`](firebase.json). App Hosting for the A
 
 ## Quick start
 
-Requires **Node 24**.
+Requires **Node 24**, **Java 21+** on PATH for the Storage emulator, and MongoDB on `127.0.0.1:27017` (the Windows installer can run it as a service).
+
+After a clone, install and build once:
 
 ```bash
-npm run build-shared-crag
-cd crag-explorer
-npm ci
-npm run dev
+npm run setup
 ```
 
-`npm run dev` loads crag documents from the local API (Vite proxies `/api` to port 3010) and files from production Firebase Storage. Install MongoDB locally (default `mongodb://127.0.0.1:27017`), then start the API:
+That runs `npm ci` in `packages/shared-crag`, `packages/shared-firebase`, `crag-api`, and `crag-explorer`, and builds both shared packages. Run it again after a pull that changes dependencies.
+
+Then start everything in one terminal:
 
 ```bash
-npm run dev:api
+npm run dev-local:start
 ```
 
-In another terminal, from `crag-explorer`:
+It rebuilds the shared packages, then runs the Auth and Storage emulators, `crag-api`, and `crag-explorer` in `dev-local` mode. Each output line starts with `[emulator]`, `[api]`, or `[explorer]`.
 
-```bash
-npm run dev
-```
+| Service | URL |
+| --- | --- |
+| Explorer | http://localhost:3005 |
+| API | http://localhost:3010 |
+| Emulator UI | http://localhost:4000 |
 
-To point file URLs at the local emulators (Storage on port 9199, Authentication on port 9099):
+Ctrl-C stops all three. A second Ctrl-C quits without waiting for the emulator to save.
 
-```bash
-npm run emulator:start
-```
+Accounts created in the Auth emulator are stored in gitignored `emulator-data` with the Storage files. The emulator UI shows those users and password-reset messages.
 
-Accounts created in the Auth emulator are stored in gitignored `emulator-data` with the Storage files. The emulator UI at http://localhost:4000 shows those users and password-reset messages.
-
-In another terminal:
-
-```bash
-cd crag-explorer
-npm run dev-local
-```
+To run one piece alone, use `npm run emulator:start` from the repo root, or `npm run dev-local` in `crag-api` or `crag-explorer`. `npm run dev` in `crag-explorer` reads files from production Firebase Storage instead of the emulator, and offers no sign-in.
 
 See [`crag-api/README.md`](crag-api/README.md) and [`crag-explorer/README.md`](crag-explorer/README.md). `dev-local` signs in against the Auth emulator. Writes send that Firebase ID token as a bearer token. Reads stay anonymous. The explorer still shows edit controls for every signed-in user. The API allows an explorer-crag change when the ID token custom claim `superadmin` is boolean `true`, or when that user is an owner or admin. Extracted crags stay read-only, except their gallery photos and members, which their owners and admins manage like on an explorer crag. A production explorer build signs in against Firebase Authentication when the web config is set. Phone auth stays off, and the project must not be upgraded to Identity Platform. Set `VITE_API_BASE_URL` (no trailing slash) on production builds once the API is public. Image upload uses the Storage emulator via Admin SDK.
 

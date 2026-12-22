@@ -256,6 +256,37 @@ describe('ascent routes', () => {
     expect((await as(climber).get('/api/me/ascents')).body).toEqual({ ascents: [] });
   });
 
+  it('takes one ascent of a route a day from each climber', async () => {
+    await seedRoshka();
+    const first = await logAscent(climber, 'r1', { date: '2026-06-01', type: 'flash' });
+
+    const again = await as(climber).post('/api/routes/r1/ascents').send({ date: '2026-06-01', type: 'redpoint' });
+    expect(again.status).toBe(409);
+    expect(again.body).toEqual({ error: 'already_exists', message: 'You already logged this route on 2026-06-01.' });
+
+    const second = await logAscent(climber, 'r1', { date: '2026-06-02', type: 'redpoint' });
+    await logAscent(climber, 'b1', { date: '2026-06-01', type: 'flash' });
+    await logAscent(other, 'r1', { date: '2026-06-01', type: 'flash' });
+
+    const moved = await as(climber).put(`/api/ascents/${second.id}`).send({ date: '2026-06-01', type: 'redpoint' });
+    expect(moved.status).toBe(409);
+    expect((await storedAscent(second.id))?.date).toBe('2026-06-02');
+    const kept = await as(climber).put(`/api/ascents/${first.id}`).send({ date: '2026-06-01', type: 'redpoint', tries: 2 });
+    expect(kept.status).toBe(200);
+    expect((await as(climber).get('/api/me/ascents')).body.ascents).toHaveLength(3);
+  });
+
+  it('counts an ascent saved under the route\'s old id on the same day', async () => {
+    await seedRoshka();
+    await logAscent(climber, 'r1', { date: '2026-06-01', type: 'flash' });
+    await setRoutes('main', [route('r1-new', { name: 'Classic', type: 'Sport', externalId: 'ext-1' })]);
+
+    const again = await as(climber).post('/api/routes/r1-new/ascents').send({ date: '2026-06-01', type: 'flash' });
+
+    expect(again.status).toBe(409);
+    await logAscent(climber, 'r1-new', { date: '2026-06-02', type: 'flash' });
+  });
+
   it('lets an owner or admin of the crag, or a superadmin, delete another user\'s ascent, with an audit entry', async () => {
     await seedRoshka();
     await seedCrag('other-crag');

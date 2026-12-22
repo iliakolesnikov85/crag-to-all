@@ -34,6 +34,8 @@ const CONCURRENCY = 4;
  * a body that is still downloading is a working load.
  */
 const NETWORK_TIMEOUT_MS = 7000;
+/** A pack of a crag gone from the crag list is removed once its last sync is older than this. */
+const UNLISTED_PACK_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const LOAD_FAILED = 'Failed to load crag data';
 const FETCH_LATEST_FAILED = 'Failed to fetch latest crag data';
 const APP_UPDATE_NEEDED =
@@ -212,6 +214,13 @@ function withPackLock<T>(cragId: string, task: () => Promise<T>): Promise<T> {
     if (packWrites.get(cragId) === settled) packWrites.delete(cragId);
   });
   return result;
+}
+
+/** Call it inside `withPackLock`. */
+async function deletePack(cragId: string): Promise<void> {
+  await caches.delete(getOfflineCacheName(cragId));
+  await deleteOfflineManifest(cragId);
+  notifyOfflineCragsChanged();
 }
 
 async function syncPack(
@@ -449,10 +458,32 @@ export function syncCragOffline(
 
 /** Waits for a sync of this crag that is still running, then deletes its pack. */
 export function removeCragOffline(cragId: string): Promise<void> {
+  return withPackLock(cragId, () => deletePack(cragId));
+}
+
+/**
+ * For a saved pack of a crag that the server's crag list no longer has: the
+ * crag was deleted, or this user may no longer see it. Removes the pack once
+ * its last sync is more than 90 days before `now`, and keeps a newer one in
+ * case the crag comes back. Logs a warning either way. Waits for a sync of
+ * this crag that is still running. Resolves `true` when it removed the pack.
+ */
+export function pruneUnlistedPack(cragId: string, now: number = Date.now()): Promise<boolean> {
   return withPackLock(cragId, async () => {
-    await caches.delete(getOfflineCacheName(cragId));
-    await deleteOfflineManifest(cragId);
-    notifyOfflineCragsChanged();
+    const manifest = await getOfflineManifest(cragId);
+    if (!manifest) return false;
+    const syncedOn = new Date(manifest.lastSyncedAt).toLocaleDateString();
+    if (now - manifest.lastSyncedAt <= UNLISTED_PACK_MAX_AGE_MS) {
+      console.warn(
+        `Crag "${cragId}" is saved for offline use but is not in the crag list. Keeping its pack, last synced on ${syncedOn}.`,
+      );
+      return false;
+    }
+    await deletePack(cragId);
+    console.warn(
+      `Removed the offline pack of crag "${cragId}": the crag is not in the crag list, and the pack was last synced on ${syncedOn}.`,
+    );
+    return true;
   });
 }
 

@@ -4,6 +4,7 @@ import { routesOnTopo } from '@crag-to-all/shared-crag';
 import { uploadCragImage } from '../../api/client';
 import { useDeleteSector } from '../../api/useCragMutations';
 import { useCanEditCrag } from '../../auth/useAuthSession';
+import SendRouteButton from '../../components/ascents/SendRouteButton';
 import AddTopoModal from '../../components/editors/AddTopoModal';
 import DrawRouteModal from '../../components/editors/DrawRouteModal';
 import RouteListModal from '../../components/editors/RouteListModal';
@@ -461,9 +462,12 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
                   />
                 ) : undefined
               }
-              routeActions={
-                canEdit
-                  ? ({ name, sourceIndex, index: routeIndex, count }) => (
+              routeActions={({ name, sourceIndex, index: routeIndex, count }) => {
+                const route = sector.routes[sourceIndex];
+                return (
+                  <>
+                    {route ? <SendRouteButton size="sm" route={route} /> : null}
+                    {canEdit ? (
                       <RouteOptionsMenu
                         routeName={name}
                         index={routeIndex}
@@ -475,9 +479,10 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
                         onMoveUp={() => void handleMoveRoute(imageFile, routeIndex, -1)}
                         onMoveDown={() => void handleMoveRoute(imageFile, routeIndex, 1)}
                       />
-                    )
-                  : undefined
-              }
+                    ) : null}
+                  </>
+                );
+              }}
             />
           ))}
         </div>

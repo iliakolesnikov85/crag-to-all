@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { canEditCrag, canManageCrag, canManageMembers, canViewAudit } from '../api/permissions';
 import type { CragSource } from '../types';
+import { useOnlineStatus } from '../utils/browser/useOnlineStatus';
 import { getAuthAccount, isAuthReady, subscribeAuth, type AuthAccount } from './session';
 
 export function useAuthSession(): AuthAccount | null {
@@ -34,4 +35,11 @@ export function useCanManageMembers(cragId: string): boolean {
 export function useCanViewAudit(): boolean {
   useAuthSession();
   return canViewAudit();
+}
+
+/** A signed-in user logs ascents while online. Offline, the app shows the guide only. */
+export function useCanLogAscents(): boolean {
+  const account = useAuthSession();
+  const online = useOnlineStatus();
+  return account !== null && online;
 }

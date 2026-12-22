@@ -6,7 +6,7 @@ import type {
   Db,
   WithId,
 } from '@crag-to-all/shared-firebase';
-import { badRequest, notFound } from '../http/errors';
+import { alreadyExists, badRequest, notFound } from '../http/errors';
 import { ascentsCol, cragsCol, now } from './collections';
 import { toAscentView } from './convertors';
 import { resolveRoutes, type ReadableRoute } from './routeRefs';
@@ -58,6 +58,35 @@ function climbFields(input: AscentWrite, route: AscentRouteSnapshot): ClimbField
   };
 }
 
+/**
+ * A climber logs a route at most once a day. The route is matched by its id,
+ * or by its upstream id in the same crag, so an ascent saved under the
+ * route's old id counts too. `exceptId` is the ascent being replaced.
+ */
+async function requireFreeDay(
+  db: Db,
+  uid: string,
+  route: RouteFields,
+  date: string,
+  exceptId?: BSON.ObjectId,
+): Promise<void> {
+  const taken = await ascentsCol(db).findOne(
+    {
+      uid,
+      date,
+      ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+      $or: [
+        { routeId: route.routeId },
+        ...(route.routeExternalId !== undefined
+          ? [{ cragId: route.cragId, routeExternalId: route.routeExternalId }]
+          : []),
+      ],
+    },
+    { projection: { _id: 1 } },
+  );
+  if (taken) throw alreadyExists(`You already logged this route on ${date}.`);
+}
+
 async function cragNames(db: Db, cragIds: readonly string[]): Promise<Map<string, string>> {
   if (cragIds.length === 0) return new Map();
   const docs = await cragsCol(db)
@@ -84,11 +113,13 @@ export async function insertAscent(
   input: AscentWrite,
 ): Promise<WithId<AscentDocument>> {
   const route = liveRouteFields(found);
+  const climb = climbFields(input, route.route);
+  await requireFreeDay(db, uid, route, climb.date);
   const timestamp = now();
   const doc: AscentDocument = {
     uid,
     ...route,
-    ...climbFields(input, route.route),
+    ...climb,
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -99,7 +130,8 @@ export async function insertAscent(
 /**
  * Replaces what the climber wrote. The route stays: when it is found now, the
  * ascent takes its current id and snapshot, else it keeps the stored ones.
- * Another user's ascent is not found.
+ * Another user's ascent is not found. Moving it to a day that already has an
+ * ascent of the route is refused.
  */
 export async function replaceAscent(
   db: Db,
@@ -115,10 +147,12 @@ export async function replaceAscent(
     const cragName = (await cragNames(db, [live.cragId])).get(live.cragId) ?? existing.route.cragName;
     route = liveRouteFields({ ...live, cragName });
   }
+  const climb = climbFields(input, route.route);
+  await requireFreeDay(db, uid, route, climb.date, ascentId);
   const doc: AscentDocument = {
     uid,
     ...route,
-    ...climbFields(input, route.route),
+    ...climb,
     createdAt: existing.createdAt,
     updatedAt: now(),
   };

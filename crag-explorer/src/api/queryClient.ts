@@ -45,6 +45,8 @@ export const queryKeys = {
   cragAll: (cragId: string) => ['crag', cragId] as const,
   crag: (cragId: string, uid: string | null = null) => ['crag', cragId, uid] as const,
   cragMembers: (cragId: string) => ['crag-members', cragId] as const,
+  /** The signed-in user's logbook. */
+  myAscents: (uid: string) => ['my-ascents', uid] as const,
   /** Matches every page of the audit log, whatever the filters. */
   auditAll: ['audit'] as const,
   audit: (filters: AuditFilters, cursor: string | null, limit: number) => (

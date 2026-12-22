@@ -8,12 +8,19 @@ import { signInTestUser } from '../../test/authAccount';
 import { CragContext } from '../../context/CragContext';
 import { FilterContext, useFilterState } from '../../context/FilterContext';
 import { SAMPLE_CRAG_ID, sampleCragData } from '../../test/fixtures/cragData';
-import { withQueryClient } from '../../test/helpers';
+import { setNavigatorOnLine, withQueryClient } from '../../test/helpers';
 import type { Sector } from '../../types';
 import RoutesPage from './RoutesPage';
 
 vi.mock('../../api/client', () => ({
   patchSector: vi.fn(),
+}));
+
+vi.mock('../../api/ascents', () => ({
+  listMyAscents: vi.fn(async () => []),
+  createAscent: vi.fn(),
+  updateAscent: vi.fn(),
+  deleteAscent: vi.fn(),
 }));
 
 const cragValue = {
@@ -150,10 +157,15 @@ describe('RoutesPage options', () => {
   it('offers route and sector edits from the last column', () => {
     renderRoutes();
 
-    expect(screen.getByRole('columnheader', { name: 'Options' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
     const classic = screen.getByRole('link', { name: 'Classic' }).closest('tr');
     if (!(classic instanceof HTMLElement)) throw new Error('Missing Classic row');
     expect(classic.querySelectorAll('td')).toHaveLength(5);
+    const actions = within(classic.querySelectorAll('td')[4] as HTMLElement).getAllByRole('button');
+    expect(actions.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Log an ascent of Classic',
+      'Options for Classic',
+    ]);
     expect(screen.queryByRole('menuitem', { name: 'Edit route details' })).not.toBeInTheDocument();
 
     fireEvent.click(within(classic).getByRole('button', { name: 'Options for Classic' }));
@@ -171,12 +183,44 @@ describe('RoutesPage options', () => {
     expect(screen.queryByRole('menuitem', { name: 'Edit route details' })).not.toBeInTheDocument();
   });
 
-  it('hides row options when the crag cannot be edited', () => {
+  it('keeps only the checkmark when the crag cannot be edited', () => {
     renderRoutes(sampleCragData.sectors, readOnlyCrag);
 
-    expect(screen.queryByRole('columnheader', { name: 'Options' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log an ascent of Classic' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Options for Classic' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add sector' })).not.toBeInTheDocument();
+  });
+
+  it('shows no checkmark on an empty sector row', () => {
+    renderRoutes();
+
+    const empty = screen.getByRole('link', { name: '(no routes)' }).closest('tr');
+    if (!(empty instanceof HTMLElement)) throw new Error('Missing empty sector row');
+    expect(within(empty).queryByRole('button', { name: /ascent/ })).not.toBeInTheDocument();
+    expect(within(empty).getByRole('button', { name: 'Options for Empty Sector' })).toBeInTheDocument();
+  });
+
+  it('hides the checkmarks offline, but keeps the column, where an open ascent modal lives', () => {
+    setNavigatorOnLine(false);
+    const { unmount } = renderRoutes();
+
+    expect(screen.queryByRole('button', { name: 'Log an ascent of Classic' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Options for Classic' })).toBeInTheDocument();
+
+    unmount();
+    renderRoutes(sampleCragData.sectors, readOnlyCrag);
+
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log an ascent of Classic' })).not.toBeInTheDocument();
+  });
+
+  it('hides the column for a signed-out visitor on a read-only crag', () => {
+    setAuthAccount(null);
+    renderRoutes(sampleCragData.sectors, readOnlyCrag);
+
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Log an ascent of Classic' })).not.toBeInTheDocument();
   });
 
   it('opens the map in sector placement from Add sector', () => {

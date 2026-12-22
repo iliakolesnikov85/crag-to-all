@@ -67,7 +67,8 @@ function CragCardImage({ crag }: { crag: CardImageCrag }) {
 const Homepage: React.FC<HomepageProps> = ({ crags }) => {
   const isMobile = useIsMobileLayout();
   const online = useOnlineStatus();
-  const { downloadedIds, updateStatusMap } = useOfflineCrags();
+  const listedIds = useMemo(() => new Set(crags.map((crag) => crag.id)), [crags]);
+  const { downloadedIds, updateStatusMap } = useOfflineCrags(listedIds);
   const groups = useMemo(
     () => groupCragsByCountry(crags, window.location.hostname),
     [crags],
