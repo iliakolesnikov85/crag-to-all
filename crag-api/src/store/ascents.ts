@@ -4,6 +4,7 @@ import type {
   AscentRouteSnapshot,
   BSON,
   Db,
+  SectorDocument,
   WithId,
 } from '@crag-to-all/shared-firebase';
 import { alreadyExists, badRequest, notFound } from '../http/errors';
@@ -11,11 +12,20 @@ import { ascentsCol, cragsCol, now } from './collections';
 import { toAscentView } from './convertors';
 import { resolveRoutes, type ReadableRoute } from './routeRefs';
 
+/** The explorer's "no grade". Given as a grade opinion, it is none. */
+const UNKNOWN_GRADE = '?';
+
 /** Where an ascent's route is, and what it was at the last save. */
 type RouteFields = Pick<AscentDocument, 'cragId' | 'routeId' | 'routeExternalId' | 'route'>;
 
 /** What the climber says about the climb. */
 type ClimbFields = Pick<AscentDocument, 'date' | 'type' | 'tries' | 'gradeOpinion' | 'rating' | 'comment'>;
+
+/** Ascents of a crag that name the same route id and upstream id. */
+interface AscentCountGroup {
+  _id: { routeId: string; routeExternalId?: string };
+  count: number;
+}
 
 function liveRouteFields(found: ReadableRoute): RouteFields {
   const { route } = found;
@@ -43,16 +53,26 @@ function storedRouteFields(doc: AscentDocument): RouteFields {
   };
 }
 
-/** A grade left out is the route's grade. Fields left out are not stored, never stored as null. */
+/**
+ * The grade the climber gave, also when it is the route's grade. Undefined
+ * when they gave none, or `?`: then the ascent stores no grade.
+ */
+function givenGradeOpinion(input: AscentWrite): string | undefined {
+  const felt = input.gradeOpinion;
+  return felt && felt !== UNKNOWN_GRADE ? felt : undefined;
+}
+
+/** Fields left out are not stored, never stored as null. */
 function climbFields(input: AscentWrite, route: AscentRouteSnapshot): ClimbFields {
   if (!ascentTypesFor(route.type).includes(input.type)) {
     throw badRequest(`type: ${input.type} is not possible on a ${route.type} route`);
   }
+  const gradeOpinion = givenGradeOpinion(input);
   return {
     date: input.date,
     type: input.type,
     ...(input.tries !== undefined ? { tries: input.tries } : {}),
-    gradeOpinion: input.gradeOpinion ?? route.grade,
+    ...(gradeOpinion !== undefined ? { gradeOpinion } : {}),
     ...(input.rating !== undefined ? { rating: input.rating } : {}),
     ...(input.comment !== undefined ? { comment: input.comment } : {}),
   };
@@ -179,4 +199,42 @@ export async function deleteAscent(db: Db, ascentId: BSON.ObjectId): Promise<voi
 /** Newest day first. Ascents of one day, the latest saved first. */
 export async function listUserAscents(db: Db, uid: string): Promise<Array<WithId<AscentDocument>>> {
   return ascentsCol(db).find({ uid }).sort({ date: -1, createdAt: -1 }).toArray();
+}
+
+/**
+ * Ascents of each route of these sectors of one crag, keyed by route id. An
+ * ascent counts for the route with its route id, or, when the crag has no
+ * route with that id, for the route with its upstream id, as `resolveRoutes`
+ * finds it. A route with no ascents is left out.
+ */
+export async function routeAscentCounts(
+  db: Db,
+  cragId: string,
+  sectors: readonly SectorDocument[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const routes = sectors.flatMap((sector) => sector.routes);
+  if (routes.length === 0) return counts;
+  const ids = new Set(routes.map((route) => route.id));
+  const idByExternalId = new Map(
+    routes.flatMap((route) => (route.externalId ? [[route.externalId, route.id] as const] : [])),
+  );
+  const groups = await ascentsCol(db)
+    .aggregate<AscentCountGroup>([
+      { $match: { cragId } },
+      {
+        $group: {
+          _id: { routeId: '$routeId', routeExternalId: '$routeExternalId' },
+          count: { $sum: 1 },
+        },
+      },
+    ])
+    .toArray();
+  for (const { _id, count } of groups) {
+    const routeId = ids.has(_id.routeId)
+      ? _id.routeId
+      : _id.routeExternalId !== undefined ? idByExternalId.get(_id.routeExternalId) : undefined;
+    if (routeId !== undefined) counts.set(routeId, (counts.get(routeId) ?? 0) + count);
+  }
+  return counts;
 }

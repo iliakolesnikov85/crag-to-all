@@ -52,7 +52,7 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
     readCaller,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
-      const crag = await getAssembledCrag(db, cragId, req.caller ?? null);
+      const crag = await getAssembledCrag(db, cragId, req.caller ?? null, { ascentCounts: true });
       res.json({ ...crag, contentHash: cragContentHash(crag) });
     }),
   );

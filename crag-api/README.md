@@ -118,8 +118,8 @@ For each explorer crag, it builds `crags/<id>/<id>-guide.pdf`, the guide behind 
 | --- | --- | --- | --- |
 | GET | `/api/crags` | anonymous | Catalog (`{ id, cragId, cragName, source }[]`) |
 | POST | `/api/crags` | bearer | Superadmin only. Create empty `explorer` crag (`{ name, cragId? }`). No owner row. |
-| GET | `/api/crags/:cragId` | anonymous | Assembled `CragData` plus `version` and `contentHash` |
-| GET | `/api/crags/:cragId/content-hash` | anonymous | `{ contentHash }` only, with the same visibility as the crag. The explorer compares it with a saved offline pack. The hash ignores `version` and `updatedAt` (crag and sectors). It covers `opentopoTilePack`, so a new or rebuilt tile pack also marks the saved pack outdated |
+| GET | `/api/crags/:cragId` | anonymous | Assembled `CragData` plus `version` and `contentHash`. Every route has `ascentCount`, the ascents of every climber, 0 included, counted on each read and never stored |
+| GET | `/api/crags/:cragId/content-hash` | anonymous | `{ contentHash }` only, with the same visibility as the crag. The explorer compares it with a saved offline pack. The hash ignores `version` and `updatedAt` (crag and sectors), and each route's `ascentCount`, so a new ascent does not mark saved packs outdated and a saved pack keeps the counts of its download. It covers `opentopoTilePack`, so a new or rebuilt tile pack also marks the saved pack outdated |
 | PATCH | `/api/crags/:cragId` | bearer | Crag-level fields (`description`, `trails`, `markers`, `images`); body must include `version`; stale version → **409**. Extracted crag: `images` only; any other field → **403** `read_only` |
 | GET | `/api/me/memberships` | bearer | Caller's rows, loaded at sign-in: `{ memberships: [{ cragId, role }] }` |
 | GET | `/api/crags/:cragId/members` | bearer | Owner, admin, or superadmin. `{ userId, role }[]`. Explorer and extracted crags alike |
@@ -137,8 +137,9 @@ For each explorer crag, it builds `crags/<id>/<id>-guide.pdf`, the guide behind 
 | GET | `/api/me/ascents` | bearer | Any signed-in user. Every ascent of the caller, newest day first: `{ ascents }` (`MyAscents` in shared-crag). No paging. Each ascent carries its route as it is now, with `topoImageFile`, the first topo the route is drawn on, when it has one; see [Logbook and route comments](#logbook-and-route-comments) |
 | POST | `/api/routes/:routeId/ascents` | bearer | Any signed-in user. `{ date, type, tries?, gradeOpinion?, rating?, comment? }` (`AscentWrite`). **201** `AscentView`. A missing route, or one of a hidden crag the caller cannot read, is **404**. A second ascent of the route on the same day is **409** `already_exists` |
 | PUT | `/api/ascents/:ascentId` | bearer | The caller's own ascent only; another user's is **404**. Same body; replaces every field the climber wrote. The route stays. Moving it to a day with another ascent of the route is **409** `already_exists` |
-| DELETE | `/api/ascents/:ascentId` | bearer | The caller's own ascent, or, for a superadmin or an owner or admin of the ascent's crag, anyone's, such as spam. Anyone else gets **404**, as for a missing ascent, so a logbook stays private. A delete by someone other than the climber writes an `ascent.delete` audit entry. **204** |
+| DELETE | `/api/ascents/:ascentId` | bearer | The caller's own ascent, or, for a superadmin or an owner or admin of the ascent's crag, anyone's, such as spam. Anyone else gets **404**, as for a missing ascent. A delete by someone other than the climber writes an `ascent.delete` audit entry. **204** |
 | GET | `/api/routes/:routeId/comments` | anonymous | The route's comments, newest first: `{ comments }` (`RouteCommentList`), each with `author: { uid, name }` and never an email. The name comes from `user_profiles`; see [User profiles](#user-profiles). Same visibility as the crag |
+| GET | `/api/routes/:routeId/feed` | anonymous | The route's comments and every climber's ascents in one list (`RouteFeedPage`): `{ items, nextCursor }`, each item `kind: comment` (a `RouteCommentView`) or `kind: ascent` (the climb without the route), with `author: { uid, name }`. Query: `filter` `comments` (default: comments, and ascents with a comment or a `gradeOpinion`) or `all` (every ascent too), `limit` 1 to 50 (default 20), and `cursor`, the `nextCursor` of the previous page; null on the last page. Newest day first: an ascent's day is the day of the climb, a comment's the UTC day it was written; within a day, the latest saved first. Same visibility as the crag. Any other parameter is **400** |
 | POST | `/api/routes/:routeId/comments` | bearer | Any signed-in user. `{ comment }`, plain text, 1 to 2000 characters after trimming. **201** `RouteCommentView` |
 | PUT | `/api/comments/:commentId` | bearer | The author only (**403** for anyone else). `{ comment }` |
 | DELETE | `/api/comments/:commentId` | bearer | The author, a superadmin, or an owner or admin of the comment's crag. Anyone else gets **403**. A delete by someone other than the author writes a `comment.delete` audit entry. **204** |
@@ -157,7 +158,7 @@ An ascent (`ascents`) is one user's entry in their logbook: the route, the day (
 
 - `type`: `onsight`, `flash`, or `redpoint`. A boulder (`type: Boulder`) cannot be onsighted (**400**); a route without a type allows all three (`ascentTypesFor` in shared-crag).
 - `tries`: a redpoint only, a whole number from 2. An onsight or a flash is the first try.
-- `gradeOpinion`: the grade the climber felt, up to 32 characters. Left out, it is the route's grade at the time.
+- `gradeOpinion`: the grade the climber felt, up to 32 characters, which may be the route's grade. Left out, or `?` (the explorer's "no grade"), the climber gave none: the ascent stores none and its views leave the field out.
 - `rating`: whole stars from 0 to 3, as on a route. `comment`: up to 2000 characters.
 - `date` is a real day from 1900-01-01 to tomorrow in UTC, since east of Greenwich today can already be tomorrow there.
 - A climber logs a route at most once a day. Another ascent of the same route on that day, by route id or by upstream id in the same crag, makes a `POST`, or a `PUT` that moves an ascent to that day, **409** `already_exists`. Other days, other routes, and other climbers are not limited. The API checks this before writing and keeps no unique index, so two requests at the same moment could still both pass.
@@ -167,11 +168,13 @@ Ascents and route comments store the route's `routeId`, its `cragId`, and, when 
 
 An ascent also keeps a snapshot of its route at its last save: name, grade, type, sector name, and crag name. When the route is gone and no route of its crag has its upstream id, the logbook shows the snapshot with `route.id` and `route.sectorId` null and no `topoImageFile`. A route comment keeps no snapshot: it is listed under its route only.
 
+A route's ascents are public: anyone who can read the route reads them, with each climber's public name, in the route's feed (`GET /api/routes/:routeId/feed`), and `GET /api/crags/:cragId` counts them per route. The logbook, `GET /api/me/ascents`, lists the caller's own ascents only, and only the climber edits an ascent.
+
 Neither is deleted with its route or crag.
 
 ## User profiles
 
-`user_profiles` holds what other users see of an account next to what it wrote: `{ _id: uid, name, createdAt, updatedAt }`. The email stays in Firebase Auth only. Comments read authors' names from it with one query, so a page of comments never calls Firebase Auth, and a comment still has its author's name while Auth is down. A user with no profile is listed with `name: null`.
+`user_profiles` holds what other users see of an account next to what it wrote: `{ _id: uid, name, createdAt, updatedAt }`. The email stays in Firebase Auth only. Comments and the route feed read authors' names from it with one query, so a page of them never calls Firebase Auth, and a comment still has its author's name while Auth is down. A user with no profile is listed with `name: null`.
 
 - The first comment or ascent a user writes creates their profile with the `name` claim of their ID token: the name they gave at sign-up, or their Google or Facebook name. A profile that exists is never changed this way, since a token can be up to an hour older than a name saved since.
 - `PUT /api/me/profile` changes the name. It writes Firebase Auth first and the profile second, so the two stay in step; if the profile write fails, saving again fixes both, and the explorer's Profile dialog lets the user save the same name again for that. The dialog then reloads the Firebase user and refreshes its ID token, so a profile created later from the token gets the new name. The only other name write is at sign-up: the explorer sets the name given there in Firebase Auth directly, cut to 80 characters.

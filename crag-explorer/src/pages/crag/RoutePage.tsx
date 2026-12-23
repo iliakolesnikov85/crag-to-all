@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { routesOnTopo } from '@crag-to-all/shared-crag';
 import { useCanEditCrag } from '../../auth/useAuthSession';
 import SendRouteButton from '../../components/ascents/SendRouteButton';
+import RouteFeed from '../../components/routes/RouteFeed';
 import RoutePageOptionsMenu from '../../components/routes/RoutePageOptionsMenu';
 import RouteRating from '../../components/routes/RouteRating';
 import RouteTags from '../../components/sectors/RouteTags';
@@ -10,6 +11,7 @@ import SectorProperties from '../../components/sectors/SectorProperties';
 import ZoomableTopo from '../../components/sectors/ZoomableTopo';
 import { useCrag } from '../../context/CragContext';
 import { Route, Sector } from '../../types';
+import { ascentCountLabel } from '../../utils/ascents/ascentCount';
 import { routePath, sectorPath } from '../../utils/routes/routePaths';
 import { getCragImageUrl } from '../../utils/storage/firebaseStorage';
 import useDetailsEditors from '../../utils/editors/useDetailsEditors';
@@ -98,6 +100,9 @@ const RoutePage: React.FC<RoutePageProps> = ({ sectors }) => {
           <div className="route-info-header">
             {route.grade && <div className="route-grade">Grade: {route.grade}</div>}
             <RouteRating rating={route.rating} ratingVotes={route.ratingVotes} />
+            {route.ascentCount !== undefined ? (
+              <div className="route-ascent-count">{ascentCountLabel(route.ascentCount)}</div>
+            ) : null}
           </div>
           {route.description && <div className="route-desc">{route.description}</div>}
           {typeof route.height === 'number' ? <div className="route-height">Height: {route.height} m</div> : null}
@@ -117,6 +122,7 @@ const RoutePage: React.FC<RoutePageProps> = ({ sectors }) => {
             />
           ))}
         </div>
+        <RouteFeed routeId={route.id} cragId={crag.id} />
       </div>
       {editors.dialogs}
     </div>

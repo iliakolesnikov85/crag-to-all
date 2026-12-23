@@ -13,6 +13,13 @@ vi.mock('../../api/client', () => ({
   patchSector: vi.fn(),
 }));
 
+// The feed has its own tests. Here it only has to be placed under the topos.
+vi.mock('../../components/routes/RouteFeed', () => ({
+  default: ({ routeId, cragId }: { routeId: string; cragId: string }) => (
+    <section data-testid="route-feed" data-route-id={routeId} data-crag-id={cragId} />
+  ),
+}));
+
 vi.mock('../../api/ascents', () => ({
   listMyAscents: vi.fn(async () => []),
   createAscent: vi.fn(),
@@ -119,6 +126,30 @@ describe('RoutePage lookup', () => {
     const description = screen.getByText('A steep start');
     const height = screen.getByText('Height: 12 m');
     expect(description.compareDocumentPosition(height) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the ascent count when the crag has counts, and the route\'s feed', () => {
+    const counted = (count: number | undefined) => sampleCragData.sectors.map((sector) => ({
+      ...sector,
+      routes: sector.routes.map((route) => (route.name === 'Classic' ? { ...route, ascentCount: count } : route)),
+    }));
+    const path = `/sector/${encodeURIComponent('main wall')}/classic`;
+
+    const { unmount } = renderRoute(path, counted(3));
+    expect(screen.getByText('3 ascents')).toBeInTheDocument();
+    const feed = screen.getByTestId('route-feed');
+    expect(feed).toHaveAttribute('data-route-id', sampleCragData.sectors[0].routes[0].id);
+    expect(feed).toHaveAttribute('data-crag-id', SAMPLE_CRAG_ID);
+    unmount();
+
+    renderRoute(path, counted(1));
+    expect(screen.getByText('1 ascent')).toBeInTheDocument();
+  });
+
+  it('shows no ascent count on a saved pack without counts', () => {
+    renderRoute(`/sector/${encodeURIComponent('main wall')}/classic`);
+
+    expect(screen.queryByText(/ascents?$/)).not.toBeInTheDocument();
   });
 
   it('shows not found when the sector name does not match', () => {

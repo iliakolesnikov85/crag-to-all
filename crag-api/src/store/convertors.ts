@@ -6,6 +6,7 @@ import {
   type CragData,
   type Route,
   type RouteCommentView,
+  type RouteFeedItem,
   type Sector,
 } from '@crag-to-all/shared-crag';
 import type {
@@ -17,6 +18,7 @@ import type {
   WithId,
 } from '@crag-to-all/shared-firebase';
 import type { CragResponse, SectorWriteInput } from '../types';
+import type { RouteFeedDocument } from './routeFeed';
 import type { ResolvedRoute } from './routeRefs';
 
 /** Long enough for the homepage line clamp to ellipsize, short enough for the catalog. */
@@ -46,9 +48,11 @@ function descriptionExcerpt(sections: CragDocument['description']): string | und
   return undefined;
 }
 
-function toPublicRoute(route: StoredRoute): Route {
+/** With counts, every route gets an `ascentCount`, 0 included. */
+function toPublicRoute(route: StoredRoute, ascentCounts?: ReadonlyMap<string, number>): Route {
   const { externalId: _externalId, ...rest } = route;
-  return rest;
+  if (!ascentCounts) return rest;
+  return { ...rest, ascentCount: ascentCounts.get(route.id) ?? 0 };
 }
 
 /** The route as it is now, or the ascent's snapshot of it when it is gone. */
@@ -120,7 +124,8 @@ export function toCragResponse(doc: CragDocument): CragResponse {
   };
 }
 
-export function toSector(doc: SectorDocument): Sector {
+/** `ascentCounts` by route id, from `routeAscentCounts`. Writes and audit entries leave it out. */
+export function toSector(doc: SectorDocument, ascentCounts?: ReadonlyMap<string, number>): Sector {
   return {
     id: doc._id,
     name: doc.name,
@@ -130,18 +135,22 @@ export function toSector(doc: SectorDocument): Sector {
     ...(doc.altitude !== undefined ? { altitude: doc.altitude } : {}),
     ...(doc.orientation !== undefined ? { orientation: doc.orientation } : {}),
     ...(doc.timeInSun !== undefined ? { timeInSun: doc.timeInSun } : {}),
-    routes: doc.routes.map(toPublicRoute),
+    routes: doc.routes.map((route) => toPublicRoute(route, ascentCounts)),
     images: doc.images,
     version: doc.version,
     updatedAt: doc.updatedAt.toISOString(),
   };
 }
 
-export function toCragData(crag: CragDocument, sectors: SectorDocument[]): CragData {
+export function toCragData(
+  crag: CragDocument,
+  sectors: SectorDocument[],
+  ascentCounts?: ReadonlyMap<string, number>,
+): CragData {
   return {
     protocolVersion: crag.protocolVersion,
     name: crag.name,
-    sectors: sectors.map(toSector),
+    sectors: sectors.map((sector) => toSector(sector, ascentCounts)),
     description: crag.description,
     trails: crag.trails,
     markers: crag.markers,
@@ -167,7 +176,7 @@ export function toAscentView(
     date: doc.date,
     type: doc.type,
     ...(doc.tries !== undefined ? { tries: doc.tries } : {}),
-    gradeOpinion: doc.gradeOpinion,
+    ...(doc.gradeOpinion !== undefined ? { gradeOpinion: doc.gradeOpinion } : {}),
     ...(doc.rating !== undefined ? { rating: doc.rating } : {}),
     ...(doc.comment !== undefined ? { comment: doc.comment } : {}),
     createdAt: doc.createdAt.toISOString(),
@@ -186,6 +195,30 @@ export function toRouteCommentView(
     id: doc._id.toHexString(),
     routeId,
     comment: doc.comment,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+    author: { uid: doc.uid, name: authorName },
+  };
+}
+
+/** `routeId` is the route's id now. `authorName` is the author's public name. */
+export function toRouteFeedItem(
+  doc: RouteFeedDocument,
+  routeId: string,
+  authorName: string | null,
+): RouteFeedItem {
+  if (doc.kind === 'comment') {
+    return { kind: 'comment', ...toRouteCommentView(doc, routeId, authorName) };
+  }
+  return {
+    kind: 'ascent',
+    id: doc._id.toHexString(),
+    date: doc.date,
+    type: doc.type,
+    ...(doc.tries !== undefined ? { tries: doc.tries } : {}),
+    ...(doc.gradeOpinion !== undefined ? { gradeOpinion: doc.gradeOpinion } : {}),
+    ...(doc.rating !== undefined ? { rating: doc.rating } : {}),
+    ...(doc.comment !== undefined ? { comment: doc.comment } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
     author: { uid: doc.uid, name: authorName },

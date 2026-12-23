@@ -8,6 +8,7 @@ import RouteRating from '../../components/routes/RouteRating';
 import { useCrag } from '../../context/CragContext';
 import { useFilter } from '../../context/FilterContext';
 import { Sector, Route } from '../../types';
+import { hasAscentCounts } from '../../utils/ascents/ascentCount';
 import {
   sortRouteRows,
   type RouteListRow,
@@ -36,6 +37,8 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
   const signedIn = useAuthSession() !== null;
   // Offline, the checkmarks hide but their cells stay, so an ascent modal opened from one stays open.
   const showActions = canEdit || signedIn;
+  // A pack saved before counts existed gets no empty column.
+  const showAscents = hasAscentCounts(sectors);
   const navigate = useNavigate();
   const [actionError, setActionError] = React.useState<string | null>(null);
   const editors = useDetailsEditors({
@@ -132,6 +135,14 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
               >
                 Rating {getSortIcon('rating')}
               </th>
+              {showAscents ? (
+                <th
+                  className="sortable-header ascents-header"
+                  onClick={() => handleSort('ascentCount')}
+                >
+                  Ascents {getSortIcon('ascentCount')}
+                </th>
+              ) : null}
               <th
                 className="sortable-header"
                 onClick={() => handleSort('sectorName')}
@@ -186,6 +197,11 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
                   <td className="rating-cell">
                     <RouteRating rating={route.rating} ratingVotes={route.ratingVotes} />
                   </td>
+                  {showAscents ? (
+                    <td className="ascents-cell">
+                      {isEmptySectorRow ? null : route.ascentCount ?? '-'}
+                    </td>
+                  ) : null}
                   <td>{
                     <Link className='link' to={getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}`)}>{route.sectorName}</Link>
                   }</td>

@@ -1,4 +1,4 @@
-import type { Db, SectorDocument, StoredRoute } from '@crag-to-all/shared-firebase';
+import type { Db, Filter, SectorDocument, StoredRoute } from '@crag-to-all/shared-firebase';
 import { notFound } from '../http/errors';
 import type { AuthCaller } from '../types';
 import { canReadCrag } from './access';
@@ -90,6 +90,18 @@ export async function resolveRoutes(
     if (match) resolved.set(ref.routeId, match);
   }
   return resolved;
+}
+
+/**
+ * The ascents or comments of this route. One saved under an earlier id of the
+ * route still belongs to it, matched by its upstream id in the same crag.
+ */
+export function routeRefFilter<T extends RouteRef>(found: ResolvedRoute): Filter<T> {
+  const byId = { routeId: found.route.id };
+  if (!found.route.externalId) return byId as Filter<T>;
+  return {
+    $or: [byId, { cragId: found.cragId, routeExternalId: found.route.externalId }],
+  } as Filter<T>;
 }
 
 /** The route with this id now, or null. */

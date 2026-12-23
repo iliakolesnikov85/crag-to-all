@@ -24,6 +24,7 @@ import {
 import { logWarn } from '../log/logger';
 import type { AuthCaller, CragCreateInput, CragPatchInput, CragResponse } from '../types';
 import { canReadCrag, hasWriteMembership, isPublicCrag } from './access';
+import { routeAscentCounts } from './ascents';
 import { cragsCol, membersCol, now, sectorsCol } from './collections';
 import { toCrag, toCragData, toCragResponse } from './convertors';
 import { listCallerMemberships } from './members';
@@ -175,16 +176,19 @@ export async function loadCrag(db: Db, cragId: string): Promise<CragDocument> {
   return crag;
 }
 
+/** `ascentCounts` gives every route its `ascentCount`, which costs a count of the crag's ascents. */
 export async function getAssembledCrag(
   db: Db,
   cragId: string,
   caller: AuthCaller | null,
+  options: { ascentCounts?: boolean } = {},
 ): Promise<CragData> {
   const crag = await loadCrag(db, cragId);
   if (!(await canReadCrag(db, crag, caller))) throw notFound('crag');
   const sectors = await sectorsCol(db).find({ cragId }).toArray();
   sectors.sort(compareSectorsByOrder);
-  return toCragData(crag, sectors);
+  const counts = options.ascentCounts ? await routeAscentCounts(db, cragId, sectors) : undefined;
+  return toCragData(crag, sectors, counts);
 }
 
 /**

@@ -1,14 +1,7 @@
-import type { BSON, Db, Filter, RouteCommentDocument, WithId } from '@crag-to-all/shared-firebase';
+import type { BSON, Db, RouteCommentDocument, WithId } from '@crag-to-all/shared-firebase';
 import { notFound } from '../http/errors';
 import { now, routeCommentsCol } from './collections';
-import type { ResolvedRoute } from './routeRefs';
-
-/** A comment saved under an earlier id of this route still belongs to it. */
-function routeFilter(found: ResolvedRoute): Filter<RouteCommentDocument> {
-  const byId = { routeId: found.route.id };
-  if (!found.route.externalId) return byId;
-  return { $or: [byId, { cragId: found.cragId, routeExternalId: found.route.externalId }] };
-}
+import { routeRefFilter, type ResolvedRoute } from './routeRefs';
 
 export async function insertRouteComment(
   db: Db,
@@ -65,5 +58,8 @@ export async function listRouteComments(
   db: Db,
   found: ResolvedRoute,
 ): Promise<Array<WithId<RouteCommentDocument>>> {
-  return routeCommentsCol(db).find(routeFilter(found)).sort({ createdAt: -1, _id: -1 }).toArray();
+  return routeCommentsCol(db)
+    .find(routeRefFilter<RouteCommentDocument>(found))
+    .sort({ createdAt: -1, _id: -1 })
+    .toArray();
 }

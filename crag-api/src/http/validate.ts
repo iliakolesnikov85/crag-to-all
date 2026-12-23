@@ -22,6 +22,9 @@ import {
   MAX_CRAG_IMAGES,
   PROFILE_NAME_MAX_LENGTH,
   ROUTE_COMMENT_MAX_LENGTH,
+  ROUTE_FEED_FILTERS,
+  ROUTE_FEED_PAGE_MAX,
+  ROUTE_FEED_PAGE_SIZE,
   ROUTE_TYPES,
   sanitizeDescriptionHtml,
   validateCragCountry,
@@ -39,7 +42,12 @@ import {
 } from '@crag-to-all/shared-crag';
 import { BSON } from '@crag-to-all/shared-firebase';
 import { z, ZodError } from 'zod';
-import { AUDIT_CURSOR_PATTERN, type AuditQuery } from '../store';
+import {
+  AUDIT_CURSOR_PATTERN,
+  ROUTE_FEED_CURSOR_PATTERN,
+  type AuditQuery,
+  type RouteFeedQuery,
+} from '../store';
 import type {
   CragContentPatchInput,
   CragCreateInput,
@@ -334,6 +342,13 @@ const auditQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).default(AUDIT_PAGE_DEFAULT),
 });
 
+/** Query string of `GET /api/routes/:routeId/feed`. Unknown parameters are rejected. */
+const routeFeedQuerySchema = z.strictObject({
+  filter: z.enum(ROUTE_FEED_FILTERS).default('comments'),
+  cursor: z.string().regex(ROUTE_FEED_CURSOR_PATTERN, 'is not a cursor from a previous page').optional(),
+  limit: z.coerce.number().int().min(1).max(ROUTE_FEED_PAGE_MAX).default(ROUTE_FEED_PAGE_SIZE),
+});
+
 /**
  * A calendar day, from 1900 to tomorrow in UTC: east of Greenwich the
  * climber's today can already be tomorrow there.
@@ -582,6 +597,10 @@ function parseAuditQuery(query: unknown): AuditQuery {
   return parseWith(auditQuerySchema, query);
 }
 
+function parseRouteFeedQuery(query: unknown): RouteFeedQuery {
+  return parseWith(routeFeedQuerySchema, query);
+}
+
 function parseClientErrorReport(body: unknown): ClientErrorReport {
   return parseWith(clientErrorSchema, body);
 }
@@ -619,6 +638,7 @@ export {
   parseProfileWrite,
   parseReplaceSector,
   parseRouteCommentWrite,
+  parseRouteFeedQuery,
   parseRouteId,
   parseSectorDeleteVersion,
   parseSectorPatch,

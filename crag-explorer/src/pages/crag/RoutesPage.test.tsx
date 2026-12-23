@@ -134,6 +134,32 @@ describe('RoutesPage', () => {
     const reversed = screen.getAllByRole('link').map((link) => link.textContent);
     expect(reversed.indexOf('Mystery')).toBeLessThan(reversed.indexOf('Classic'));
   });
+
+  it('shows and sorts by ascent counts, and has no Ascents column without counts', () => {
+    const counted = sampleCragData.sectors.map((sector) => ({
+      ...sector,
+      routes: sector.routes.map((route) => ({ ...route, ascentCount: route.name === 'Classic' ? 2 : 7 })),
+    }));
+    const { unmount } = renderRoutes(counted);
+
+    const routeOrder = () => screen.getAllByRole('link')
+      .map((link) => link.textContent)
+      .filter((name) => name === 'Classic' || name === 'Mystery');
+    const countOf = (name: string) => {
+      const row = screen.getByRole('link', { name }).closest('tr');
+      return row?.querySelector('.ascents-cell')?.textContent;
+    };
+    expect(countOf('Classic')).toBe('2');
+    expect(countOf('Mystery')).toBe('7');
+    fireEvent.click(screen.getByText('Ascents'));
+    expect(routeOrder()).toEqual(['Classic', 'Mystery']);
+    fireEvent.click(screen.getByText('Ascents'));
+    expect(routeOrder()).toEqual(['Mystery', 'Classic']);
+    unmount();
+
+    renderRoutes();
+    expect(screen.queryByText('Ascents')).not.toBeInTheDocument();
+  });
 });
 
 describe('RoutesPage options', () => {

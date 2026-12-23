@@ -123,7 +123,6 @@ describe('ascent routes', () => {
       date: '2026-06-01',
       type: 'redpoint',
       tries: 3,
-      gradeOpinion: '6a',
       rating: 2,
       comment: 'Great line',
       createdAt: expect.any(String),
@@ -183,6 +182,26 @@ describe('ascent routes', () => {
     expect(Object.keys(stored ?? {}).sort()).toEqual([
       '_id', 'cragId', 'createdAt', 'date', 'gradeOpinion', 'route', 'routeId', 'type', 'uid', 'updatedAt',
     ]);
+  });
+
+  it('stores a grade opinion only when the climber gave one, also the route\'s own grade', async () => {
+    await seedRoshka();
+
+    const none = await logAscent(climber, 'r1', { date: '2026-06-01', type: 'flash' });
+    const unknown = await logAscent(climber, 'b1', { date: '2026-06-01', type: 'flash', gradeOpinion: '?' });
+    const same = await logAscent(climber, 'plain', { date: '2026-06-01', type: 'flash', gradeOpinion: '5c' });
+
+    expect(none).not.toHaveProperty('gradeOpinion');
+    expect(unknown).not.toHaveProperty('gradeOpinion');
+    expect(same).toMatchObject({ gradeOpinion: '5c' });
+    expect(await storedAscent(none.id)).not.toHaveProperty('gradeOpinion');
+    expect(await storedAscent(unknown.id)).not.toHaveProperty('gradeOpinion');
+    expect(await storedAscent(same.id)).toMatchObject({ gradeOpinion: '5c' });
+
+    const replaced = await as(climber).put(`/api/ascents/${same.id}`).send({ date: '2026-06-01', type: 'flash', gradeOpinion: '?' });
+    expect(replaced.status).toBe(200);
+    expect(replaced.body).not.toHaveProperty('gradeOpinion');
+    expect(await storedAscent(same.id)).not.toHaveProperty('gradeOpinion');
   });
 
   it('never takes an onsight of a boulder, and takes tries on a redpoint only', async () => {
@@ -332,7 +351,8 @@ describe('ascent routes', () => {
     await setRoutes('main', [route('r1-new', { name: 'Classic Direct', grade: '6a+', type: 'Sport', externalId: 'ext-1' })]);
     let [listed] = (await as(climber).get('/api/me/ascents')).body.ascents;
     expect(listed.route).toMatchObject({ id: 'r1-new', name: 'Classic Direct', grade: '6a+', sectorId: 'main' });
-    expect(listed.gradeOpinion).toBe('6a');
+    // Logged with no grade of the climber's, so none shows after the regrade.
+    expect(listed).not.toHaveProperty('gradeOpinion');
 
     await setRoutes('main', []);
     await setRoutes('cave', [route('r1-cave', { name: 'Classic Direct', sectorName: 'Cave', externalId: 'ext-1' })]);

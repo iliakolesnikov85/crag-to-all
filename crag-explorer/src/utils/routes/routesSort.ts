@@ -18,7 +18,8 @@ function createEmptySectorRoute(sectorName: string): RouteListRow {
   };
 }
 
-export type SortField = 'name' | 'grade' | 'rating' | 'sectorName';
+/** A route field the routes table sorts by. A route without an `ascentCount` sinks like an empty value. */
+export type SortField = 'name' | 'grade' | 'rating' | 'ascentCount' | 'sectorName';
 
 export type SortDirection = 'asc' | 'desc';
 

@@ -4,12 +4,12 @@ import {
   type AscentType,
   type AscentView,
   type AscentWrite,
-  type RouteType,
 } from '@crag-to-all/shared-crag';
 import { FONT_GRADES } from '../editors/routeEditor';
 
 const EARLIEST_DAY = '1900-01-01';
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/** The grade picker's "no grade": the climber gives none, and the API keeps none. */
 const UNKNOWN_GRADE = '?';
 const DATE_ERROR = 'Enter the day of the ascent.';
 const EARLY_DATE_ERROR = `The day must be ${EARLIEST_DAY} or later.`;
@@ -25,7 +25,7 @@ interface AscentDraft {
   date: string;
   type: AscentType | '';
   tries: string;
-  /** Starts as the route's grade, `?` when the route has none. */
+  /** The grade the climber felt, `?` while they give none. */
   gradeOpinion: string;
   /** 0 means no rating. */
   rating: number;
@@ -48,12 +48,6 @@ interface AscentWriteRules {
   takenDays: readonly string[];
 }
 
-/** The route fields the form reads. */
-interface AscentDraftRoute {
-  grade: string;
-  type?: RouteType;
-}
-
 /** False for a day that does not exist, such as 2026-02-31. */
 function isCalendarDay(value: string): boolean {
   if (!DAY_PATTERN.test(value)) return false;
@@ -64,6 +58,12 @@ function isCalendarDay(value: string): boolean {
 /** A blank grade is unknown. */
 function gradeOrUnknown(grade: string): string {
   return grade.trim() || UNKNOWN_GRADE;
+}
+
+/** The grade to send, or undefined while the climber gives none. */
+function chosenGrade(grade: string): string | undefined {
+  const value = gradeOrUnknown(grade);
+  return value === UNKNOWN_GRADE ? undefined : value;
 }
 
 function dateError(date: string, { today, takenDays }: AscentWriteRules): string | undefined {
@@ -91,7 +91,7 @@ export const ASCENT_TYPE_LABELS: Readonly<Record<AscentType, string>> = {
 
 export const EARLIEST_ASCENT_DAY = EARLIEST_DAY;
 
-export type { AscentDraft, AscentDraftErrors, AscentDraftRoute, AscentWriteResult, AscentWriteRules };
+export type { AscentDraft, AscentDraftErrors, AscentWriteResult, AscentWriteRules };
 
 /** The local calendar day of `now`, `YYYY-MM-DD`. */
 export function localDay(now: Date): string {
@@ -100,14 +100,17 @@ export function localDay(now: Date): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-/** A new ascent starts today, as a redpoint of the route's grade. An edit starts from the ascent. */
-export function ascentDraft(ascent: AscentView | null, route: AscentDraftRoute, today: string): AscentDraft {
+/**
+ * A new ascent starts today, as a redpoint with no grade of the climber's.
+ * An edit starts from the ascent.
+ */
+export function ascentDraft(ascent: AscentView | null, today: string): AscentDraft {
   if (!ascent) {
     return {
       date: today,
       type: 'redpoint',
       tries: '',
-      gradeOpinion: gradeOrUnknown(route.grade),
+      gradeOpinion: UNKNOWN_GRADE,
       rating: 0,
       comment: '',
     };
@@ -116,7 +119,7 @@ export function ascentDraft(ascent: AscentView | null, route: AscentDraftRoute, 
     date: ascent.date,
     type: ascent.type,
     tries: ascent.tries === undefined ? '' : String(ascent.tries),
-    gradeOpinion: gradeOrUnknown(ascent.gradeOpinion),
+    gradeOpinion: gradeOrUnknown(ascent.gradeOpinion ?? ''),
     rating: ascent.rating ?? 0,
     comment: ascent.comment ?? '',
   };
@@ -131,16 +134,19 @@ export function sameAscentDraft(left: AscentDraft, right: AscentDraft): boolean 
     && left.comment === right.comment;
 }
 
-/** The grade scale, with `current` first when it is not on it. */
+/**
+ * `?`, for no grade, then the grade scale. `current` comes after `?` when
+ * it is not on the scale, so it stays to choose again.
+ */
 export function gradeOpinionChoices(current: string): string[] {
-  if (!current || OPINION_GRADES.includes(current)) return [...OPINION_GRADES];
-  return [current, ...OPINION_GRADES];
+  const offScale = current && current !== UNKNOWN_GRADE && !OPINION_GRADES.includes(current);
+  return offScale ? [UNKNOWN_GRADE, current, ...OPINION_GRADES] : [UNKNOWN_GRADE, ...OPINION_GRADES];
 }
 
 /**
- * The body to send, or what to fix first. The grade always goes, so the API
- * never puts the route's grade in its place. Tries go only with a redpoint,
- * and a blank comment and a rating of 0 are left out, so an edit clears them.
+ * The body to send, or what to fix first. Tries go only with a redpoint, and
+ * `?` for the grade, a blank comment, and a rating of 0 are left out, so an
+ * edit clears them.
  */
 export function buildAscentWrite(draft: AscentDraft, rules: AscentWriteRules): AscentWriteResult {
   const errors: AscentDraftErrors = {};
@@ -153,8 +159,10 @@ export function buildAscentWrite(draft: AscentDraft, rules: AscentWriteRules): A
   if (tries === null) errors.tries = TRIES_ERROR;
   if (!type || badDate || tries === null) return { ok: false, errors };
 
-  const write: AscentWrite = { date, type, gradeOpinion: gradeOrUnknown(draft.gradeOpinion) };
+  const write: AscentWrite = { date, type };
   if (tries !== undefined) write.tries = tries;
+  const gradeOpinion = chosenGrade(draft.gradeOpinion);
+  if (gradeOpinion) write.gradeOpinion = gradeOpinion;
   if (draft.rating > 0) write.rating = draft.rating;
   const comment = draft.comment.trim();
   if (comment) write.comment = comment;

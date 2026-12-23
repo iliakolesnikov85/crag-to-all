@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { CragData } from '@crag-to-all/shared-crag';
+import type { CragData, Route, Sector } from '@crag-to-all/shared-crag';
 
 /** `JSON.stringify` replacer that writes object keys in sorted order. */
 function sortKeys(_key: string, value: unknown): unknown {
@@ -16,9 +16,23 @@ function withoutWriteStamps<T extends { version?: number; updatedAt?: string }>(
   return rest;
 }
 
+function withoutAscentCount(route: Route): Omit<Route, 'ascentCount'> {
+  const { ascentCount: _ascentCount, ...rest } = route;
+  return rest;
+}
+
+function sectorContent(sector: Sector) {
+  return { ...withoutWriteStamps(sector), routes: sector.routes.map(withoutAscentCount) };
+}
+
 /**
  * SHA-256 of the content an offline pack shows: the assembled crag without
  * write stamps (`version`, `updatedAt`) on the crag or its sectors.
+ *
+ * Each route's `ascentCount` does not count. It changes with every ascent
+ * logged in the crag, and a saved pack keeps the count it was saved with.
+ * `GET /api/crags/:id` sends counts and `/content-hash` does not, and both
+ * must give the same hash.
  *
  * `opentopoTilePack` counts. The explorer only looks for a new tile pack when
  * the user updates a saved crag, so a new or rebuilt pack must change the hash.
@@ -30,6 +44,6 @@ function withoutWriteStamps<T extends { version?: number; updatedAt?: string }>(
  */
 export function cragContentHash(data: CragData): string {
   const { contentHash: _contentHash, sectors, ...crag } = withoutWriteStamps(data);
-  const content = { ...crag, sectors: sectors.map(withoutWriteStamps) };
+  const content = { ...crag, sectors: sectors.map(sectorContent) };
   return createHash('sha256').update(JSON.stringify(content, sortKeys)).digest('hex');
 }

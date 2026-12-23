@@ -5,6 +5,7 @@ export {
   insertAscent,
   listUserAscents,
   replaceAscent,
+  routeAscentCounts,
   toAscentViews,
 } from './ascents';
 export {
@@ -41,6 +42,13 @@ export {
   listRouteComments,
   updateRouteComment,
 } from './routeComments';
+export {
+  listRouteFeed,
+  ROUTE_FEED_CURSOR_PATTERN,
+  type RouteFeedDocument,
+  type RouteFeedQuery,
+  type StoredRouteFeedPage,
+} from './routeFeed';
 export {
   findRoute,
   requireReadableRoute,

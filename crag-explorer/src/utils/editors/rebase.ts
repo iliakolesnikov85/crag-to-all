@@ -6,6 +6,7 @@ import {
   mergeIndexedList,
   mergeKeyedList,
   mergeValue,
+  sameValue,
   type EditConflict,
   type MergeScope,
 } from './threeWayMerge';
@@ -67,6 +68,8 @@ function mergeRoute(base: Route, mine: Route, theirs: Route, scope: MergeScope):
     const conflict = { field: 'routes', subject, detail: ROUTE_FIELD_LABELS[property] ?? property };
     // crag-api copies the sector's name onto every route.
     if (property === 'sectorName') return t ?? m;
+    // Counted from ascents when the crag is read, never edited or saved.
+    if (property === 'ascentCount') return t;
     if (property === 'images') {
       return mergeRouteImages(
         (b ?? []) as RouteImage[],
@@ -80,6 +83,17 @@ function mergeRoute(base: Route, mine: Route, theirs: Route, scope: MergeScope):
   });
 }
 
+/** The route without the fields crag-api fills in on a read, which `mergeRoute` takes from them. */
+function editedRouteFields(route: Route): Partial<Route> {
+  const { sectorName: _sectorName, ascentCount: _ascentCount, ...edited } = route;
+  return edited;
+}
+
+/** No edit of the route: a new ascent count or sector name alone is none. */
+function sameRouteEdit(route: Route, baseRoute: Route): boolean {
+  return sameValue(editedRouteFields(route), editedRouteFields(baseRoute));
+}
+
 function mergeRoutes(
   base: readonly Route[],
   mine: readonly Route[],
@@ -90,6 +104,7 @@ function mergeRoutes(
     scope,
     keyOf: (route) => route.id,
     mergeItem: (b, m, t) => mergeRoute(b, m, t, scope),
+    sameItem: sameRouteEdit,
     // "deleted" when they deleted it. When I did, they changed it, which the conflict already says.
     removedConflict: (route, removedByMine) => ({
       field: 'routes',

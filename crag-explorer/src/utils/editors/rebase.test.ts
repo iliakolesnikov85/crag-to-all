@@ -74,6 +74,18 @@ describe('rebaseSectorPatch routes', () => {
     expect(rebaseSectorPatch(base, patch, latest, { preferMine: true })).toEqual({ ok: true, patch });
   });
 
+  it('takes their ascent count, which no edit changes, without a conflict', () => {
+    const counted = sector([{ ...alpha, ascentCount: 2 }, bravo, charlie]);
+    const latest = sector([{ ...alpha, ascentCount: 3 }, bravo, charlie], { version: 2 });
+    // An editor that drops the count, and one that keeps the count it was opened with.
+    for (const mine of [{ ...alpha, grade: '6b' }, { ...alpha, grade: '6b', ascentCount: 2 }]) {
+      expect(rebaseSectorPatch(counted, { routes: [mine, bravo, charlie] }, latest)).toEqual({
+        ok: true,
+        patch: { routes: [{ ...alpha, grade: '6b', ascentCount: 3 }, bravo, charlie] },
+      });
+    }
+  });
+
   it('reports a route that one side deleted and the other changed', () => {
     const theyDeleted = sector([bravo, charlie], { version: 2 });
     const theyChanged = sector([{ ...alpha, grade: '7a' }, bravo, charlie], { version: 2 });
@@ -83,6 +95,22 @@ describe('rebaseSectorPatch routes', () => {
     expect(rebaseSectorPatch(base, { routes: [bravo, charlie] }, theyChanged))
       .toEqual({ ok: false, conflicts: [{ field: 'routes', subject: 'the route "alpha"' }] });
     expect(rebaseSectorPatch(base, { routes: [bravo, charlie] }, theyChanged, { preferMine: true }))
+      .toEqual({ ok: true, patch: { routes: [bravo, charlie] } });
+  });
+
+  it('drops a deleted route that the other side changed only in what crag-api fills in', () => {
+    const counted = sector([{ ...alpha, ascentCount: 2 }, bravo, charlie]);
+    const recounted = sector([{ ...alpha, ascentCount: 3 }, bravo, charlie], { version: 2 });
+    const renamedRoutes = [{ ...alpha, ascentCount: 2 }, bravo, charlie]
+      .map((item) => ({ ...item, sectorName: 'North Wall' }));
+    const renamed = sector(renamedRoutes, { name: 'North Wall', version: 2 });
+    const theyDeleted = sector([bravo, charlie], { version: 2 });
+
+    expect(rebaseSectorPatch(counted, { routes: [bravo, charlie] }, recounted))
+      .toEqual({ ok: true, patch: { routes: [bravo, charlie] } });
+    expect(rebaseSectorPatch(counted, { routes: [bravo, charlie] }, renamed))
+      .toEqual({ ok: true, patch: { routes: renamedRoutes.slice(1) } });
+    expect(rebaseSectorPatch(counted, { routes: [{ ...alpha, ascentCount: 3 }, bravo, charlie] }, theyDeleted))
       .toEqual({ ok: true, patch: { routes: [bravo, charlie] } });
   });
 

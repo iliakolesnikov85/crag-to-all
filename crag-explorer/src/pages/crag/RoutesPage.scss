@@ -63,7 +63,9 @@
   }
 
   .rating-header,
-  .rating-cell {
+  .rating-cell,
+  .ascents-header,
+  .ascents-cell {
     width: 1%;
     white-space: nowrap;
     text-align: center;
@@ -142,7 +144,9 @@
     }
 
     .rating-header,
-    .rating-cell {
+    .rating-cell,
+    .ascents-header,
+    .ascents-cell {
       display: none;
     }
 

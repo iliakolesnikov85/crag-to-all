@@ -70,6 +70,12 @@ describe('cragContentHash', () => {
     expect(cragContentHash(restamped)).toBe(cragContentHash(sampleCrag()));
   });
 
+  it('ignores route ascent counts', () => {
+    const counted = sampleCrag();
+    counted.sectors[0].routes[0].ascentCount = 12;
+    expect(cragContentHash(counted)).toBe(cragContentHash(sampleCrag()));
+  });
+
   it('ignores an incoming content hash', () => {
     const changed = sampleCrag();
     changed.contentHash = 'stale';

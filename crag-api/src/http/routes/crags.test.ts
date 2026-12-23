@@ -1,5 +1,5 @@
 import { CRAG_DATA_PROTOCOL } from '@crag-to-all/shared-crag';
-import type { Db } from '@crag-to-all/shared-firebase';
+import type { Db, SectorDocument } from '@crag-to-all/shared-firebase';
 import type { Express } from 'express';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -412,6 +412,54 @@ describe('crag routes', () => {
       .send({ version: 3, description: [{ subheader: 'Access', paragraphs: ['Walk in.'] }] });
     expect(described.status).toBe(200);
     expect(await readHash()).not.toBe(afterRename);
+  });
+
+  it('counts each route\'s ascents on GET, by route id or upstream id, outside the content hash', async () => {
+    await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+    const created = await write()
+      .post('/api/crags/roshka/sectors')
+      .send({
+        name: 'Main Wall',
+        geo: { lat: 42.5, lon: 45.2 },
+        routes: [{ name: 'Classic', grade: '6a' }, { name: 'Quiet', grade: '6b' }],
+      });
+    expect(created.status).toBe(201);
+    const sectorId = created.body.id as string;
+    const classicId = created.body.routes[0].id as string;
+
+    const fresh = await write().get('/api/crags/roshka');
+    const routes = fresh.body.sectors[0].routes as Array<{ ascentCount?: number }>;
+    expect(routes.map((item) => item.ascentCount)).toEqual([0, 0]);
+
+    // A count sent back with a write is not stored.
+    const resaved = await write()
+      .patch(`/api/crags/roshka/sectors/${sectorId}`)
+      .send({ version: 1, routes: routes.map((item) => ({ ...item, ascentCount: 5 })) });
+    expect(resaved.status).toBe(200);
+    expect(resaved.body.routes[0].ascentCount).toBeUndefined();
+    const stored = await db.collection<SectorDocument>('sectors').findOne({ _id: sectorId });
+    expect(JSON.stringify(stored?.routes)).not.toContain('ascentCount');
+    const hashBefore = (await write().get('/api/crags/roshka')).body.contentHash as string;
+
+    const logged = await write().post(`/api/routes/${classicId}/ascents`).send({ date: '2026-12-01', type: 'flash' });
+    expect(logged.status).toBe(201);
+    await db.collection('sectors').updateOne(
+      { 'routes.id': classicId },
+      { $set: { 'routes.$.externalId': 'ext-1' } },
+    );
+    const snapshot = { name: 'Classic', grade: '6a', sectorName: 'Main Wall', cragName: 'Roshka' };
+    const at = new Date('2026-12-02T00:00:00.000Z');
+    await db.collection('ascents').insertMany([
+      // Saved under the route's id before the extract gave it a new one.
+      { uid: 'a', cragId: 'roshka', routeId: 'old-id', routeExternalId: 'ext-1', route: snapshot, date: '2026-11-01', type: 'flash', gradeOpinion: '6a', createdAt: at, updatedAt: at },
+      // Another crag's route with the same upstream id.
+      { uid: 'b', cragId: 'elsewhere', routeId: 'gone', routeExternalId: 'ext-1', route: snapshot, date: '2026-11-01', type: 'flash', gradeOpinion: '6a', createdAt: at, updatedAt: at },
+    ]);
+
+    const counted = await write().get('/api/crags/roshka');
+    expect(counted.body.sectors[0].routes.map((item: { ascentCount?: number }) => item.ascentCount)).toEqual([2, 0]);
+    expect(counted.body.contentHash).toBe(hashBefore);
+    expect((await write().get('/api/crags/roshka/content-hash')).body).toEqual({ contentHash: hashBefore });
   });
 
   it('hides the content hash of a hidden crag like the crag itself', async () => {

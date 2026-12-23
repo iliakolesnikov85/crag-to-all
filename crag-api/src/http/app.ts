@@ -13,6 +13,7 @@ import { imageRoutes } from './routes/images';
 import { memberRoutes } from './routes/members';
 import { profileRoutes } from './routes/profile';
 import { routeCommentRoutes } from './routes/routeComments';
+import { routeFeedRoutes } from './routes/routeFeed';
 import { sectorRoutes } from './routes/sectors';
 
 export interface AppOptions {
@@ -58,6 +59,7 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
   app.use(auditRoutes(db, options.auth, options.accounts));
   app.use(ascentRoutes(db, options.auth));
   app.use(routeCommentRoutes(db, options.auth));
+  app.use(routeFeedRoutes(db, options.auth));
   app.use(profileRoutes(db, options.auth, options.accounts));
 
   app.use('/api', (_req, _res, next) => {

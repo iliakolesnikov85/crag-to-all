@@ -15,7 +15,21 @@ export const ASCENT_COMMENT_MAX_LENGTH = 2000;
 
 export const ROUTE_COMMENT_MAX_LENGTH = 2000;
 
+/**
+ * What a route's feed shows. `comments`: route comments, and ascents with a
+ * comment or with a grade the climber gave.
+ * `all`: route comments and every ascent.
+ */
+export const ROUTE_FEED_FILTERS = ['comments', 'all'] as const;
+
+/** Feed items a page holds when the request names no `limit`. */
+export const ROUTE_FEED_PAGE_SIZE = 20;
+
+export const ROUTE_FEED_PAGE_MAX = 50;
+
 export type AscentType = (typeof ASCENT_TYPES)[number];
+
+export type RouteFeedFilter = (typeof ROUTE_FEED_FILTERS)[number];
 
 /** Body of an ascent create or replace. */
 export interface AscentWrite {
@@ -24,7 +38,10 @@ export interface AscentWrite {
   type: AscentType;
   /** Redpoint only. */
   tries?: number;
-  /** The grade the climber felt. Omitted means the route's grade. */
+  /**
+   * The grade the climber felt, which may be the route's grade. Omitted, or
+   * `?`, the climber gave none and the ascent stores none.
+   */
   gradeOpinion?: string;
   rating?: number;
   comment?: string;
@@ -56,7 +73,8 @@ export interface AscentView {
   date: string;
   type: AscentType;
   tries?: number;
-  gradeOpinion: string;
+  /** The grade the climber felt. Absent when they gave none. */
+  gradeOpinion?: string;
   rating?: number;
   comment?: string;
   createdAt: string;
@@ -87,6 +105,45 @@ export interface RouteCommentView {
 /** `GET /api/routes/:routeId/comments`: newest first. */
 export interface RouteCommentList {
   comments: RouteCommentView[];
+}
+
+/** `name` is the author's public name now, or null when there is none. */
+export interface RouteFeedAuthor {
+  uid: string;
+  name: string | null;
+}
+
+export interface RouteFeedComment extends RouteCommentView {
+  kind: 'comment';
+}
+
+/** Anyone who can read the route reads its ascents here. */
+export interface RouteFeedAscent {
+  kind: 'ascent';
+  id: string;
+  /** Calendar day of the ascent, `YYYY-MM-DD`. */
+  date: string;
+  type: AscentType;
+  tries?: number;
+  /** The grade the climber felt. Absent when they gave none. */
+  gradeOpinion?: string;
+  rating?: number;
+  comment?: string;
+  createdAt: string;
+  updatedAt: string;
+  author: RouteFeedAuthor;
+}
+
+export type RouteFeedItem = RouteFeedComment | RouteFeedAscent;
+
+/**
+ * `GET /api/routes/:routeId/feed`: newest day first, where an ascent's day is
+ * the day of the climb and a comment's the UTC day it was written. Items of
+ * one day, the latest saved first. `nextCursor` is null on the last page.
+ */
+export interface RouteFeedPage {
+  items: RouteFeedItem[];
+  nextCursor: string | null;
 }
 
 /**

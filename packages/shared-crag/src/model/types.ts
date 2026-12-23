@@ -123,6 +123,13 @@ export interface Route {
   height?: number;
   images: RouteImage[];
   videos?: Array<{ url: string; addedBy: string }>;
+  /**
+   * Ascents logged of this route by every climber. Present on
+   * `GET /api/crags/:id`, never stored, and left out of `contentHash`, so a
+   * new ascent does not mark saved offline packs outdated. A saved pack keeps
+   * the count from its download.
+   */
+  ascentCount?: number;
 }
 
 /**

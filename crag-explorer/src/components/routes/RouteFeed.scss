@@ -1,0 +1,154 @@
+.route-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid #e0e0e0;
+}
+
+.route-feed__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+
+  .choice-group {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+  }
+}
+
+.route-feed__title {
+  margin: 0;
+}
+
+.route-feed__status {
+  margin: 0;
+  color: #666;
+}
+
+.route-feed__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #c82333;
+}
+
+.route-feed__sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #444;
+}
+
+.route-feed__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route-feed__more {
+  align-self: center;
+}
+
+.route-feed-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eee;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.route-feed-entry__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 32px;
+}
+
+.route-feed-entry__author {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.route-feed-entry__date,
+.route-feed-entry__meta {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.route-feed-entry__ascent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.route-feed-entry__menu {
+  margin-left: auto;
+}
+
+.route-feed-entry__text {
+  margin: 0;
+  color: #333;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.route-feed-entry__error {
+  margin: 0;
+  color: #c82333;
+  font-size: 0.9rem;
+}
+
+.route-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.route-comment-form__label {
+  font-weight: 600;
+  color: #333;
+}
+
+.route-comment-form__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  font: inherit;
+  resize: vertical;
+
+  &:focus-visible {
+    outline: 2px solid #1976d2;
+    outline-offset: 1px;
+  }
+}
+
+.route-comment-form__error {
+  margin: 0;
+  color: #c82333;
+  font-size: 0.9rem;
+}
+
+.route-comment-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -24,8 +24,8 @@ import { parseAscentWrite, parseObjectId, parseRouteId } from '../validate';
  * ascents. A superadmin, or an owner or admin of the ascent's crag, may also
  * delete one, such as spam. An ascent is the climber's data, not the crag's,
  * so only a delete by someone else leaves an audit entry, which the crag's
- * owners and admins can read. To anyone else, another user's ascent is not
- * found, so a logbook stays private.
+ * owners and admins can read. Everyone reads a route's ascents in its feed
+ * (`routeFeedRoutes`), but here another user's ascent is not found.
  */
 export function ascentRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   const authenticate = bearerAuth(auth, false);

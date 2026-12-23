@@ -106,8 +106,13 @@ export async function ensureIndexes(db: Db): Promise<void> {
     { key: { 'subChanges.action': 1, ts: -1, _id: -1 } },
     { key: { 'subChanges.id': 1, ts: -1, _id: -1 } },
   ]);
-  // A user's logbook, newest day first.
-  await ascentsCol(db).createIndex({ uid: 1, date: -1, createdAt: -1 });
+  // A user's logbook, newest day first. A route's feed, by its id or, once the
+  // id changed, by its upstream id. The crag's ascent counts by crag id.
+  await ascentsCol(db).createIndexes([
+    { key: { uid: 1, date: -1, createdAt: -1 } },
+    { key: { routeId: 1, date: -1, createdAt: -1 } },
+    { key: { cragId: 1, routeExternalId: 1 } },
+  ]);
   // A route's comments, by its id or, once the id changed, by its upstream id.
   await routeCommentsCol(db).createIndexes([
     { key: { routeId: 1, createdAt: -1 } },

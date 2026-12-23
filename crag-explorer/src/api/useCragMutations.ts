@@ -2,6 +2,7 @@ import { cragDataProtocolStatus } from '@crag-to-all/shared-crag';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { getAuthAccount } from '../auth/session';
 import type { CragData, Sector } from '../types';
+import { hasAscentCounts, withAscentCountsFrom } from '../utils/ascents/ascentCount';
 import { hasEditIdentity, type EditableSector } from '../utils/editors/editAccess';
 import { rebaseCragPatch, rebaseSectorPatch, type CragContentBase } from '../utils/editors/rebase';
 import { ApiError, isVersionConflict } from './apiError';
@@ -99,12 +100,16 @@ function applyCragPatch(
   }));
 }
 
+/** The saved sector keeps the ascent counts on screen: the write's response has none. */
 function replaceSector(queryClient: QueryClient, cragId: string, sector: Sector): void {
   writeCragData(queryClient, cragId, (current) => {
     if (sector.id == null) return current;
+    const cragHasCounts = hasAscentCounts(current.sectors);
     return {
       ...current,
-      sectors: current.sectors.map((item) => (item.id === sector.id ? sector : item)),
+      sectors: current.sectors.map((item) => (
+        item.id === sector.id ? withAscentCountsFrom(item, sector, cragHasCounts) : item
+      )),
     };
   });
 }

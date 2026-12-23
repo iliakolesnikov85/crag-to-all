@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 describe('AscentModal new ascent', () => {
-  it('starts today as a redpoint of the route grade, with no onsight on a boulder', () => {
+  it('starts today as a redpoint with no grade, with no onsight on a boulder', () => {
     renderModal();
 
     const modal = dialog('Log ascent');
@@ -83,30 +83,39 @@ describe('AscentModal new ascent', () => {
     const types = within(modal).getByRole('group', { name: 'Ascent type' });
     expect(within(types).getAllByRole('button').map((button) => button.textContent)).toEqual(['Flash', 'Red point']);
     expect(within(types).getByRole('button', { name: 'Red point' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(modal).getByLabelText('Your grade')).toHaveValue('6B+');
+    expect(within(modal).getByLabelText('Your grade')).toHaveValue('?');
     expect(within(modal).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
   });
 
-  it('offers only grades of the scale', () => {
+  it('offers no grade first, then grades of the scale', () => {
     renderModal();
 
-    const grade = screen.getByLabelText('Your grade');
-    expect(within(grade).queryByRole('option', { name: 'Not sure' })).not.toBeInTheDocument();
-    expect(within(grade).queryByRole('option', { name: '?' })).not.toBeInTheDocument();
+    const options = within(screen.getByLabelText('Your grade')).getAllByRole('option');
+    expect(options[0]).toHaveTextContent('?');
+    expect(options.map((option) => option.textContent)).toContain('6B+');
+    expect(screen.queryByRole('option', { name: 'Not sure' })).not.toBeInTheDocument();
   });
 
-  it('starts at the unknown grade on a route with no grade, and saves it as is', async () => {
+  it('sends no grade when the climber picks none, also the route\'s grade picked and then undone', async () => {
     vi.mocked(createAscent).mockResolvedValueOnce(ascent);
-    const { onClose } = renderModal({ route: { ...boulder, grade: '?' } });
-    const unknown = screen.getByLabelText('Your grade');
-    expect(unknown).toHaveValue('?');
-    fireEvent.change(unknown, { target: { value: '6C' } });
-    expect(within(unknown).getByRole('option', { name: '?' })).toBeInTheDocument();
-    fireEvent.change(unknown, { target: { value: '?' } });
+    const { onClose } = renderModal();
+    const grade = screen.getByLabelText('Your grade');
+    fireEvent.change(grade, { target: { value: '6B+' } });
+    fireEvent.change(grade, { target: { value: '?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(createAscent).mock.calls[0]![1]).toMatchObject({ gradeOpinion: '?' });
+    expect(vi.mocked(createAscent).mock.calls[0]![1]).not.toHaveProperty('gradeOpinion');
+  });
+
+  it('sends the route\'s grade when the climber picks it', async () => {
+    vi.mocked(createAscent).mockResolvedValueOnce(ascent);
+    const { onClose } = renderModal();
+    fireEvent.change(screen.getByLabelText('Your grade'), { target: { value: '6B+' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createAscent).mock.calls[0]![1]).toMatchObject({ gradeOpinion: '6B+' });
   });
 
   it('offers an onsight on a sport route', () => {
@@ -225,10 +234,11 @@ describe('AscentModal edit', () => {
     });
   });
 
-  it('clears a rating and a comment the climber removed', async () => {
+  it('clears a grade, a rating, and a comment the climber removed', async () => {
     vi.mocked(updateAscent).mockResolvedValueOnce(ascent);
     renderModal({ ascent });
 
+    fireEvent.change(screen.getByLabelText('Your grade'), { target: { value: '?' } });
     fireEvent.click(screen.getByRole('button', { name: '2 stars' }));
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -238,7 +248,6 @@ describe('AscentModal edit', () => {
       date: '2026-11-28',
       type: 'redpoint',
       tries: 4,
-      gradeOpinion: '6C',
     });
   });
 

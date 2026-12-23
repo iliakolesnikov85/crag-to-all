@@ -48,8 +48,11 @@ export interface CragDocument {
   updatedAt: Date;
 }
 
-/** Route as stored. `externalId` is the upstream route id and is omitted from API responses. */
-export interface StoredRoute extends Route {
+/**
+ * Route as stored. `externalId` is the upstream route id and is omitted from
+ * API responses. `ascentCount` is counted from `ascents` when a crag is read.
+ */
+export interface StoredRoute extends Omit<Route, 'ascentCount'> {
   externalId?: string;
 }
 
@@ -109,7 +112,8 @@ export interface AscentDocument {
   date: string;
   type: AscentType;
   tries?: number;
-  gradeOpinion: string;
+  /** The grade the climber felt. Absent when they gave none. */
+  gradeOpinion?: string;
   rating?: number;
   comment?: string;
   createdAt: Date;

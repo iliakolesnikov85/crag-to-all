@@ -1,0 +1,22 @@
+.ascent-type-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.ascent-type-badge--onsight {
+  background: #2e7d32;
+}
+
+.ascent-type-badge--flash {
+  background: #f9a825;
+  color: #212529;
+}
+
+.ascent-type-badge--redpoint {
+  background: #e53935;
+}

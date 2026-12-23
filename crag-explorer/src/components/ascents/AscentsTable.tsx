@@ -1,7 +1,6 @@
 import { cragPagePath, type AscentRouteView, type AscentView } from '@crag-to-all/shared-crag';
 import { MdArrowDownward, MdArrowUpward, MdMoreVert } from 'react-icons/md';
 import { Link } from 'react-router';
-import { ASCENT_TYPE_LABELS } from '../../utils/ascents/ascentDraft';
 import type { AscentSort, AscentSortField } from '../../utils/ascents/ascentsSort';
 import { routePath, sectorPath } from '../../utils/routes/routePaths';
 import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
@@ -9,6 +8,7 @@ import GalleryPhoto from '../gallery/GalleryPhoto';
 import RouteRating from '../routes/RouteRating';
 import Button from '../ui/Button';
 import OptionsMenu from '../ui/OptionsMenu';
+import AscentTypeBadge from './AscentTypeBadge';
 import './AscentsTable.scss';
 
 const COLUMNS: ReadonlyArray<{ field: AscentSortField; label: string; className: string }> = [
@@ -121,9 +121,7 @@ function AscentRow({ ascent, showActions, busy, onEdit, onDelete }: AscentRowPro
       <td className="ascents-table__type">{route.type ?? '—'}</td>
       <td className="ascents-table__date">{ascent.date}</td>
       <td className="ascents-table__ascent-type">
-        <span className={`ascent-type-badge ascent-type-badge--${ascent.type}`}>
-          {ASCENT_TYPE_LABELS[ascent.type]}
-        </span>
+        <AscentTypeBadge type={ascent.type} />
       </td>
       {showActions ? (
         <td className="ascents-table__actions">

@@ -102,6 +102,11 @@ export interface KeyedListMerge<T> {
    * Gets the item in `base`, and whether this save is the side that removed it.
    */
   removedConflict: (item: T, removedByMine: boolean) => EditConflict;
+  /**
+   * Whether the side that kept an item left it as it was in `base`, so the
+   * other side's removal stands. Unset: `sameValue`.
+   */
+  sameItem?: (item: T, baseItem: T) => boolean;
   /** The conflict when both sides reordered differently. Unset: order is not reported. */
   orderConflict?: EditConflict;
   /** The conflict when the items lack unique keys, so the lists merge whole. */
@@ -172,7 +177,7 @@ export function mergeKeyedList<T>(
   theirs: readonly T[],
   options: KeyedListMerge<T>,
 ): T[] {
-  const { scope, keyOf } = options;
+  const { scope, keyOf, sameItem = sameValue } = options;
   if (![base, mine, theirs].every((items) => hasUniqueKeys(items, keyOf))) {
     return [...mergeValue(base, mine, theirs, scope, options.wholeConflict)];
   }
@@ -189,10 +194,10 @@ export function mergeKeyedList<T>(
       value = options.mergeItem(b, m, t);
     } else if (b !== undefined && m !== undefined) {
       // They removed it. Keep it only for an edit of mine that wins.
-      value = sameValue(m, b) ? undefined : resolveConflict(m, undefined, scope, options.removedConflict(b, false));
+      value = sameItem(m, b) ? undefined : resolveConflict(m, undefined, scope, options.removedConflict(b, false));
     } else if (b !== undefined && t !== undefined) {
       // I removed it. Their edit since then wins unless mine does.
-      value = sameValue(t, b) ? undefined : resolveConflict(undefined, t, scope, options.removedConflict(b, true));
+      value = sameItem(t, b) ? undefined : resolveConflict(undefined, t, scope, options.removedConflict(b, true));
     } else if (m !== undefined && t !== undefined) {
       // Both added the same new key, so it is this person's own earlier save
       // of the item: keys are random. Their copy is that save, so it is the base.

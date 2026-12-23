@@ -10,6 +10,7 @@ import {
   parseObjectId,
   parseProfileWrite,
   parseRouteCommentWrite,
+  parseRouteFeedQuery,
   parseRouteId,
   parseSectorPatch,
   parseSectorWrite,
@@ -467,5 +468,15 @@ describe('ascent and comment parsers', () => {
     }
     expect(parseRouteId(' r1 ')).toBe('r1');
     rejection(() => parseRouteId('x'.repeat(129)));
+  });
+
+  it('reads a route feed query, the comments\' first page by default', () => {
+    expect(parseRouteFeedQuery({})).toEqual({ filter: 'comments', limit: 20 });
+    const cursor = '2026-12-05_1764928800000_65a1b2c3d4e5f60718293a4b';
+    expect(parseRouteFeedQuery({ filter: 'all', cursor, limit: '50' })).toEqual({ filter: 'all', cursor, limit: 50 });
+    expect(rejection(() => parseRouteFeedQuery({ filter: 'mine' }))).toMatch(/^filter:/);
+    expect(rejection(() => parseRouteFeedQuery({ limit: '51' }))).toMatch(/^limit:/);
+    expect(rejection(() => parseRouteFeedQuery({ cursor: '1764928800000_65a1b2c3d4e5f60718293a4b' }))).toMatch(/^cursor:/);
+    expect(rejection(() => parseRouteFeedQuery({ page: '2' }))).toMatch(/page/);
   });
 });

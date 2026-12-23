@@ -208,6 +208,46 @@ describe('crag cache updates', () => {
     });
   });
 
+  it('keeps the ascent counts on screen, which a saved sector comes back without', async () => {
+    const [classic, mystery] = mainSector.routes;
+    const counted: CragData = {
+      ...loadedCrag,
+      sectors: [
+        { ...mainSector, routes: [{ ...classic, ascentCount: 4 }, { ...mystery, ascentCount: 1 }] },
+        otherSector,
+      ],
+    };
+    const saved: Sector = { ...mainSector, version: 2, routes: [{ ...classic, grade: '7a' }, mystery] };
+    vi.mocked(patchSector).mockResolvedValue(saved);
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), counted);
+
+    const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
+    await result.current.mutateAsync({ base: mainSector, patch: { routes: saved.routes } });
+
+    const routes = client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors[0].routes;
+    expect(routes?.map((route) => [route.grade, route.ascentCount])).toEqual([['7a', 4], [mystery.grade, 1]]);
+  });
+
+  it('gives 0 ascents to a route added to a sector that had none, when the crag has counts', async () => {
+    const [classic, mystery] = mainSector.routes;
+    const empty: EditableSector = { ...mainSector, routes: [] };
+    const counted: CragData = {
+      ...loadedCrag,
+      sectors: [empty, { ...otherSector, routes: [{ ...mystery, ascentCount: 2 }] }],
+    };
+    const saved: Sector = { ...empty, version: 2, routes: [classic] };
+    vi.mocked(patchSector).mockResolvedValue(saved);
+    const client = createAppQueryClient();
+    client.setQueryData(queryKeys.crag(SAMPLE_CRAG_ID), counted);
+
+    const { result } = renderMutation(client, () => usePatchSector(SAMPLE_CRAG_ID));
+    await result.current.mutateAsync({ base: empty, patch: { routes: saved.routes } });
+
+    const routes = client.getQueryData<CragData>(queryKeys.crag(SAMPLE_CRAG_ID))?.sectors[0].routes;
+    expect(routes?.map((route) => route.ascentCount)).toEqual([0]);
+  });
+
   it('appends a created sector', async () => {
     const created: Sector = {
       id: 'north',

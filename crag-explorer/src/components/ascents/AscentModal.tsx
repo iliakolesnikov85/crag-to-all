@@ -60,7 +60,7 @@ function AscentModal({ route, ascent, onClose, onLogAnother }: AscentModalProps)
   const typeErrorId = `${formId}-type-error`;
   const triesErrorId = `${formId}-tries-error`;
   const [today] = useState(() => localDay(new Date()));
-  const [initialDraft] = useState(() => ascentDraft(ascent, route, today));
+  const [initialDraft] = useState(() => ascentDraft(ascent, today));
   const [draft, setDraft] = useState<AscentDraft>(initialDraft);
   const [fieldErrors, setFieldErrors] = useState<AscentDraftErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +74,7 @@ function AscentModal({ route, ascent, onClose, onLogAnother }: AscentModalProps)
   const saving = createMutation.isPending || updateMutation.isPending;
   const busy = saving || deleteMutation.isPending;
   const allowedTypes = ascentTypesFor(route.type);
-  // From the starting grade, so a grade off the scale, or `?`, stays to choose again.
+  // From the starting grade, so a grade off the scale stays to choose again.
   const grades = gradeOpinionChoices(initialDraft.gradeOpinion);
 
   const updateDraft = (patch: Partial<AscentDraft>, ...fields: Array<keyof AscentDraftErrors>) => {

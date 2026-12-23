@@ -36,7 +36,7 @@ const ascent: AscentView = {
 };
 
 function draft(patch: Partial<AscentDraft> = {}): AscentDraft {
-  return { ...ascentDraft(null, { grade: '6B+' }, TODAY), ...patch };
+  return { ...ascentDraft(null, TODAY), ...patch };
 }
 
 describe('localDay', () => {
@@ -47,26 +47,24 @@ describe('localDay', () => {
 });
 
 describe('ascentDraft', () => {
-  it('starts a new ascent today, as a redpoint of the route grade', () => {
-    expect(ascentDraft(null, { grade: '6B+', type: 'Boulder' }, TODAY)).toEqual({
+  it('starts a new ascent today, as a redpoint with no grade of the climber\'s', () => {
+    expect(ascentDraft(null, TODAY)).toEqual({
       date: TODAY,
       type: 'redpoint',
       tries: '',
-      gradeOpinion: '6B+',
+      gradeOpinion: '?',
       rating: 0,
       comment: '',
     });
-    expect(ascentDraft(null, { grade: '?' }, TODAY).gradeOpinion).toBe('?');
-    expect(ascentDraft(null, { grade: '' }, TODAY).gradeOpinion).toBe('?');
   });
 
-  it('keeps an unknown grade of an ascent as unknown', () => {
-    expect(ascentDraft({ ...ascent, gradeOpinion: '?' }, { grade: '6B+' }, TODAY).gradeOpinion).toBe('?');
-    expect(ascentDraft({ ...ascent, gradeOpinion: '' }, { grade: '6B+' }, TODAY).gradeOpinion).toBe('?');
+  it('starts an edit of an ascent with no grade opinion at no grade', () => {
+    expect(ascentDraft({ ...ascent, gradeOpinion: undefined }, TODAY).gradeOpinion).toBe('?');
+    expect(ascentDraft({ ...ascent, gradeOpinion: '' }, TODAY).gradeOpinion).toBe('?');
   });
 
   it('starts an edit from the ascent', () => {
-    expect(ascentDraft(ascent, { grade: '6B+' }, TODAY)).toEqual({
+    expect(ascentDraft(ascent, TODAY)).toEqual({
       date: '2026-11-28',
       type: 'redpoint',
       tries: '4',
@@ -75,7 +73,7 @@ describe('ascentDraft', () => {
       comment: 'Hard top',
     });
     const bare = { ...ascent, type: 'flash' as const, tries: undefined, rating: undefined, comment: undefined };
-    expect(ascentDraft(bare, { grade: '6B+' }, TODAY)).toMatchObject({ tries: '', rating: 0, comment: '' });
+    expect(ascentDraft(bare, TODAY)).toMatchObject({ tries: '', rating: 0, comment: '' });
   });
 });
 
@@ -88,30 +86,29 @@ describe('sameAscentDraft', () => {
 });
 
 describe('gradeOpinionChoices', () => {
-  it('offers the grade scale without the unknown grade', () => {
-    const grades = gradeOpinionChoices('6B+');
-    expect(grades).toContain('6B+');
-    expect(grades).not.toContain('?');
+  it('offers no grade first, then the grade scale', () => {
+    for (const current of ['6B+', '?', '']) {
+      const grades = gradeOpinionChoices(current);
+      expect(grades[0]).toBe('?');
+      expect(grades.filter((grade) => grade === '?')).toHaveLength(1);
+      expect(grades).toContain('6B+');
+    }
   });
 
-  it('keeps a grade that is not on the scale first', () => {
-    expect(gradeOpinionChoices('V5')[0]).toBe('V5');
-    expect(gradeOpinionChoices('?')[0]).toBe('?');
+  it('keeps a grade that is not on the scale right after no grade', () => {
+    expect(gradeOpinionChoices('V5').slice(0, 2)).toEqual(['?', 'V5']);
   });
 });
 
 describe('buildAscentWrite', () => {
-  it('sends the date, type and grade, and leaves blank fields out', () => {
+  it('sends the date and type, and leaves no grade and blank fields out', () => {
     expect(buildAscentWrite(draft({ comment: '  ' }), RULES)).toEqual({
       ok: true,
-      write: { date: TODAY, type: 'redpoint', gradeOpinion: '6B+' },
+      write: { date: TODAY, type: 'redpoint' },
     });
-  });
-
-  it('sends an unknown grade as is, so the API keeps it', () => {
-    expect(buildAscentWrite(draft({ gradeOpinion: '?' }), RULES)).toMatchObject({
+    expect(buildAscentWrite(draft({ gradeOpinion: ' ' }), RULES)).toEqual({
       ok: true,
-      write: { gradeOpinion: '?' },
+      write: { date: TODAY, type: 'redpoint' },
     });
   });
 
