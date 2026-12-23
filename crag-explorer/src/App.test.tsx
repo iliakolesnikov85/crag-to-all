@@ -317,7 +317,6 @@ describe('App load', () => {
     setAuthAccount({
       uid: 'owner',
       email: 'owner@example.com',
-      emailVerified: true,
       superadmin: false,
       roles: { [SAMPLE_CRAG_ID]: 'owner' },
       getIdToken: async () => 'token',

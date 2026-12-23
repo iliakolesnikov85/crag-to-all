@@ -2,8 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isAuthEnabled } from '../../auth/config';
+import { EmailNotVerifiedError } from '../../auth/emailNotVerified';
 import {
   createAccount,
+  resendVerificationEmail,
   sendPasswordReset,
   signInWithEmail,
   signInWithFacebook,
@@ -20,10 +22,8 @@ vi.mock('../../auth/config', () => ({
 vi.mock('../../auth/firebaseAuth', () => ({
   createAccount: vi.fn(),
   readIdToken: vi.fn(),
-  refreshEmailVerified: vi.fn(),
+  resendVerificationEmail: vi.fn(),
   sendPasswordReset: vi.fn(),
-  sendVerificationEmail: vi.fn(),
-  updateDisplayName: vi.fn(),
   signInWithEmail: vi.fn(),
   signInWithFacebook: vi.fn(),
   signInWithGoogle: vi.fn(),
@@ -34,7 +34,6 @@ vi.mock('../../auth/firebaseAuth', () => ({
 const ada: AuthAccount = {
   uid: 'ada',
   email: 'ada@example.com',
-  emailVerified: true,
   superadmin: false,
   roles: null,
   getIdToken: async () => 'token',
@@ -74,7 +73,9 @@ describe('SignInButton', () => {
     vi.mocked(signInWithEmail).mockReset();
     vi.mocked(signInWithEmail).mockResolvedValue(undefined);
     vi.mocked(createAccount).mockReset();
-    vi.mocked(createAccount).mockResolvedValue(undefined);
+    vi.mocked(createAccount).mockResolvedValue(true);
+    vi.mocked(resendVerificationEmail).mockReset();
+    vi.mocked(resendVerificationEmail).mockResolvedValue(true);
     vi.mocked(signInWithGoogle).mockReset();
     vi.mocked(signInWithGoogle).mockResolvedValue(undefined);
     vi.mocked(signInWithFacebook).mockReset();
@@ -104,7 +105,6 @@ describe('SignInButton', () => {
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
     expect(screen.queryByText('ada@example.com')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Send verification email' })).not.toBeInTheDocument();
   });
 
   it('signs in with email and password', async () => {
@@ -193,12 +193,14 @@ describe('SignInButton', () => {
     error.mockRestore();
   });
 
-  it('creates an account', async () => {
+  it('creates an account, then asks the user to verify it before signing in', async () => {
     renderHeader();
     openSignIn();
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     const dialog = screen.getByRole('dialog', { name: 'Create account' });
-    expect(within(dialog).getByText('We email you a link to verify this account.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('We email you a link to verify this account. Open it, then sign in.'),
+    ).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText('Email'), {
       target: { value: 'ada@example.com' },
     });
@@ -218,6 +220,147 @@ describe('SignInButton', () => {
     await waitFor(() => {
       expect(createAccount).toHaveBeenCalledWith('ada@example.com', 'secret1', 'Ada');
     });
+    const signIn = await screen.findByRole('dialog', { name: 'Sign in' });
+    expect(within(signIn).getByRole('status')).toHaveTextContent(
+      'We sent a verification link to ada@example.com. Open it, then sign in.',
+    );
+    expect(within(signIn).getByLabelText('Email')).toHaveValue('ada@example.com');
+    expect(within(signIn).getByLabelText('Password')).toHaveValue('secret1');
+    expect(within(signIn).queryByLabelText('Confirm password')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
+  });
+
+  it('says when the new account did not get its verification email', async () => {
+    vi.mocked(createAccount).mockResolvedValue(false);
+    renderHeader();
+    openSignIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    const dialog = screen.getByRole('dialog', { name: 'Create account' });
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Password'), {
+      target: { value: 'secret1' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Confirm password'), {
+      target: { value: 'secret1' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create account' }));
+
+    const signIn = await screen.findByRole('dialog', { name: 'Sign in' });
+    expect(within(signIn).getByRole('status')).toHaveTextContent(
+      'Your account is created, but the verification email could not be sent. Sign in to send it again.',
+    );
+  });
+
+  it('refuses an unverified sign-in and sends the link again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(signInWithEmail).mockRejectedValue(new EmailNotVerifiedError('ada@example.com', false));
+    renderHeader();
+    const dialog = openSignIn();
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: ' ada@example.com ' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Password'), {
+      target: { value: 'secret1' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Verify your email first. Open the link we sent to ada@example.com.',
+    );
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send the link again' }));
+
+    expect(await within(dialog).findByRole('status')).toHaveTextContent(
+      'Verification email sent. Check your inbox and spam folder.',
+    );
+    expect(resendVerificationEmail).toHaveBeenCalledWith('ada@example.com', 'secret1');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    warn.mockRestore();
+  });
+
+  it('signs in when the account was verified before the link went out again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(signInWithEmail).mockRejectedValue(new EmailNotVerifiedError('ada@example.com', false));
+    vi.mocked(resendVerificationEmail).mockImplementation(async () => {
+      setAuthAccount(ada);
+      return false;
+    });
+    renderHeader();
+    const dialog = openSignIn();
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Password'), {
+      target: { value: 'secret1' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Send the link again' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    warn.mockRestore();
+  });
+
+  it('drops the resend offer once the email changes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(signInWithEmail).mockRejectedValue(new EmailNotVerifiedError('ada@example.com', false));
+    renderHeader();
+    const dialog = openSignIn();
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Password'), {
+      target: { value: 'secret1' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
+    expect(await within(dialog).findByRole('button', { name: 'Send the link again' })).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'bea@example.com' },
+    });
+    expect(within(dialog).queryByRole('button', { name: 'Send the link again' })).not.toBeInTheDocument();
+    warn.mockRestore();
+  });
+
+  it('tells a popup sign-in of an unverified account that a link was sent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = new EmailNotVerifiedError('ada@example.com', true);
+    vi.mocked(signInWithGoogle).mockRejectedValue(failure);
+    renderHeader();
+    const dialog = openSignIn();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue with Google' }));
+
+    expect(await within(dialog).findByRole('status')).toHaveTextContent(
+      'We sent a verification link to ada@example.com. Open it, then sign in again.',
+    );
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Send the link again' })).not.toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith('Google sign-in reached an unverified account:', failure);
+    warn.mockRestore();
+  });
+
+  it('explains too many attempts', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failure = Object.assign(new Error('slow down'), { code: 'auth/too-many-requests' });
+    vi.mocked(signInWithEmail).mockRejectedValue(failure);
+    renderHeader();
+    const dialog = openSignIn();
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Password'), {
+      target: { value: 'secret1' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Wait a few minutes and try again.',
+    );
+    error.mockRestore();
   });
 
   it('asks again when the confirmation does not match', async () => {

@@ -2,7 +2,7 @@ import type { Request, RequestHandler } from 'express';
 import type { CragDocument, Db } from '@crag-to-all/shared-firebase';
 import { currentRequestContext, logError, logWarn } from '../log/logger';
 import type { AuthCaller, IdTokenVerifier } from '../types';
-import { asyncHandler, forbidden, unauthorized } from './errors';
+import { asyncHandler, emailNotVerified, forbidden, unauthorized } from './errors';
 import { parseCragId } from './validate';
 
 /** Firebase Auth codes for a token the client must replace: expired, revoked, or of a disabled or deleted account. */
@@ -56,6 +56,8 @@ export function loadedCaller(req: Request): AuthCaller {
 /**
  * Sets `req.caller` from a bearer token.
  * When `allowAnonymous` is true, a missing Authorization header continues with no caller.
+ * A token whose email is not verified is refused with `email_not_verified`,
+ * on every route, so no role or claim counts before the user verifies.
  */
 export function bearerAuth(auth: IdTokenVerifier | undefined, allowAnonymous: boolean): RequestHandler {
   return asyncHandler(async (req, _res, next) => {
@@ -72,8 +74,9 @@ export function bearerAuth(auth: IdTokenVerifier | undefined, allowAnonymous: bo
       logError('Rejected a request because no ID token verifier is configured');
       throw unauthorized();
     }
+    let caller: AuthCaller;
     try {
-      req.caller = await auth.verifyIdToken(token);
+      caller = await auth.verifyIdToken(token);
     } catch (error) {
       // The logged error carries Firebase's code, such as `auth/id-token-expired`.
       if (isClientTokenError(error)) {
@@ -84,7 +87,11 @@ export function bearerAuth(auth: IdTokenVerifier | undefined, allowAnonymous: bo
       throw unauthorized();
     }
     const context = currentRequestContext();
-    if (context) context.uid = req.caller.uid;
+    if (context) context.uid = caller.uid;
+    if (!caller.emailVerified) {
+      throw emailNotVerified();
+    }
+    req.caller = caller;
     next();
   });
 }

@@ -1,12 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  refreshEmailVerified,
-  sendPasswordReset,
-  sendVerificationEmail,
-  signOutCurrentUser,
-} from '../../auth/firebaseAuth';
+import { sendPasswordReset, signOutCurrentUser } from '../../auth/firebaseAuth';
 import { saveDisplayName } from '../../auth/profileName';
 import { setAuthAccount, type AuthAccount } from '../../auth/session';
 import { signInTestUser } from '../../test/authAccount';
@@ -14,9 +9,7 @@ import { withQueryClient } from '../../test/helpers';
 import Header from './Header';
 
 vi.mock('../../auth/firebaseAuth', () => ({
-  refreshEmailVerified: vi.fn(),
   sendPasswordReset: vi.fn(),
-  sendVerificationEmail: vi.fn(),
   signOutCurrentUser: vi.fn(),
   startAuthListener: vi.fn(),
 }));
@@ -29,7 +22,6 @@ const visitor: AuthAccount = {
   uid: 'visitor',
   email: 'testver@test1.ru',
   displayName: 'Vera',
-  emailVerified: false,
   superadmin: false,
   roles: {},
   getIdToken: async () => 'token',
@@ -61,12 +53,8 @@ describe('HeaderOptions', () => {
   beforeEach(() => {
     vi.mocked(saveDisplayName).mockReset();
     vi.mocked(saveDisplayName).mockResolvedValue(undefined);
-    vi.mocked(sendVerificationEmail).mockReset();
-    vi.mocked(sendVerificationEmail).mockResolvedValue(undefined);
     vi.mocked(sendPasswordReset).mockReset();
     vi.mocked(sendPasswordReset).mockResolvedValue(undefined);
-    vi.mocked(refreshEmailVerified).mockReset();
-    vi.mocked(refreshEmailVerified).mockResolvedValue(undefined);
     vi.mocked(signOutCurrentUser).mockReset();
     vi.mocked(signOutCurrentUser).mockResolvedValue(undefined);
     setAuthAccount(null);
@@ -221,15 +209,12 @@ describe('HeaderOptions', () => {
     const dialog = screen.getByRole('dialog', { name: 'Profile' });
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Vera');
     expect(within(dialog).getByText('testver@test1.ru')).toBeInTheDocument();
-    expect(within(dialog).getByText('This email is not verified yet.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Send verification email' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Reset password' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Send verification email' })).toBe(
-      within(dialog).getByRole('button', { name: 'Send verification email' }),
-    );
+    // Only a verified account signs in, so Profile has nothing to verify.
+    expect(within(dialog).queryByText(/verif/i)).not.toBeInTheDocument();
   });
 
-  it('saves the name, sends verification, and sends a password reset', async () => {
+  it('saves the name and sends a password reset', async () => {
     setAuthAccount(visitor);
     renderHeader();
     const dialog = openProfile();
@@ -240,13 +225,6 @@ describe('HeaderOptions', () => {
       expect(saveDisplayName).toHaveBeenCalledWith('  Ada  ');
     });
     expect(await within(dialog).findByText('Name saved.')).toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Send verification email' }));
-    const sent = await within(dialog).findByText(
-      'Verification email sent. Check your inbox and spam folder.',
-    );
-    expect(sent).toHaveAttribute('role', 'status');
-    expect(sendVerificationEmail).toHaveBeenCalledTimes(1);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }));
     expect(await within(dialog).findByText(
@@ -307,33 +285,6 @@ describe('HeaderOptions', () => {
     expect(screen.queryByRole('dialog', { name: 'Profile' })).not.toBeInTheDocument();
   });
 
-  it('shows a verified email without the send button', () => {
-    setAuthAccount({ ...visitor, emailVerified: true });
-    renderHeader();
-    const dialog = openProfile();
-
-    expect(within(dialog).getByText('This email is verified.')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Send verification email' })).not.toBeInTheDocument();
-    expect(refreshEmailVerified).not.toHaveBeenCalled();
-  });
-
-  it('refreshes an unverified email and shows it when verification arrives', async () => {
-    setAuthAccount(visitor);
-    renderHeader();
-    const dialog = openProfile();
-
-    expect(refreshEmailVerified).toHaveBeenCalledTimes(1);
-    fireEvent(window, new Event('focus'));
-    expect(refreshEmailVerified).toHaveBeenCalledTimes(2);
-
-    setAuthAccount({ ...visitor, emailVerified: true });
-    expect(await within(dialog).findByText('This email is verified.')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Send verification email' })).not.toBeInTheDocument();
-
-    fireEvent(window, new Event('focus'));
-    expect(refreshEmailVerified).toHaveBeenCalledTimes(2);
-  });
-
   it('explains when the name cannot be saved', async () => {
     setAuthAccount(visitor);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -369,19 +320,19 @@ describe('HeaderOptions', () => {
     error.mockRestore();
   });
 
-  it('explains when the verification email is refused', async () => {
+  it('explains when too many password resets were sent', async () => {
     setAuthAccount(visitor);
     const error = vi.spyOn(console, 'error').mockImplementation(() => { });
     const failure = Object.assign(new Error('slow down'), { code: 'auth/too-many-requests' });
-    vi.mocked(sendVerificationEmail).mockRejectedValue(failure);
+    vi.mocked(sendPasswordReset).mockRejectedValue(failure);
     renderHeader();
     const dialog = openProfile();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Send verification email' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Too many emails were sent. Wait a few minutes and try again.',
     );
-    expect(error).toHaveBeenCalledWith('Failed to send the verification email:', failure);
+    expect(error).toHaveBeenCalledWith('Failed to send the password reset:', failure);
     error.mockRestore();
   });
 });

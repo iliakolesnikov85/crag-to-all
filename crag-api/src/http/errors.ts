@@ -90,6 +90,14 @@ export function forbidden(): HttpError {
   return new HttpError(403, { error: 'forbidden' });
 }
 
+/** A valid ID token of an account whose email is not verified yet. */
+export function emailNotVerified(): HttpError {
+  return new HttpError(403, {
+    error: 'email_not_verified',
+    message: 'Verify your email address to use this account',
+  });
+}
+
 export function notFound(entity: string): HttpError {
   return new HttpError(404, { error: 'not_found', message: `${entity} not found` });
 }

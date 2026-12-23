@@ -1,4 +1,4 @@
-import type { Db } from '@crag-to-all/shared-firebase';
+import type { CragDocument, Db, SectorDocument } from '@crag-to-all/shared-firebase';
 import type { Express } from 'express';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -290,6 +290,83 @@ describe('access rules', () => {
       error: 'read_only',
       message: 'An extracted crag is read-only',
     });
+  });
+
+  it('refuses every token of an unverified account, its claim and roles included', async () => {
+    await write().post('/api/crags').send({ name: 'Roshka', id: 'roshka' });
+    await db.collection<SectorDocument>('sectors').insertOne({
+      _id: 'main',
+      cragId: 'roshka',
+      name: 'Main Wall',
+      geo: null,
+      routes: [{
+        id: 'r1',
+        name: 'Classic',
+        grade: '6a',
+        sectorName: 'Main Wall',
+        description: '',
+        tags: [],
+        images: [],
+      }],
+      images: [],
+      order: 0,
+      version: 1,
+      updatedAt: new Date(),
+    });
+    await db.collection('crag_members').insertOne({ cragId: 'roshka', userId: 'unverified', role: 'owner' });
+    const unverified = appFor({
+      uid: 'unverified',
+      email: 'unverified@example.com',
+      emailVerified: false,
+      superadmin: true,
+    });
+    const auth = { Authorization: 'Bearer unverified-token' };
+
+    const attempts = [
+      () => request(unverified).post('/api/crags').set(auth).send({ name: 'Other', id: 'other' }),
+      () => request(unverified).patch('/api/crags/roshka').set(auth).send({
+        version: 1,
+        description: [{ subheader: 'Access', paragraphs: ['Walk in.'] }],
+      }),
+      () => request(unverified).get('/api/me/memberships').set(auth),
+      () => request(unverified).post('/api/routes/r1/ascents').set(auth).send({
+        date: '2026-06-01',
+        type: 'onsight',
+      }),
+      () => request(unverified).post('/api/routes/r1/comments').set(auth).send({ comment: 'Nice' }),
+      // Reads anyone may make refuse the token too, rather than read as anonymous.
+      () => request(unverified).get('/api/crags').set(auth),
+      () => request(unverified).get('/api/routes/r1/feed').set(auth),
+    ];
+    for (const attempt of attempts) {
+      const rejected = await attempt();
+      expect(rejected.status).toBe(403);
+      expect(rejected.body).toEqual({
+        error: 'email_not_verified',
+        message: 'Verify your email address to use this account',
+      });
+    }
+
+    expect(await db.collection<CragDocument>('crags').countDocuments({ _id: 'other' })).toBe(0);
+    expect((await db.collection<CragDocument>('crags').findOne({ _id: 'roshka' }))?.version).toBe(1);
+    expect(await db.collection('ascents').countDocuments()).toBe(0);
+    expect(await db.collection('route_comments').countDocuments()).toBe(0);
+    expect(await db.collection('user_profiles').countDocuments()).toBe(0);
+
+    const anonymousFeed = await request(unverified).get('/api/routes/r1/feed');
+    expect(anonymousFeed.status).toBe(200);
+
+    const verified = appFor({
+      uid: 'unverified',
+      email: 'unverified@example.com',
+      emailVerified: true,
+      superadmin: false,
+    });
+    const logged = await request(verified).post('/api/routes/r1/ascents').set(auth).send({
+      date: '2026-06-01',
+      type: 'onsight',
+    });
+    expect(logged.status).toBe(201);
   });
 
   it('rejects writes without a valid bearer token and still serves the catalog', async () => {

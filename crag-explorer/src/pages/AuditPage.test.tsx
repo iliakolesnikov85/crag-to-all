@@ -48,7 +48,6 @@ function signInOwner(roles: AuthAccount['roles']): void {
   setAuthAccount({
     uid: 'owner',
     email: 'owner@example.com',
-    emailVerified: true,
     superadmin: false,
     roles,
     getIdToken: async () => 'token',

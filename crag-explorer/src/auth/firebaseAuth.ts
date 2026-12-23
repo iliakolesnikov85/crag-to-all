@@ -18,6 +18,7 @@ import {
 } from 'firebase/auth';
 import { reportError } from '../api/errorReporter';
 import { AUTH_EMULATOR_URL, firebaseWebConfig, isAuthEnabled, isAuthEmulatorEnabled } from './config';
+import { EmailNotVerifiedError } from './emailNotVerified';
 import { readMemberships } from './memberships';
 import { getAuthAccount, isAuthReady, setAuthAccount, type AuthAccount } from './session';
 
@@ -113,7 +114,6 @@ async function toAuthAccount(user: User): Promise<AuthAccount> {
     uid: user.uid,
     email: user.email,
     displayName: visibleDisplayName(user.displayName),
-    emailVerified: user.emailVerified === true,
     superadmin,
     roles,
     getIdToken: () => user.getIdToken(),
@@ -126,7 +126,6 @@ function basicAuthAccount(user: User): AuthAccount {
     uid: user.uid,
     email: user.email,
     displayName: visibleDisplayName(user.displayName),
-    emailVerified: user.emailVerified === true,
     superadmin: false,
     roles: null,
     getIdToken: () => user.getIdToken(),
@@ -158,10 +157,43 @@ async function publishAuthAccount(user: User, generation: number): Promise<void>
   }
 }
 
+/**
+ * Signs out the account a sign-in has just reached, when its email is not
+ * verified. A failed sign-out is only logged: the session already reads this
+ * user as signed out, and no request carries its token.
+ */
+async function signOutUnverified(): Promise<void> {
+  try {
+    await signOut(getFirebaseAuth());
+  } catch (error) {
+    console.error('Failed to sign out an unverified account:', error);
+  }
+}
+
+/**
+ * A popup sign-in has no password to send a link with later, so an unverified
+ * account gets a new link here, then is signed out.
+ */
+async function requireVerifiedPopupUser(user: User): Promise<void> {
+  if (user.emailVerified) return;
+  let linkSent = false;
+  if (user.email) {
+    try {
+      await sendEmailVerification(user);
+      linkSent = true;
+    } catch (error) {
+      console.error('Failed to send the verification email:', error);
+    }
+  }
+  await signOutUnverified();
+  throw new EmailNotVerifiedError(user.email, linkSent);
+}
+
+/** The signed-in user's token. Null for an unverified account, which crag-api refuses. */
 export async function readIdToken(): Promise<string | null> {
   if (!isAuthEnabled()) return null;
   const current = getFirebaseAuth().currentUser;
-  if (!current) return null;
+  if (!current?.emailVerified) return null;
   return current.getIdToken();
 }
 
@@ -174,7 +206,10 @@ export function startAuthListener(): () => void {
     getFirebaseAuth(),
     (user) => {
       const generation = ++sessionGeneration;
-      if (!user) {
+      // An unverified account is never a session. The sign-in that reached it
+      // signs it out again, and a session saved before verification was
+      // required reads as signed out.
+      if (!user?.emailVerified) {
         setAuthAccount(null);
         return;
       }
@@ -188,28 +223,63 @@ export function startAuthListener(): () => void {
   );
 }
 
+/** Rejects with `EmailNotVerifiedError`, signed out, when the account's email is not verified. */
 export async function signInWithEmail(email: string, password: string): Promise<void> {
-  await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+  const { user } = await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+  if (user.emailVerified) return;
+  await signOutUnverified();
+  throw new EmailNotVerifiedError(user.email, false);
 }
 
+/**
+ * Signs in to send the account a new verification link, then signs out. An
+ * account verified since stays signed in, as after `signInWithEmail`.
+ * Resolves true when it sent a link.
+ */
+export async function resendVerificationEmail(email: string, password: string): Promise<boolean> {
+  const { user } = await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+  if (user.emailVerified) return false;
+  try {
+    await sendEmailVerification(user);
+  } finally {
+    await signOutUnverified();
+  }
+  return true;
+}
+
+/**
+ * Creates the account, sends its verification link, and signs out: the
+ * account signs in once its email is verified. Resolves true when the link
+ * was sent. When it was not, a sign-in offers to send it again. A name that
+ * could not be saved is only logged: the account exists, and the Profile
+ * dialog can set the name after sign-in.
+ */
 export async function createAccount(
   email: string,
   password: string,
   displayName = '',
-): Promise<void> {
-  const credential = await createUserWithEmailAndPassword(getFirebaseAuth(), email, password);
-  // The limit crag-api keeps for profile names, so the Profile dialog can save
-  // this name again as it is.
-  const name = visibleDisplayName(displayName.trim().slice(0, PROFILE_NAME_MAX_LENGTH));
-  if (name) {
-    await updateProfile(credential.user, { displayName: name });
-    publishDisplayName(credential.user.uid, name);
-  }
+): Promise<boolean> {
+  const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), email, password);
   try {
-    await sendEmailVerification(credential.user);
-  } catch (error) {
-    // The account exists. Profile can send the link again.
-    console.error('Failed to send the verification email:', error);
+    // The limit crag-api keeps for profile names, so the Profile dialog can
+    // save this name again as it is.
+    const name = visibleDisplayName(displayName.trim().slice(0, PROFILE_NAME_MAX_LENGTH));
+    if (name) {
+      try {
+        await updateProfile(user, { displayName: name });
+      } catch (error) {
+        console.error('Failed to save the new account name:', error);
+      }
+    }
+    try {
+      await sendEmailVerification(user);
+      return true;
+    } catch (error) {
+      console.error('Failed to send the verification email:', error);
+      return false;
+    }
+  } finally {
+    await signOutUnverified();
   }
 }
 
@@ -232,46 +302,22 @@ export async function applySavedDisplayName(displayName: string | null): Promise
   }
 }
 
-export async function sendVerificationEmail(): Promise<void> {
-  const current = getFirebaseAuth().currentUser;
-  if (!current) {
-    throw new Error('Sign in before sending a verification email.');
-  }
-  await sendEmailVerification(current);
-}
-
-/** Reloads the Firebase user and keeps memberships already stored on the session. */
-export async function refreshEmailVerified(): Promise<void> {
-  if (!isAuthEnabled()) return;
-  const current = getFirebaseAuth().currentUser;
-  if (!current || current.emailVerified) return;
-  try {
-    await current.reload();
-  } catch (error) {
-    console.error('Failed to refresh email verification:', error);
-    return;
-  }
-  // reload() updates this user in place. Read it again so emailVerified is not
-  // still typed as the false value from the check above.
-  const refreshed = getFirebaseAuth().currentUser;
-  if (!refreshed?.emailVerified) return;
-  const existing = getAuthAccount();
-  if (!existing || existing.uid !== refreshed.uid) return;
-  setAuthAccount({
-    ...existing,
-    email: refreshed.email,
-    emailVerified: true,
-  });
-}
-
+/** Google verifies its accounts' emails, so this rarely rejects as `signInWithFacebook` can. */
 export async function signInWithGoogle(): Promise<void> {
-  await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
+  const { user } = await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
+  await requireVerifiedPopupUser(user);
 }
 
+/**
+ * Firebase does not take a Facebook email as verified. An unverified one gets
+ * a link and rejects with `EmailNotVerifiedError`, signed out. An account
+ * with no email cannot sign in this way.
+ */
 export async function signInWithFacebook(): Promise<void> {
   const provider = new FacebookAuthProvider();
   provider.addScope('email');
-  await signInWithPopup(getFirebaseAuth(), provider);
+  const { user } = await signInWithPopup(getFirebaseAuth(), provider);
+  await requireVerifiedPopupUser(user);
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {

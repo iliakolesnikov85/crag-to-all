@@ -3,8 +3,10 @@ import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import { FaFacebook } from 'react-icons/fa';
 import { FcGoogle } from 'react-icons/fc';
 import { MdLockReset, MdLogin, MdPersonAdd } from 'react-icons/md';
+import { EmailNotVerifiedError } from '../../auth/emailNotVerified';
 import {
   createAccount,
+  resendVerificationEmail,
   sendPasswordReset,
   signInWithEmail,
   signInWithFacebook,
@@ -18,6 +20,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const POPUP_WATCH_MS = 250;
 /** Facebook app setup is not ready. Turn this on after production launch. */
 const SHOW_FACEBOOK_SIGN_IN = false;
+const RESET_SENT_MESSAGE = 'Check your email for a link to reset your password.';
+const LINK_RESENT_MESSAGE = 'Verification email sent. Check your inbox and spam folder.';
 
 type AuthMode = 'sign-in' | 'create' | 'reset';
 
@@ -124,9 +128,23 @@ function authFailureMessage(error: unknown, fallback: string): string {
       return 'A network error occurred. Check your connection and try again.';
     case 'auth/operation-not-allowed':
       return 'This sign-in method is not available.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Wait a few minutes and try again.';
     default:
       return fallback;
   }
+}
+
+function createdMessage(email: string, linkSent: boolean): string {
+  return linkSent
+    ? `We sent a verification link to ${email}. Open it, then sign in.`
+    : 'Your account is created, but the verification email could not be sent. Sign in to send it again.';
+}
+
+function unverifiedMessage(error: EmailNotVerifiedError): string {
+  if (!error.email) return 'This account has no email address to verify. Sign in another way.';
+  if (error.linkSent) return `We sent a verification link to ${error.email}. Open it, then sign in again.`;
+  return `Verify your email first. Open the link we sent to ${error.email}.`;
 }
 
 function AuthDialog({ onClose }: AuthDialogProps) {
@@ -140,7 +158,9 @@ function AuthDialog({ onClose }: AuthDialogProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [resetSent, setResetSent] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // The last email sign-in reached an unverified account: offer a new link.
+  const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
   const actionId = useRef(0);
 
@@ -164,12 +184,26 @@ function AuthDialog({ onClose }: AuthDialogProps) {
     actionId.current += 1;
     setMode(next);
     setError(null);
-    setResetSent(false);
+    setNotice(null);
+    setUnverified(false);
+  };
+
+  const clearMessages = () => {
+    setError(null);
+    setNotice(null);
+    setUnverified(false);
   };
 
   const fail = (errorValue: unknown, action: string, fallback: string) => {
     if (isDismissedSignIn(errorValue)) {
       console.warn(`${action} was closed before it finished:`, errorValue);
+      return;
+    }
+    if (errorValue instanceof EmailNotVerifiedError) {
+      console.warn(`${action} reached an unverified account:`, errorValue);
+      const message = unverifiedMessage(errorValue);
+      if (errorValue.linkSent) setNotice(message);
+      else setError(message);
       return;
     }
     console.error(`${action} failed:`, errorValue);
@@ -179,8 +213,7 @@ function AuthDialog({ onClose }: AuthDialogProps) {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    setError(null);
-    setResetSent(false);
+    clearMessages();
     const trimmedEmail = email.trim();
     if (!EMAIL_PATTERN.test(trimmedEmail)) {
       setError('Enter a valid email address.');
@@ -196,11 +229,15 @@ function AuthDialog({ onClose }: AuthDialogProps) {
     try {
       if (mode === 'reset') {
         await sendPasswordReset(trimmedEmail);
-        setResetSent(true);
+        setNotice(RESET_SENT_MESSAGE);
         return;
       }
       if (mode === 'create') {
-        await createAccount(trimmedEmail, password, displayName.trim());
+        const linkSent = await createAccount(trimmedEmail, password, displayName.trim());
+        // The new account is signed out until its email is verified.
+        setMode('sign-in');
+        setConfirmPassword('');
+        setNotice(createdMessage(trimmedEmail, linkSent));
         return;
       }
       await signInWithEmail(trimmedEmail, password);
@@ -210,8 +247,11 @@ function AuthDialog({ onClose }: AuthDialogProps) {
           'Password reset found no account. The form still asks the user to check email:',
           errorValue,
         );
-        setResetSent(true);
+        setNotice(RESET_SENT_MESSAGE);
         return;
+      }
+      if (mode === 'sign-in' && errorValue instanceof EmailNotVerifiedError) {
+        setUnverified(true);
       }
       const actionName = mode === 'reset'
         ? 'Password reset'
@@ -236,8 +276,7 @@ function AuthDialog({ onClose }: AuthDialogProps) {
   ) => {
     if (busy) return;
     const action = ++actionId.current;
-    setError(null);
-    setResetSent(false);
+    clearMessages();
     setBusy(true);
     // Closing the window only releases the buttons. This attempt stays current
     // until the user starts another one, so a later failure can still be shown.
@@ -263,6 +302,24 @@ function AuthDialog({ onClose }: AuthDialogProps) {
     }
   };
 
+  /** Signs in with the typed email and password to send a new link. A verified account just signs in. */
+  const resendLink = async () => {
+    if (busy) return;
+    const action = ++actionId.current;
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      if (await resendVerificationEmail(email.trim(), password)) {
+        setNotice(LINK_RESENT_MESSAGE);
+      }
+    } catch (errorValue) {
+      fail(errorValue, 'Verification email', 'Could not send the verification email. Try again.');
+    } finally {
+      if (actionId.current === action) setBusy(false);
+    }
+  };
+
   return (
     <Modal
       open
@@ -277,10 +334,21 @@ function AuthDialog({ onClose }: AuthDialogProps) {
             {error}
           </p>
         ) : null}
-        {resetSent ? (
+        {notice ? (
           <p className="auth-form__notice" role="status">
-            Check your email for a link to reset your password.
+            {notice}
           </p>
+        ) : null}
+        {unverified && mode === 'sign-in' ? (
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            disabled={busy}
+            onClick={() => void resendLink()}
+          >
+            Send the link again
+          </Button>
         ) : null}
         <label className="auth-form__field" htmlFor={emailId}>
           <span className="auth-form__label">Email</span>
@@ -294,7 +362,11 @@ function AuthDialog({ onClose }: AuthDialogProps) {
             spellCheck={false}
             value={email}
             disabled={busy}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              // The link goes to the account that was refused, not to a new address.
+              setUnverified(false);
+            }}
           />
         </label>
         {mode === 'create' ? (
@@ -345,7 +417,7 @@ function AuthDialog({ onClose }: AuthDialogProps) {
         ) : null}
         {mode === 'create' ? (
           <p className="auth-form__hint">
-            We email you a link to verify this account.
+            We email you a link to verify this account. Open it, then sign in.
           </p>
         ) : null}
         <Button type="submit" fullWidth disabled={busy}>

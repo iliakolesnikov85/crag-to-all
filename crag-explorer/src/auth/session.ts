@@ -1,22 +1,5 @@
 import type { CragMemberRole } from '@crag-to-all/shared-crag';
 
-export interface AuthAccount {
-  uid: string;
-  email: string | null;
-  /** Shown name. Null when the user has not set one. */
-  displayName?: string | null;
-  /** True after the user clicks the Firebase verification link, or signs in with a provider that already verified the email. */
-  emailVerified: boolean;
-  /** True only when the ID token claim `superadmin` is the boolean `true`. */
-  superadmin: boolean;
-  /**
-   * Memberships loaded at sign-in. Null for a superadmin, who may edit every explorer crag,
-   * and when that read failed.
-   */
-  roles: Readonly<Record<string, CragMemberRole>> | null;
-  getIdToken: () => Promise<string>;
-}
-
 let account: AuthAccount | null = null;
 /** False until the first sign-in answer. A refresh starts here, before Firebase restores the user. */
 let authReady = false;
@@ -30,6 +13,25 @@ function notify(): void {
       console.error('Auth session listener failed:', error);
     }
   }
+}
+
+/**
+ * The signed-in user. Its email is always verified: an account that has not
+ * verified it never becomes a session.
+ */
+export interface AuthAccount {
+  uid: string;
+  email: string | null;
+  /** Shown name. Null when the user has not set one. */
+  displayName?: string | null;
+  /** True only when the ID token claim `superadmin` is the boolean `true`. */
+  superadmin: boolean;
+  /**
+   * Memberships loaded at sign-in. Null for a superadmin, who may edit every explorer crag,
+   * and when that read failed.
+   */
+  roles: Readonly<Record<string, CragMemberRole>> | null;
+  getIdToken: () => Promise<string>;
 }
 
 export function getAuthAccount(): AuthAccount | null {
@@ -55,7 +57,6 @@ export function setAuthAccount(next: AuthAccount | null): void {
   const sameAccount = account?.uid === next?.uid
     && account?.email === next?.email
     && account?.displayName === next?.displayName
-    && account?.emailVerified === next?.emailVerified
     && account?.superadmin === next?.superadmin
     && account?.roles === next?.roles;
   if (sameAccount && authReady) return;

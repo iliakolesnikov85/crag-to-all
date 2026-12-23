@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { reportError } from '../api/errorReporter';
 import { getAuthAccount, isAuthReady, isSignedIn, setAuthAccount, setAuthPending } from './session';
+import { EmailNotVerifiedError } from './emailNotVerified';
 import {
   applySavedDisplayName,
   createAccount,
   readIdToken,
-  refreshEmailVerified,
+  resendVerificationEmail,
   sendPasswordReset,
-  sendVerificationEmail,
   signInWithEmail,
   signInWithFacebook,
   signInWithGoogle,
@@ -26,6 +26,8 @@ const firebaseMocks = vi.hoisted(() => {
   }
 
   class GoogleAuthProvider {}
+
+  const verifiedUser = { uid: 'user-1', email: 'ada@example.com', emailVerified: true };
 
   const authInstance: {
     currentUser: {
@@ -46,11 +48,15 @@ const firebaseMocks = vi.hoisted(() => {
     getApp: vi.fn(() => ({ name: '[DEFAULT]' })),
     getAuth: vi.fn(() => authInstance),
     connectAuthEmulator: vi.fn(),
-    signInWithEmailAndPassword: vi.fn(async () => ({})),
+    signInWithEmailAndPassword: vi.fn(async (_auth: unknown, _email: string, _password: string): Promise<{
+      user: { uid: string; email: string | null; emailVerified: boolean };
+    }> => ({ user: verifiedUser })),
     createUserWithEmailAndPassword: vi.fn(async () => ({ user: { uid: 'new-user' } })),
     updateProfile: vi.fn(async () => undefined),
-    signInWithPopup: vi.fn(async (_auth: unknown, _provider: object) => ({})),
-    sendEmailVerification: vi.fn(async () => undefined),
+    signInWithPopup: vi.fn(async (_auth: unknown, _provider: object): Promise<{
+      user: { uid: string; email: string | null; emailVerified: boolean };
+    }> => ({ user: verifiedUser })),
+    sendEmailVerification: vi.fn(async (_user: object) => undefined),
     sendPasswordResetEmail: vi.fn(async () => undefined),
     signOut: vi.fn(async () => undefined),
     onAuthStateChanged: vi.fn((
@@ -141,6 +147,8 @@ describe('firebaseAuth', () => {
       );
       expect(firebaseMocks.updateProfile).not.toHaveBeenCalled();
       expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledWith({ uid: 'new-user' });
+      // The new account signs in once its email is verified.
+      expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
       await createAccount('named@example.com', 'secret1', '  Ada Lovelace  ');
       expect(firebaseMocks.updateProfile).toHaveBeenCalledWith(
         { uid: 'new-user' },
@@ -171,8 +179,11 @@ describe('firebaseAuth', () => {
       expect(firebaseMocks.initializeApp).toHaveBeenCalledTimes(1);
 
       await expect(readIdToken()).resolves.toBeNull();
-      firebaseMocks.authInstance.currentUser = { getIdToken: async () => 'id-token' };
+      firebaseMocks.authInstance.currentUser = { emailVerified: true, getIdToken: async () => 'id-token' };
       await expect(readIdToken()).resolves.toBe('id-token');
+      // crag-api refuses an unverified account's token, so no request sends it.
+      firebaseMocks.authInstance.currentUser = { emailVerified: false, getIdToken: async () => 'id-token' };
+      await expect(readIdToken()).resolves.toBeNull();
 
       type FirebaseUser = {
         uid: string;
@@ -211,7 +222,6 @@ describe('firebaseAuth', () => {
       await vi.waitFor(() => {
         expect(getAuthAccount()?.superadmin).toBe(true);
       });
-      expect(getAuthAccount()?.emailVerified).toBe(true);
       expect(getAuthAccount()?.displayName).toBe('Ada');
       expect(superadminToken).toHaveBeenCalledWith(true);
       onError?.(new Error('listener down'));
@@ -219,6 +229,7 @@ describe('firebaseAuth', () => {
       observer?.({
         uid: 'user-1',
         email: 'ada@example.com',
+        emailVerified: true,
         getIdToken: async () => 'token',
         getIdTokenResult: async () => ({ claims: { superadmin: 'true' } }),
       });
@@ -232,7 +243,7 @@ describe('firebaseAuth', () => {
       observer?.({
         uid: 'user-2',
         email: 'bea@example.com',
-        emailVerified: false,
+        emailVerified: true,
         getIdToken: async () => 'token',
         getIdTokenResult: async () => {
           throw new Error('claims unavailable');
@@ -242,9 +253,20 @@ describe('firebaseAuth', () => {
         expect(getAuthAccount()?.uid).toBe('user-2');
       });
       expect(getAuthAccount()?.superadmin).toBe(false);
-      expect(getAuthAccount()?.emailVerified).toBe(false);
       expect(getAuthAccount()?.displayName).toBeNull();
       expect(error).toHaveBeenCalledWith('Failed to read sign-in claims:', expect.any(Error));
+      // An unverified account is never a session, and its claims are not read.
+      const unverifiedToken = vi.fn(async () => ({ claims: { superadmin: true } }));
+      observer?.({
+        uid: 'user-3',
+        email: 'cleo@example.com',
+        emailVerified: false,
+        getIdToken: async () => 'token',
+        getIdTokenResult: unverifiedToken,
+      });
+      expect(isSignedIn()).toBe(false);
+      expect(isAuthReady()).toBe(true);
+      expect(unverifiedToken).not.toHaveBeenCalled();
       observer?.(null);
       expect(isSignedIn()).toBe(false);
       stop();
@@ -367,9 +389,10 @@ describe('firebaseAuth', () => {
       await expect(auth.signInWithGoogle()).rejects.toThrow(/not configured/);
       await expect(auth.signInWithFacebook()).rejects.toThrow(/not configured/);
       await expect(auth.sendPasswordReset('ada@example.com')).rejects.toThrow(/not configured/);
-      await expect(auth.sendVerificationEmail()).rejects.toThrow(/not configured/);
+      await expect(auth.resendVerificationEmail('ada@example.com', 'secret1')).rejects.toThrow(
+        /not configured/,
+      );
       await expect(auth.applySavedDisplayName('Ada')).rejects.toThrow(/not configured/);
-      await expect(auth.refreshEmailVerified()).resolves.toBeUndefined();
       await expect(auth.signOutCurrentUser()).rejects.toThrow(/not configured/);
       await expect(auth.readIdToken()).resolves.toBeNull();
       auth.startAuthListener()();
@@ -392,89 +415,122 @@ describe('firebaseAuth', () => {
     }
   });
 
-  it('keeps the new account when the verification email fails', async () => {
+  it('keeps the new account when the verification email fails, and signs it out', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failure = new Error('mail down');
     firebaseMocks.sendEmailVerification.mockRejectedValueOnce(failure);
+    firebaseMocks.signOut.mockClear();
     try {
-      await expect(createAccount('new@example.com', 'secret1')).resolves.toBeUndefined();
+      await expect(createAccount('new@example.com', 'secret1')).resolves.toBe(false);
       expect(error).toHaveBeenCalledWith('Failed to send the verification email:', failure);
+      expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
     } finally {
       firebaseMocks.sendEmailVerification.mockResolvedValue(undefined);
       error.mockRestore();
     }
   });
 
-  it('sends a verification email for the signed-in user', async () => {
-    const currentUser = {
-      getIdToken: async () => 'id-token',
-      emailVerified: false,
-    };
-    firebaseMocks.authInstance.currentUser = currentUser;
-    try {
-      await sendVerificationEmail();
-      expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledWith(currentUser);
-    } finally {
-      firebaseMocks.authInstance.currentUser = null;
-    }
-  });
+  it('signs out an unverified email sign-in and rejects it', async () => {
+    const unverified = { uid: 'user-2', email: 'bea@example.com', emailVerified: false };
+    firebaseMocks.signInWithEmailAndPassword.mockResolvedValueOnce({ user: unverified });
+    firebaseMocks.signOut.mockClear();
+    firebaseMocks.sendEmailVerification.mockClear();
 
-  it('marks the signed-in account verified without dropping memberships', async () => {
-    const roles = { roshka: 'admin' as const };
-    setAuthAccount({
-      uid: 'user-1',
-      email: 'ada@example.com',
-      emailVerified: false,
-      superadmin: false,
-      roles,
-      getIdToken: async () => 'token',
+    const rejected = signInWithEmail('bea@example.com', 'secret1');
+    await expect(rejected).rejects.toBeInstanceOf(EmailNotVerifiedError);
+    await expect(rejected).rejects.toMatchObject({
+      code: 'app/email-not-verified',
+      email: 'bea@example.com',
+      linkSent: false,
     });
-    const user = {
-      uid: 'user-1',
-      email: 'ada@example.com',
-      emailVerified: false,
-      getIdToken: async () => 'token',
-      reload: vi.fn(async () => {
-        user.emailVerified = true;
-      }),
-    };
-    firebaseMocks.authInstance.currentUser = user;
-    try {
-      await refreshEmailVerified();
-      expect(user.reload).toHaveBeenCalledTimes(1);
-      expect(getAuthAccount()?.emailVerified).toBe(true);
-      expect(getAuthAccount()?.roles).toBe(roles);
-    } finally {
-      firebaseMocks.authInstance.currentUser = null;
-      setAuthAccount(null);
-    }
+    expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
+    // A link goes out only when the user asks for one.
+    expect(firebaseMocks.sendEmailVerification).not.toHaveBeenCalled();
   });
 
-  it('keeps the create-account name when sign-in already stored a blank name', async () => {
-    const roles = { roshka: 'admin' as const };
-    setAuthAccount({
-      uid: 'new-user',
-      email: 'named@example.com',
-      displayName: null,
-      emailVerified: false,
-      superadmin: false,
-      roles,
-      getIdToken: async () => 'token',
+  it('signs in to send a new verification link, then signs out', async () => {
+    const unverified = { uid: 'user-2', email: 'bea@example.com', emailVerified: false };
+    firebaseMocks.signInWithEmailAndPassword.mockResolvedValueOnce({ user: unverified });
+    firebaseMocks.signOut.mockClear();
+    firebaseMocks.sendEmailVerification.mockClear();
+
+    await expect(resendVerificationEmail('bea@example.com', 'secret1')).resolves.toBe(true);
+    expect(firebaseMocks.signInWithEmailAndPassword).toHaveBeenLastCalledWith(
+      firebaseMocks.authInstance,
+      'bea@example.com',
+      'secret1',
+    );
+    expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledWith(unverified);
+    expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out after a failed resend too', async () => {
+    const unverified = { uid: 'user-2', email: 'bea@example.com', emailVerified: false };
+    const failure = Object.assign(new Error('slow down'), { code: 'auth/too-many-requests' });
+    firebaseMocks.signInWithEmailAndPassword.mockResolvedValueOnce({ user: unverified });
+    firebaseMocks.sendEmailVerification.mockRejectedValueOnce(failure);
+    firebaseMocks.signOut.mockClear();
+
+    await expect(resendVerificationEmail('bea@example.com', 'secret1')).rejects.toBe(failure);
+    expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an account verified since signed in instead of sending a link', async () => {
+    firebaseMocks.signOut.mockClear();
+    firebaseMocks.sendEmailVerification.mockClear();
+
+    await expect(resendVerificationEmail('ada@example.com', 'secret1')).resolves.toBe(false);
+    expect(firebaseMocks.sendEmailVerification).not.toHaveBeenCalled();
+    expect(firebaseMocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it('sends a link to an unverified popup sign-in and signs it out', async () => {
+    const unverified = { uid: 'fb-user', email: 'fb@example.com', emailVerified: false };
+    firebaseMocks.signInWithPopup.mockResolvedValueOnce({ user: unverified });
+    firebaseMocks.signOut.mockClear();
+    firebaseMocks.sendEmailVerification.mockClear();
+
+    await expect(signInWithFacebook()).rejects.toMatchObject({
+      email: 'fb@example.com',
+      linkSent: true,
     });
-    try {
-      await createAccount('named@example.com', 'secret1', '  Ada Lovelace  ');
-      expect(firebaseMocks.updateProfile).toHaveBeenCalledWith(
-        { uid: 'new-user' },
-        { displayName: 'Ada Lovelace' },
-      );
-      expect(getAuthAccount()?.displayName).toBe('Ada Lovelace');
-      expect(getAuthAccount()?.roles).toBe(roles);
-    } finally {
-      setAuthAccount(null);
-    }
+    expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledWith(unverified);
+    expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the create-account name when the sign-in listener stored a blank name first', async () => {
+  it('signs out a popup sign-in with no email to verify', async () => {
+    firebaseMocks.signInWithPopup.mockResolvedValueOnce({
+      user: { uid: 'fb-user', email: null, emailVerified: false },
+    });
+    firebaseMocks.signOut.mockClear();
+    firebaseMocks.sendEmailVerification.mockClear();
+
+    await expect(signInWithFacebook()).rejects.toMatchObject({ email: null, linkSent: false });
+    expect(firebaseMocks.sendEmailVerification).not.toHaveBeenCalled();
+    expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the new account, sends its link, then signs it out', async () => {
+    const calls: string[] = [];
+    firebaseMocks.updateProfile.mockImplementationOnce(async () => {
+      calls.push('updateProfile');
+    });
+    firebaseMocks.sendEmailVerification.mockImplementationOnce(async () => {
+      calls.push('sendEmailVerification');
+    });
+    firebaseMocks.signOut.mockImplementationOnce(async () => {
+      calls.push('signOut');
+    });
+
+    await expect(createAccount('named@example.com', 'secret1', '  Ada Lovelace  ')).resolves.toBe(true);
+    expect(firebaseMocks.updateProfile).toHaveBeenLastCalledWith(
+      { uid: 'new-user' },
+      { displayName: 'Ada Lovelace' },
+    );
+    expect(calls).toEqual(['updateProfile', 'sendEmailVerification', 'signOut']);
+  });
+
+  it('opens no session for a new account while the listener sees it', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no api'));
     type CreatedUser = {
@@ -495,27 +551,31 @@ describe('firebaseAuth', () => {
         observer = undefined;
       };
     });
+    const getIdTokenResult = vi.fn(async () => ({ claims: { superadmin: false } }));
     const user = {
       uid: 'new-user',
       email: 'named@example.com',
       displayName: null,
       emailVerified: false,
       getIdToken: async () => 'token',
-      getIdTokenResult: async () => ({ claims: { superadmin: false } }),
+      getIdTokenResult,
     };
     firebaseMocks.createUserWithEmailAndPassword.mockImplementation(async () => {
       observer?.(user);
-      await vi.waitFor(() => {
-        expect(getAuthAccount()?.uid).toBe('new-user');
-      });
-      expect(getAuthAccount()?.displayName).toBeNull();
       return { user };
+    });
+    firebaseMocks.signOut.mockImplementationOnce(async () => {
+      observer?.(null);
     });
     const stop = startAuthListener();
     try {
+      setAuthPending();
       await createAccount('named@example.com', 'secret1', '  Ada Lovelace  ');
-      expect(getAuthAccount()?.displayName).toBe('Ada Lovelace');
-      expect(getAuthAccount()?.emailVerified).toBe(false);
+      expect(isSignedIn()).toBe(false);
+      expect(isAuthReady()).toBe(true);
+      // No claims or memberships are read for it.
+      expect(getIdTokenResult).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       stop();
       setAuthAccount(null);
@@ -536,15 +596,21 @@ describe('firebaseAuth', () => {
     );
   });
 
-  it('skips the verification email when saving the new name fails', async () => {
+  it('still sends the verification email when saving the new name fails', async () => {
     const failure = new Error('profile down');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     firebaseMocks.updateProfile.mockRejectedValueOnce(failure);
     firebaseMocks.sendEmailVerification.mockClear();
     try {
-      await expect(createAccount('named@example.com', 'secret1', 'Ada')).rejects.toBe(failure);
-      expect(firebaseMocks.sendEmailVerification).not.toHaveBeenCalled();
+      firebaseMocks.signOut.mockClear();
+      // The account exists, so the form reports it as created.
+      await expect(createAccount('named@example.com', 'secret1', 'Ada')).resolves.toBe(true);
+      expect(firebaseMocks.sendEmailVerification).toHaveBeenCalledWith({ uid: 'new-user' });
+      expect(firebaseMocks.signOut).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith('Failed to save the new account name:', failure);
     } finally {
       firebaseMocks.updateProfile.mockResolvedValue(undefined);
+      error.mockRestore();
     }
   });
 
@@ -553,7 +619,6 @@ describe('firebaseAuth', () => {
     setAuthAccount({
       uid: 'user-1',
       email: 'ada@example.com',
-      emailVerified: true,
       superadmin: false,
       roles: { roshka: 'admin' },
       getIdToken: async () => 'token',
@@ -589,7 +654,6 @@ describe('firebaseAuth', () => {
       uid: 'user-1',
       email: 'ada@example.com',
       displayName: 'Old',
-      emailVerified: true,
       superadmin: false,
       roles: null,
       getIdToken: async () => 'token',

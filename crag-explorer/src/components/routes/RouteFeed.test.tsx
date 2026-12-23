@@ -67,7 +67,6 @@ function signInAs(fields: Partial<AuthAccount>): void {
   setAuthAccount({
     uid: 'climber',
     email: 'climber@example.com',
-    emailVerified: true,
     superadmin: false,
     roles: null,
     getIdToken: () => Promise.resolve('token'),
