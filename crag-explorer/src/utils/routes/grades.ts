@@ -13,6 +13,15 @@ export function getBaseGrade(grade: string): string {
   return match ? match[1].toUpperCase() : grade.toUpperCase();
 }
 
+/**
+ * Orders known grades from easy to hard: by base grade, numbers compared as numbers,
+ * then a plus grade after its base, so `5` < `5+` < `6A` < `6A+` < `6B`.
+ */
+export function compareGrades(a: string, b: string): number {
+  return getBaseGrade(a).localeCompare(getBaseGrade(b), undefined, { numeric: true })
+    || Number(a.includes('+')) - Number(b.includes('+'));
+}
+
 // Helper to assign colors to grades
 export function getGradeColor(grade: string): string {
   switch (grade.toUpperCase()) {

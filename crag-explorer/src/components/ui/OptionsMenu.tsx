@@ -6,6 +6,8 @@ interface OptionsMenuItem {
   label: string;
   onSelect: () => void;
   separatorBefore?: boolean;
+  /** Drawn left of the label. It is decoration only: the label names the item. */
+  icon?: React.ReactNode;
 }
 
 interface OptionsMenuButtonState {
@@ -174,6 +176,11 @@ function OptionsMenu({
               item.onSelect();
             }}
           >
+            {item.icon ? (
+              <span className="options-menu__item-icon" aria-hidden="true">
+                {item.icon}
+              </span>
+            ) : null}
             {item.label}
           </button>
         </div>

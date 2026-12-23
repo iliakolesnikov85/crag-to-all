@@ -12,7 +12,8 @@ function isAscentRoute(value: unknown): boolean {
   if (!isRecord(value)) return false;
   return (value.id === null || typeof value.id === 'string')
     && typeof value.name === 'string'
-    && typeof value.cragId === 'string';
+    && typeof value.cragId === 'string'
+    && (value.topoImageFile === undefined || typeof value.topoImageFile === 'string');
 }
 
 /** Checks the fields the explorer reads. The rest are typed by shared-crag. */

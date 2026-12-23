@@ -62,6 +62,17 @@ describe('listMyAscents', () => {
 
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ ascents: [{ ...ascent, type: 'toprope' }] }));
     await expect(listMyAscents()).rejects.toThrow('unexpected response');
+
+    const badThumb = { ...ascent, route: { ...ascent.route, topoImageFile: 42 } };
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ ascents: [badThumb] }));
+    await expect(listMyAscents()).rejects.toThrow('unexpected response');
+  });
+
+  it('keeps the route\'s topo for a thumbnail', async () => {
+    const withTopo = { ...ascent, route: { ...ascent.route, topoImageFile: 'wall.webp' } };
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ ascents: [withTopo] }));
+
+    await expect(listMyAscents()).resolves.toEqual([withTopo]);
   });
 
   it('throws the API message for an error status', async () => {

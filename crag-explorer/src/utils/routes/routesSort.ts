@@ -1,5 +1,5 @@
 import { Route, Sector } from '../../types';
-import { getBaseGrade, isUnknownGrade } from './grades';
+import { compareGrades, isUnknownGrade } from './grades';
 
 function isNullOrEmpty(value: unknown): value is null | undefined | '' {
   return value === null || value === undefined || value === '';
@@ -31,8 +31,8 @@ export function compareRouteValues(
   field: SortField,
   direction: SortDirection,
 ): number {
-  let aValue = a[field];
-  let bValue = b[field];
+  const aValue = a[field];
+  const bValue = b[field];
   const multiplier = direction === 'asc' ? 1 : -1;
 
   // Empty values always sink to the bottom, regardless of sort direction
@@ -51,10 +51,7 @@ export function compareRouteValues(
     if (isUnknownGrade(aValue)) return 1;
     if (isUnknownGrade(bValue)) return -1;
 
-    aValue = getBaseGrade(aValue as string) + ((aValue as string).includes('+') ? '1' : '0');
-    bValue = getBaseGrade(bValue as string) + ((bValue as string).includes('+') ? '1' : '0');
-
-    return multiplier * aValue.localeCompare(bValue, undefined, { numeric: true });
+    return multiplier * compareGrades(aValue as string, bValue as string);
   }
 
   if (typeof aValue === 'string' && typeof bValue === 'string') {

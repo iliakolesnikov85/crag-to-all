@@ -134,7 +134,7 @@ For each explorer crag, it builds `crags/<id>/<id>-guide.pdf`, the guide behind 
 | GET | `/api/crags/:cragId/gpx` | anonymous | GPX built from current Mongo state (`application/gpx+xml`; no Storage write) |
 | GET | `/api/health` | anonymous | `{ status: "ok" }` when MongoDB answers a ping, **503** `{ status: "unavailable" }` otherwise. For the uptime check |
 | GET | `/api/audit` | bearer | Superadmin, or an owner or admin of at least one crag. The audit trail, newest first: `{ entries, nextCursor }`. An owner or admin sees only the entries of their own crags. See [Logging and audit](#logging-and-audit) |
-| GET | `/api/me/ascents` | bearer | Any signed-in user. Every ascent of the caller, newest day first: `{ ascents }` (`MyAscents` in shared-crag). No paging. Each ascent carries its route as it is now; see [Logbook and route comments](#logbook-and-route-comments) |
+| GET | `/api/me/ascents` | bearer | Any signed-in user. Every ascent of the caller, newest day first: `{ ascents }` (`MyAscents` in shared-crag). No paging. Each ascent carries its route as it is now, with `topoImageFile`, the first topo the route is drawn on, when it has one; see [Logbook and route comments](#logbook-and-route-comments) |
 | POST | `/api/routes/:routeId/ascents` | bearer | Any signed-in user. `{ date, type, tries?, gradeOpinion?, rating?, comment? }` (`AscentWrite`). **201** `AscentView`. A missing route, or one of a hidden crag the caller cannot read, is **404**. A second ascent of the route on the same day is **409** `already_exists` |
 | PUT | `/api/ascents/:ascentId` | bearer | The caller's own ascent only; another user's is **404**. Same body; replaces every field the climber wrote. The route stays. Moving it to a day with another ascent of the route is **409** `already_exists` |
 | DELETE | `/api/ascents/:ascentId` | bearer | The caller's own ascent, or, for a superadmin or an owner or admin of the ascent's crag, anyone's, such as spam. Anyone else gets **404**, as for a missing ascent, so a logbook stays private. A delete by someone other than the climber writes an `ascent.delete` audit entry. **204** |
@@ -165,7 +165,7 @@ An ascent (`ascents`) is one user's entry in their logbook: the route, the day (
 
 Ascents and route comments store the route's `routeId`, its `cragId`, and, when the route has one, its upstream id as `routeExternalId`, which is never in a response. The extract can give a route a new id, for example when the upstream id of its sector changes; a route that thetopo moves to another sector keeps its id. A read looks a route up by id first, then by upstream id within the same crag, which also finds a route that moved to another sector. The stored id is not rewritten on a read; an ascent's `PUT` saves the route's current id.
 
-An ascent also keeps a snapshot of its route at its last save: name, grade, type, sector name, and crag name. When the route is gone and no route of its crag has its upstream id, the logbook shows the snapshot with `route.id` and `route.sectorId` null. A route comment keeps no snapshot: it is listed under its route only.
+An ascent also keeps a snapshot of its route at its last save: name, grade, type, sector name, and crag name. When the route is gone and no route of its crag has its upstream id, the logbook shows the snapshot with `route.id` and `route.sectorId` null and no `topoImageFile`. A route comment keeps no snapshot: it is listed under its route only.
 
 Neither is deleted with its route or crag.
 

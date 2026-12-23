@@ -1,7 +1,7 @@
 import type { AscentView } from '@crag-to-all/shared-crag';
 
 /** The API's order: newest day first, and on one day the latest saved first. */
-function newestFirst(a: AscentView, b: AscentView): number {
+export function newestFirst(a: AscentView, b: AscentView): number {
   if (a.date !== b.date) return a.date < b.date ? 1 : -1;
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
   return 0;

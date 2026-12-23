@@ -87,13 +87,17 @@ describe('HeaderOptions', () => {
     renderHeader();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    const menu = screen.getByRole('menu');
+    const items = within(menu).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'Profile Settings',
+      'My Ascents',
       'Manage Crags',
       'Audit Log',
       'Sign out',
     ]);
+    // Under the name header, above the admin tools, and above Sign out.
+    expect(within(menu).getAllByRole('separator')).toHaveLength(3);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Audit Log' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/audit');
@@ -104,8 +108,20 @@ describe('HeaderOptions', () => {
     renderHeader();
 
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Profile Settings', 'Audit Log', 'Sign out']);
+    const menu = screen.getByRole('menu');
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Profile Settings', 'My Ascents', 'Audit Log', 'Sign out']);
+    expect(within(menu).getAllByRole('separator')).toHaveLength(3);
+  });
+
+  it('opens the logbook from My Ascents', () => {
+    setAuthAccount(visitor);
+    renderHeader();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'My Ascents' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/me/ascents');
   });
 
   it('adds the audit log once the roles of a slow sign-in arrive', async () => {
@@ -132,8 +148,8 @@ describe('HeaderOptions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     const menu = screen.getByRole('menu');
     const items = within(menu).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Profile Settings', 'Sign out']);
-    // One under the name header, one above Sign out.
+    expect(items.map((item) => item.textContent)).toEqual(['Profile Settings', 'My Ascents', 'Sign out']);
+    // One under the name header, one above Sign out. No admin tools, so none between.
     expect(within(menu).getAllByRole('separator')).toHaveLength(2);
   });
 

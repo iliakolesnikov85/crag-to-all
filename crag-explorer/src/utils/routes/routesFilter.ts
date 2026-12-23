@@ -1,5 +1,5 @@
 import { Route, Sector } from '../../types';
-import { getBaseGrade, isUnknownGrade } from './grades';
+import { compareGrades, getBaseGrade, isUnknownGrade } from './grades';
 
 function matchesEmptySectorTextFilter(
   sector: Sector,
@@ -35,16 +35,15 @@ export interface RouteFilterResult {
   filteredSectors: Sector[];
 }
 
-export function getAvailableGrades(routes: Route[]): string[] {
+/** Known base grades of `routes`, from easiest to hardest. */
+export function getAvailableGrades(routes: ReadonlyArray<{ grade?: string }>): string[] {
   const grades = new Set<string>();
   routes.forEach((route) => {
     if (route.grade && !isUnknownGrade(route.grade)) {
       grades.add(getBaseGrade(route.grade));
     }
   });
-  return Array.from(grades).sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true }),
-  );
+  return Array.from(grades).sort(compareGrades);
 }
 
 /** Slider indexes that include every known grade. `[0, 0]` when the slider is hidden. */
@@ -56,8 +55,8 @@ export function fullGradeRange(sectors: readonly Sector[]): [number, number] {
 
 export function isGradeInRange(
   grade: string | undefined,
-  availableGrades: string[],
-  gradeRange: [number, number],
+  availableGrades: readonly string[],
+  gradeRange: readonly [number, number],
   hideUnknownGrades: boolean,
 ): boolean {
   if (!grade || isUnknownGrade(grade)) {

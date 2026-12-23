@@ -334,6 +334,21 @@ describe('App load', () => {
     expect(await screen.findByText('No entries match these filters.')).toBeInTheDocument();
   });
 
+  it('opens the signed-in user\'s ascents, even with an empty catalog', async () => {
+    signInTestUser();
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url === getCragsApiUrl()) return Promise.resolve(jsonResponse([]));
+      if (url === '/api/me/ascents') return Promise.resolve(jsonResponse({ ascents: [] }));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    renderApp('/me/ascents');
+
+    expect(await screen.findByRole('heading', { name: 'Ascents' })).toBeInTheDocument();
+    expect(await screen.findByText('No ascents yet. Log one with the checkmark on a route.')).toBeInTheDocument();
+    expect(robotsContents()).toContain('noindex');
+  });
+
   it('hides the audit log from visitors who manage no crag', async () => {
     mockIndexOk();
     renderApp('/admin/audit');

@@ -81,6 +81,22 @@ describe('OptionsMenu keyboard', () => {
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveFocus();
   });
 
+  it('draws an item icon hidden from screen readers, so the label alone names the item', () => {
+    render(
+      <OptionsMenu
+        label="Account"
+        items={[{ label: 'Sign out', icon: <svg data-testid="sign-out-icon" />, onSelect: vi.fn() }]}
+        renderButton={({ open: _open, ...buttonProps }) => <button type="button" {...buttonProps} />}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+
+    const item = screen.getByRole('menuitem', { name: 'Sign out' });
+    const icon = screen.getByTestId('sign-out-icon');
+    expect(item).toContainElement(icon);
+    expect(icon.parentElement).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('runs the focused item and closes the menu', () => {
     const onSelect = renderMenu();
     openMenu();

@@ -344,6 +344,33 @@ describe('ascent routes', () => {
     expect((await storedAscent(created.id))?.routeId).toBe('r1-cave');
   });
 
+  it('names the first topo of the route for a thumbnail, and none once the route is gone', async () => {
+    await seedCrag('roshka', { name: 'Roshka' });
+    await seedSector('main', 'roshka', 'Main Wall', [
+      route('r1', {
+        externalId: 'ext-1',
+        images: [
+          { imageFile: 'wall.webp', routeIndex: 1 },
+          { imageFile: 'close-up.webp', routeIndex: 2 },
+        ],
+      }),
+    ]);
+    const created = await logAscent(climber, 'r1', { date: '2026-06-01', type: 'flash' });
+
+    let [listed] = (await as(climber).get('/api/me/ascents')).body.ascents;
+    expect(listed.route.topoImageFile).toBe('wall.webp');
+
+    await setRoutes('main', [route('r1', { externalId: 'ext-1' })]);
+    [listed] = (await as(climber).get('/api/me/ascents')).body.ascents;
+    expect(listed.route).not.toHaveProperty('topoImageFile');
+
+    await setRoutes('main', []);
+    [listed] = (await as(climber).get('/api/me/ascents')).body.ascents;
+    expect(listed.route).toMatchObject({ id: null });
+    expect(listed.route).not.toHaveProperty('topoImageFile');
+    expect((await storedAscent(created.id))?.route).not.toHaveProperty('topoImageFile');
+  });
+
   it('shows the route as it was when the route is gone', async () => {
     await seedRoshka();
     await seedCrag('other-crag');

@@ -1,0 +1,191 @@
+.ascents-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+
+  th,
+  td {
+    padding: 10px 16px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid #e0e0e0;
+  }
+
+  th {
+    background-color: #f8f9fa;
+    font-weight: 600;
+    color: #333;
+    white-space: nowrap;
+  }
+
+  tbody tr:hover {
+    background-color: #f5f5f5;
+  }
+}
+
+.ascents-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    color: #0066cc;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #1976d2;
+    outline-offset: 2px;
+  }
+}
+
+.ascents-table__sort-icon {
+  width: 1em;
+  height: 1em;
+}
+
+.ascents-table__route-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+// The img itself, or GalleryPhoto's placeholder, or an empty square.
+.ascents-table__thumb {
+  display: block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #eceff1;
+
+  // Too small for the "could not be loaded" text: the grey square says enough.
+  &.gallery-photo--missing {
+    padding: 0;
+
+    span {
+      display: none;
+    }
+  }
+}
+
+.ascents-table__route-text {
+  min-width: 0;
+}
+
+.ascents-table__route-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+}
+
+.ascents-table__route-meta {
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: #5c636a;
+
+  .link {
+    color: inherit;
+  }
+}
+
+.ascents-table__meta-crag {
+  display: none;
+}
+
+.ascents-table__removed {
+  margin-left: 6px;
+  font-style: italic;
+}
+
+.ascents-table__grade {
+  font-weight: 600;
+  color: #0066cc;
+  white-space: nowrap;
+}
+
+.ascents-table__crag .link {
+  font-weight: 600;
+}
+
+.ascents-table__date,
+.ascents-table__ascent-type {
+  white-space: nowrap;
+}
+
+.ascents-table__actions {
+  width: 1%;
+  padding-right: 8px;
+  text-align: right;
+}
+
+.ascent-type-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.ascent-type-badge--onsight {
+  background: #2e7d32;
+}
+
+.ascent-type-badge--flash {
+  background: #f9a825;
+  color: #212529;
+}
+
+.ascent-type-badge--redpoint {
+  background: #e53935;
+}
+
+@media (max-width: 768px) {
+  .ascents-table {
+    th,
+    td {
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+  }
+
+  .ascents-table__crag,
+  .ascents-table__type {
+    display: none;
+  }
+
+  .ascents-table__meta-crag {
+    display: inline;
+  }
+}
+
+@media (max-width: 480px) {
+  .ascents-table {
+    th,
+    td {
+      padding: 6px 8px;
+      font-size: 12px;
+    }
+  }
+
+  .ascents-table__thumb {
+    width: 36px;
+    height: 36px;
+  }
+}

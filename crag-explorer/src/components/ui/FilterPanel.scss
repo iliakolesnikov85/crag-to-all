@@ -1,0 +1,106 @@
+.filter-panel {
+  overflow: hidden;
+
+  .filter-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #ffffff;
+    transition: background-color 0.2s ease;
+
+    .text-filter-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      position: relative;
+      margin-right: 12px;
+
+      .text-filter-input {
+        width: 100%;
+        padding: 8px 32px 8px 12px;
+        border: 1px solid #ced4da;
+        border-radius: 6px;
+        font-size: 14px;
+        transition: border-color 0.2s ease;
+
+        &:focus {
+          outline: none;
+          border-color: #007bff;
+          box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+        }
+
+        &:not(:placeholder-shown) {
+          border-color: #007bff;
+        }
+
+        &::placeholder {
+          color: #5c636a;
+        }
+      }
+
+      .clear-text-btn {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+
+        &:hover:not(:disabled):not(.btn--disabled),
+        &:active:not(:disabled):not(.btn--disabled) {
+          transform: translateY(-50%);
+          box-shadow: none;
+        }
+      }
+    }
+
+    .expand-control {
+      flex-shrink: 0;
+      min-height: 2rem;
+      padding: 0 1rem;
+      gap: 6px;
+
+      .expand-icon {
+        font-size: 10px;
+        color: inherit;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        display: inline-flex;
+        align-items: center;
+
+        svg {
+          width: 1.2em;
+          height: 1.2em;
+        }
+
+        &.expanded {
+          transform: rotate(90deg);
+        }
+      }
+
+      .filter-label {
+        font-weight: 600;
+      }
+    }
+
+    .filter-actions {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 8px;
+      margin-left: 8px;
+    }
+  }
+
+  .filter-content {
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    max-height: 0;
+    opacity: 0;
+    transform: translateY(-10px);
+
+    &.expanded {
+      padding-top: 16px;
+      max-height: 340px; // Raise it in a panel with taller filters.
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

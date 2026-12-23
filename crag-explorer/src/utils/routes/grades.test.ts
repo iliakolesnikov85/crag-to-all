@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sampleCragData } from '../../test/fixtures/cragData';
 import {
+  compareGrades,
   createPieChartSVG,
   getBaseGrade,
   getGradeColor,
@@ -8,6 +9,20 @@ import {
   getSectorGradeCounts,
   isUnknownGrade,
 } from './grades';
+
+describe('compareGrades', () => {
+  it('orders a plus grade after its base grade and before the next one', () => {
+    const grades = ['6B', '6A+', '7A', '6a'];
+
+    expect([...grades].sort(compareGrades)).toEqual(['6a', '6A+', '6B', '7A']);
+  });
+
+  it('puts the number-only grades below 6A, from easy to hard', () => {
+    const grades = ['9C+', '5', '6A', '4', '5+', '3', '7A'];
+
+    expect([...grades].sort(compareGrades)).toEqual(['3', '4', '5', '5+', '6A', '7A', '9C+']);
+  });
+});
 
 describe('getBaseGrade', () => {
   it('strips plus and minus suffixes', () => {

@@ -44,6 +44,11 @@ export interface AscentRouteView {
   sectorName: string;
   cragId: string;
   cragName: string;
+  /**
+   * The first topo the route is drawn on (`RouteImage.imageFile`), for a
+   * thumbnail. Only on a route that is there now and has a topo.
+   */
+  topoImageFile?: string;
 }
 
 export interface AscentView {

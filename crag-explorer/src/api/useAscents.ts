@@ -14,6 +14,9 @@ import { queryKeys } from './queryClient';
  */
 const MY_ASCENTS_STALE_MS = 60 * 60_000;
 
+/** Stable, so the query does not run `select` again on every render. */
+const ALL_ASCENTS = (ascents: AscentView[]): AscentView[] => ascents;
+
 interface CreateAscentInput {
   routeId: string;
   write: AscentWrite;
@@ -57,6 +60,11 @@ async function writeMyAscents(
     return;
   }
   await queryClient.invalidateQueries({ queryKey, exact: true });
+}
+
+/** The signed-in user's whole logbook, newest day first. Disabled signed out and offline. */
+export function useMyAscents() {
+  return useMyAscentsQuery(ALL_ASCENTS);
 }
 
 /** The signed-in user's ascents of one route, newest first. */

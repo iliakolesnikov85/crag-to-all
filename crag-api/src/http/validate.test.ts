@@ -61,7 +61,7 @@ describe('validate', () => {
     }
   });
 
-  it.each(['admin', 'about', 'assets', 'flags', 'images'])(
+  it.each(['admin', 'about', 'assets', 'flags', 'images', 'me'])(
     'rejects the reserved crag id %s, which a crag page at /{id} would hide',
     (id) => {
       try {
@@ -75,7 +75,7 @@ describe('validate', () => {
     },
   );
 
-  it.each(['admin', 'about', 'assets', 'flags', 'images'])(
+  it.each(['admin', 'about', 'assets', 'flags', 'images', 'me'])(
     'still accepts the reserved id %s on an existing crag route',
     (id) => {
       expect(parseCragId(id)).toBe(id);

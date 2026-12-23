@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { MdPerson } from 'react-icons/md';
+import {
+  MdCheckCircleOutline,
+  MdHistory,
+  MdLogout,
+  MdOutlineManageAccounts,
+  MdOutlineTerrain,
+  MdPerson,
+} from 'react-icons/md';
 import { useNavigate } from 'react-router';
 import { signOutCurrentUser } from '../../auth/firebaseAuth';
 import { useAuthSession, useCanViewAudit } from '../../auth/useAuthSession';
 import { accountInitials, accountLabel } from '../auth/accountLabel';
 import ProfileDialog from '../auth/ProfileDialog';
-import OptionsMenu from '../ui/OptionsMenu';
+import OptionsMenu, { type OptionsMenuItem } from '../ui/OptionsMenu';
 import './HeaderOptions.scss';
 
 function HeaderOptions() {
@@ -37,6 +44,14 @@ function HeaderOptions() {
 
   const label = accountLabel(account);
   const initials = accountInitials(account);
+  const adminItems: OptionsMenuItem[] = [
+    ...(account.superadmin === true
+      ? [{ label: 'Manage Crags', icon: <MdOutlineTerrain />, onSelect: () => navigate('/admin/crag-manage') }]
+      : []),
+    ...(canViewAudit
+      ? [{ label: 'Audit Log', icon: <MdHistory />, onSelect: () => navigate('/admin/audit') }]
+      : []),
+  ];
 
   return (
     <div className="header-options">
@@ -45,14 +60,11 @@ function HeaderOptions() {
         overlay
         header={<span title={label}>{label}</span>}
         items={[
-          { label: 'Profile Settings', onSelect: () => setProfileOpen(true) },
-          ...(account.superadmin === true
-            ? [{ label: 'Manage Crags', onSelect: () => navigate('/admin/crag-manage') }]
-            : []),
-          ...(canViewAudit
-            ? [{ label: 'Audit Log', onSelect: () => navigate('/admin/audit') }]
-            : []),
-          { label: 'Sign out', onSelect: () => void signOut(), separatorBefore: true },
+          { label: 'Profile Settings', icon: <MdOutlineManageAccounts />, onSelect: () => setProfileOpen(true) },
+          { label: 'My Ascents', icon: <MdCheckCircleOutline />, onSelect: () => navigate('/me/ascents') },
+          // A separator keeps the admin tools apart from the user's own pages.
+          ...adminItems.map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item)),
+          { label: 'Sign out', icon: <MdLogout />, onSelect: () => void signOut(), separatorBefore: true },
         ]}
         renderButton={({ open, ...buttonProps }) => (
           // The title names the account to screen readers and on hover, since the

@@ -44,7 +44,9 @@
 }
 
 .options-menu__item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
   padding: 0.55rem 1rem;
   border: none;
@@ -64,4 +66,11 @@
     outline: 2px solid #1976d2;
     outline-offset: -2px;
   }
+}
+
+.options-menu__item-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 1.25rem;
+  color: #666;
 }

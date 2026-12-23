@@ -7,11 +7,12 @@ const CRAG_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * A crag's page is `/{id}`, so an id cannot be an app route (`about`,
- * `admin`, which holds every superadmin page) or a folder the build serves
- * (`assets`, plus the folders under `crag-explorer/public`: `flags`,
- * `images`). Add a folder here when one is added to `public`.
+ * `admin`, which holds every superadmin page, `me`, which holds the signed-in
+ * user's own pages) or a folder the build serves (`assets`, plus the folders
+ * under `crag-explorer/public`: `flags`, `images`). Add a folder here when one
+ * is added to `public`.
  */
-const RESERVED_CRAG_IDS = new Set(['about', 'admin', 'assets', 'flags', 'images']);
+const RESERVED_CRAG_IDS = new Set(['about', 'admin', 'assets', 'flags', 'images', 'me']);
 
 const CRAG_ID_REQUIRED_MESSAGE = 'id is required';
 const CRAG_ID_INVALID_MESSAGE = 'id must be a lowercase slug (letters, digits, hyphens)';

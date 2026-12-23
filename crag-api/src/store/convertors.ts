@@ -69,6 +69,7 @@ function ascentRouteView(
       cragName: cragName ?? doc.route.cragName,
     };
   }
+  const topoImageFile = live.route.images?.[0]?.imageFile;
   return {
     id: live.route.id,
     name: live.route.name,
@@ -78,6 +79,7 @@ function ascentRouteView(
     sectorName: live.sectorName,
     cragId: live.cragId,
     cragName: cragName ?? doc.route.cragName,
+    ...(topoImageFile ? { topoImageFile } : {}),
   };
 }
 

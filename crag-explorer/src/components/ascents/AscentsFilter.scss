@@ -1,0 +1,51 @@
+.filter-panel.ascents-filter .filter-content.expanded {
+  // The slider, two choice rows, and the days are taller than the Routes tab's filters.
+  max-height: 640px;
+}
+
+.ascents-filter__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 24px;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.ascents-filter__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ascents-filter__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.ascents-filter__label {
+  font-weight: 600;
+  color: #333;
+}
+
+.ascents-filter__input {
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  color: #333;
+  background: #fff;
+
+  &:focus {
+    outline: 2px solid #1976d2;
+    outline-offset: 1px;
+  }
+}
+
+.ascents-filter__reset {
+  margin-left: auto;
+}
