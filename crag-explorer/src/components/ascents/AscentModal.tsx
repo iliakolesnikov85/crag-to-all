@@ -14,11 +14,11 @@ import {
   ascentDraft,
   buildAscentWrite,
   gradeOpinionChoices,
-  localDay,
   sameAscentDraft,
   type AscentDraft,
   type AscentDraftErrors,
 } from '../../utils/ascents/ascentDraft';
+import { localDay } from '../../utils/common/formatDate';
 import RouteRating from '../routes/RouteRating';
 import Button from '../ui/Button';
 import ChoiceGroup from '../ui/ChoiceGroup';

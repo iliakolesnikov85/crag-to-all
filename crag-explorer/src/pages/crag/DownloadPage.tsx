@@ -22,6 +22,7 @@ import {
   syncCragOffline,
 } from '../../utils/offline';
 import { formatBytes } from '../../utils/common/formatBytes';
+import { formatDateTime } from '../../utils/common/formatDate';
 
 const STATE_UNREADABLE =
   'Could not read the offline data saved on this device. Reload the page to check what is saved.';
@@ -58,7 +59,7 @@ type OpStatus =
 
 function formatDate(ts?: number): string {
   if (!ts) return '—';
-  return new Date(ts).toLocaleString();
+  return formatDateTime(ts);
 }
 
 /** The Update button shows only online, so offline the hint asks to connect first. */

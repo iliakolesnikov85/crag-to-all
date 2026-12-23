@@ -4,7 +4,6 @@ import {
   ascentDraft,
   buildAscentWrite,
   gradeOpinionChoices,
-  localDay,
   sameAscentDraft,
   type AscentDraft,
   type AscentWriteRules,
@@ -38,13 +37,6 @@ const ascent: AscentView = {
 function draft(patch: Partial<AscentDraft> = {}): AscentDraft {
   return { ...ascentDraft(null, TODAY), ...patch };
 }
-
-describe('localDay', () => {
-  it('reads the local calendar day', () => {
-    expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
-    expect(localDay(new Date(2026, 11, 21, 0, 1))).toBe('2026-12-21');
-  });
-});
 
 describe('ascentDraft', () => {
   it('starts a new ascent today, as a redpoint with no grade of the climber\'s', () => {

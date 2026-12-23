@@ -16,6 +16,7 @@ import Button from '../components/ui/Button';
 import CragManageModal from '../components/editors/CragManageModal';
 import { confirm } from '../context/ConfirmContext';
 import { usePageHead } from '../utils/browser/usePageHead';
+import { formatDateTime } from '../utils/common/formatDate';
 import type { Crag } from '../types';
 import { rebaseCragSettings, type CragSettingsBase } from '../utils/editors/rebase';
 import NotFound from './NotFound';
@@ -41,10 +42,7 @@ function errorText(error: unknown, fallback: string): string | null {
 }
 
 function formatUpdatedAt(value: string | undefined): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  return value ? formatDateTime(value) : '';
 }
 
 const CragManagePage: React.FC = () => {

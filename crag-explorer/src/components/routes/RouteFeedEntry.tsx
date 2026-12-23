@@ -46,16 +46,6 @@ function errorText(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-/** The day a comment was written, in the viewer's time zone, written as an ascent's day is. */
-function localDay(iso: string): string {
-  const date = new Date(iso);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 function AscentDetails({ item }: { item: RouteFeedAscent }) {
   const tries = item.tries === undefined ? null : `${item.tries} tries`;
   const felt = item.gradeOpinion ? `Felt ${item.gradeOpinion}` : null;
@@ -99,7 +89,8 @@ function RouteFeedEntry({ item, routeId, cragId, viewerUid, canModerate, online 
   const [actionError, setActionError] = useState<string | null>(null);
   const noun = ENTRY_NOUNS[item.kind];
   const author = item.author.name ?? UNNAMED_AUTHOR;
-  const day = item.kind === 'ascent' ? item.date : localDay(item.createdAt);
+  // A comment's day is the UTC day it was written, the day the feed sorts it by.
+  const day = item.kind === 'ascent' ? item.date : item.createdAt.slice(0, 10);
   const own = viewerUid !== null && viewerUid === item.author.uid;
   const editable = item.kind === 'comment' && own;
   const showMenu = online && (editable || canModerate) && !editing;

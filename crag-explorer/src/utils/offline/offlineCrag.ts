@@ -11,6 +11,7 @@ import {
 } from '../../api/client';
 import { APP_VERSION_ERROR_NAME, reportError } from '../../api/errorReporter';
 import { CragData, type OpenTopoTilePackInfo } from '../../types';
+import { localDay } from '../common/formatDate';
 import { getCragGalleryThumbUrl, getCragImageUrl, getCragTopoThumbUrl } from '../storage/firebaseStorage';
 import {
   collectCragGalleryThumbFiles,
@@ -472,7 +473,7 @@ export function pruneUnlistedPack(cragId: string, now: number = Date.now()): Pro
   return withPackLock(cragId, async () => {
     const manifest = await getOfflineManifest(cragId);
     if (!manifest) return false;
-    const syncedOn = new Date(manifest.lastSyncedAt).toLocaleDateString();
+    const syncedOn = localDay(new Date(manifest.lastSyncedAt));
     if (now - manifest.lastSyncedAt <= UNLISTED_PACK_MAX_AGE_MS) {
       console.warn(
         `Crag "${cragId}" is saved for offline use but is not in the crag list. Keeping its pack, last synced on ${syncedOn}.`,

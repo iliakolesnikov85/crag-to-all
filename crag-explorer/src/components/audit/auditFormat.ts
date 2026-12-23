@@ -9,6 +9,7 @@ import {
   type AuditValueChange,
 } from '@crag-to-all/shared-crag';
 import type { AuditFilters } from '../../api/audit';
+import { formatDateTime } from '../../utils/common/formatDate';
 
 const MAX_SUMMARY_FIELDS = 3;
 /** A one-change summary shows the values only when both are this short. */
@@ -216,8 +217,7 @@ export function formatAuditValue(value: unknown): string {
   return JSON.stringify(value, null, 2) ?? String(value);
 }
 
-/** Local date and time, or the raw text when it is not a date. */
+/** Local date and time to the second, or the raw text when it is not a date. */
 export function formatAuditTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+  return formatDateTime(iso, { seconds: true });
 }

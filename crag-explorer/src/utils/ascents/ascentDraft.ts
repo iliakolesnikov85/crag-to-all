@@ -93,13 +93,6 @@ export const EARLIEST_ASCENT_DAY = EARLIEST_DAY;
 
 export type { AscentDraft, AscentDraftErrors, AscentWriteResult, AscentWriteRules };
 
-/** The local calendar day of `now`, `YYYY-MM-DD`. */
-export function localDay(now: Date): string {
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
 /**
  * A new ascent starts today, as a redpoint with no grade of the climber's.
  * An edit starts from the ascent.
