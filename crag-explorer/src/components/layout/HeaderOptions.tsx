@@ -3,6 +3,7 @@ import {
   MdCheckCircleOutline,
   MdHistory,
   MdLogout,
+  MdOutlineForum,
   MdOutlineManageAccounts,
   MdOutlineTerrain,
   MdPerson,
@@ -50,6 +51,9 @@ function HeaderOptions() {
       : []),
     ...(canViewAudit
       ? [{ label: 'Audit Log', icon: <MdHistory />, onSelect: () => navigate('/admin/audit') }]
+      : []),
+    ...(account.superadmin === true
+      ? [{ label: 'Activity', icon: <MdOutlineForum />, onSelect: () => navigate('/admin/activity') }]
       : []),
   ];
 

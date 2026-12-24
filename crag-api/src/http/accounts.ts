@@ -1,4 +1,4 @@
-import { logError } from '../log/logger';
+import { logError, logWarn } from '../log/logger';
 import type { AuthAccountProfile, AuthDirectory, CragMemberResponse, CragMemberView } from '../types';
 import {
   accountsFailed,
@@ -17,6 +17,26 @@ function verifiedAccountMissing(): HttpError {
 
 export function profileByUid(profiles: readonly AuthAccountProfile[]): Map<string, AuthAccountProfile> {
   return new Map(profiles.map((profile) => [profile.uid, profile]));
+}
+
+/**
+ * Current Auth profiles of these uids, for labels. Empty when there is no
+ * directory or it fails, which is only logged: `purpose` names the caller in
+ * the warning. A user with no Auth account is left out.
+ */
+export async function readAccountProfilesOrNone(
+  directory: AuthDirectory | undefined,
+  uids: readonly string[],
+  purpose: string,
+): Promise<Map<string, AuthAccountProfile>> {
+  const unique = [...new Set(uids)];
+  if (unique.length === 0 || !directory) return new Map();
+  try {
+    return profileByUid(await directory.getByUids(unique));
+  } catch (error) {
+    logWarn(`Failed to read Auth profiles for ${purpose}`, { uids: unique.length }, error);
+    return new Map();
+  }
 }
 
 /** Adds Auth name and email. A missing directory, or a missing user, leaves both null. */
@@ -48,6 +68,26 @@ export async function attachAccountProfiles(
 }
 
 /**
+ * Exact email lookup, verified or not. Null when no account uses the address.
+ * No directory is 503, and a failed lookup 502.
+ */
+export async function findAccountByEmail(
+  directory: AuthDirectory | undefined,
+  email: string,
+): Promise<AuthAccountProfile | null> {
+  if (!directory) {
+    logError('Rejected an account lookup because no Auth directory is configured');
+    throw accountsUnavailable();
+  }
+  try {
+    return await directory.findByEmail(email);
+  } catch (error) {
+    logError('Failed to look up a Firebase account by email', {}, error);
+    throw accountsFailed();
+  }
+}
+
+/**
  * Exact email lookup. Missing and unverified accounts share one 404
  * so the response does not reveal an unverified account.
  */
@@ -55,17 +95,7 @@ export async function lookupVerifiedAccount(
   directory: AuthDirectory | undefined,
   email: string,
 ): Promise<{ uid: string; email: string; name: string | null }> {
-  if (!directory) {
-    logError('Rejected an account lookup because no Auth directory is configured');
-    throw accountsUnavailable();
-  }
-  let profile: AuthAccountProfile | null;
-  try {
-    profile = await directory.findByEmail(email);
-  } catch (error) {
-    logError('Failed to look up a Firebase account by email', {}, error);
-    throw accountsFailed();
-  }
+  const profile = await findAccountByEmail(directory, email);
   if (!profile || profile.emailVerified !== true || !profile.email) {
     throw verifiedAccountMissing();
   }

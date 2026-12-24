@@ -98,6 +98,16 @@ export function emailNotVerified(): HttpError {
   });
 }
 
+/** The account was blocked by a superadmin: it writes nothing. */
+export function blocked(): HttpError {
+  return new HttpError(403, { error: 'blocked', message: 'This account is blocked' });
+}
+
+/** Too many writes of one kind. `retryAfterSeconds` goes in the `Retry-After` header. */
+export function rateLimited(message: string, retryAfterSeconds: number): HttpError {
+  return new HttpError(429, { error: 'rate_limited', message, retryAfterSeconds });
+}
+
 export function notFound(entity: string): HttpError {
   return new HttpError(404, { error: 'not_found', message: `${entity} not found` });
 }

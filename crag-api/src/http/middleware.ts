@@ -1,8 +1,9 @@
 import type { Request, RequestHandler } from 'express';
 import type { CragDocument, Db } from '@crag-to-all/shared-firebase';
 import { currentRequestContext, logError, logWarn } from '../log/logger';
+import { isUserBlocked } from '../store';
 import type { AuthCaller, IdTokenVerifier } from '../types';
-import { asyncHandler, emailNotVerified, forbidden, unauthorized } from './errors';
+import { asyncHandler, blocked, emailNotVerified, forbidden, unauthorized } from './errors';
 import { parseCragId } from './validate';
 
 /** Firebase Auth codes for a token the client must replace: expired, revoked, or of a disabled or deleted account. */
@@ -40,10 +41,10 @@ function readBearerToken(header: string | undefined): string | null {
 }
 
 export function loadedCrag(req: Request): CragDocument {
-  if (!req.writableCrag) {
+  if (!req.crag) {
     throw unauthorized();
   }
-  return req.writableCrag;
+  return req.crag;
 }
 
 export function loadedCaller(req: Request): AuthCaller {
@@ -114,7 +115,7 @@ export async function readOptionalCaller(
   }
 }
 
-/** Sets `req.writableCrag` once `requireCrag` allows this caller. */
+/** Sets `req.crag` once `requireCrag` allows this caller. */
 export function requireCragAccess(
   db: Db,
   requireCrag: (db: Db, cragId: string, caller: AuthCaller) => Promise<CragDocument>,
@@ -122,7 +123,23 @@ export function requireCragAccess(
   return asyncHandler(async (req, _res, next) => {
     const caller = loadedCaller(req);
     const cragId = parseCragId(req.params.cragId);
-    req.writableCrag = await requireCrag(db, cragId, caller);
+    req.crag = await requireCrag(db, cragId, caller);
+    next();
+  });
+}
+
+/**
+ * Refuses a user a superadmin blocked with 403 `blocked`, at once: a
+ * disabled Firebase account keeps a valid ID token for up to an hour. Put it
+ * after `bearerAuth` on every route that writes. Only a delete of the caller's
+ * own comment or ascent goes without it, so those routes check the block
+ * themselves when the post is someone else's.
+ */
+export function requireNotBlocked(db: Db): RequestHandler {
+  return asyncHandler(async (req, _res, next) => {
+    if (await isUserBlocked(db, loadedCaller(req).uid)) {
+      throw blocked();
+    }
     next();
   });
 }

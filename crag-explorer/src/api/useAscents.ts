@@ -93,8 +93,15 @@ function refreshRouteFeed(queryClient: QueryClient, route: AscentRouteRef): void
   void queryClient.invalidateQueries({ queryKey: queryKeys.routeFeedAll(route.id) });
 }
 
-/** After a delete: its route's count and feed when the route is known, then the cached logbook. */
-function forgetAscent(queryClient: QueryClient, route: AscentRouteRef | undefined, ascentId: string): Promise<void> {
+/**
+ * After a delete: its route's count and feed when the route is known, then
+ * the cached logbook, which holds it only when it was the user's own.
+ */
+export function forgetAscent(
+  queryClient: QueryClient,
+  route: AscentRouteRef | undefined,
+  ascentId: string,
+): Promise<void> {
   if (route) {
     adjustAscentCount(queryClient, route, -1);
     refreshRouteFeed(queryClient, route);

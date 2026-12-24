@@ -22,7 +22,7 @@ import type {
   ImageUploadResponse,
 } from '../../types';
 import { asyncHandler, storageFailed, storageUnavailable } from '../errors';
-import { bearerAuth, loadedCrag, requireCragAccess } from '../middleware';
+import { bearerAuth, loadedCrag, requireCragAccess, requireNotBlocked } from '../middleware';
 
 /** Topo image and gallery photo uploads to Storage. */
 export function imageRoutes(
@@ -31,6 +31,7 @@ export function imageRoutes(
   storage: ImageStorage | undefined,
 ): Router {
   const authenticate = bearerAuth(auth, false);
+  const notBlocked = requireNotBlocked(db);
   const writableCrag = requireCragAccess(db, requireWritableCrag);
   const managedCrag = requireCragAccess(db, requireManagedCrag);
   const router = Router();
@@ -40,6 +41,7 @@ export function imageRoutes(
   router.post(
     '/api/crags/:cragId/images',
     authenticate,
+    notBlocked,
     writableCrag,
     imageUploadMiddleware,
     asyncHandler(async (req, res) => {
@@ -81,6 +83,7 @@ export function imageRoutes(
   router.post(
     '/api/crags/:cragId/gallery',
     authenticate,
+    notBlocked,
     managedCrag,
     imageUploadMiddleware,
     asyncHandler(async (req, res) => {

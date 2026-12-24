@@ -1,5 +1,6 @@
 import type { RouteFeedAscent, RouteFeedComment, RouteFeedPage } from '@crag-to-all/shared-crag';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteAscent } from '../../api/ascents';
 import { createRouteComment, deleteRouteComment, getRouteFeed, updateRouteComment } from '../../api/routeFeed';
@@ -74,8 +75,18 @@ function signInAs(fields: Partial<AuthAccount>): void {
   });
 }
 
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+}
+
 function renderFeed() {
-  return render(withQueryClient(<RouteFeed routeId="r1" cragId={CRAG_ID} />));
+  return render(withQueryClient(
+    <MemoryRouter initialEntries={['/roshka/sector/main/r1']}>
+      <RouteFeed routeId="r1" cragId={CRAG_ID} />
+      <LocationProbe />
+    </MemoryRouter>,
+  ));
 }
 
 function entryOf(text: string): HTMLElement {
@@ -294,6 +305,17 @@ describe('RouteFeed', () => {
     // No Edit on an ascent: climbers edit theirs from the checkmark and the logbook.
     fireEvent.click(within(entryOf('Pumpy')).getByRole('button', { name: 'Options for the ascent by Climber' }));
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Delete']);
+  });
+
+  it('gives a superadmin Author\'s activity, which opens the author\'s posts', async () => {
+    signInAs({ uid: 'boss', superadmin: true });
+    renderFeed();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Options for the comment by Oscar Other' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Delete', 'Author\'s activity']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Author\'s activity' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/activity?uid=other');
   });
 
   it('lets a crag admin delete someone\'s ascent after a confirm', async () => {

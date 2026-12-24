@@ -2,6 +2,7 @@ import { PROFILE_NAME_MAX_LENGTH } from '@crag-to-all/shared-crag';
 import {
   findFirebaseUserByEmail,
   getFirebaseUsersByUid,
+  setFirebaseUserDisabled,
   setFirebaseUserName,
   verifyFirebaseIdToken,
 } from '@crag-to-all/shared-firebase';
@@ -52,6 +53,9 @@ export function createFirebaseAuthDirectory(): AuthDirectory {
     },
     setName(uid, name) {
       return setFirebaseUserName(uid, name);
+    },
+    setDisabled(uid, disabled) {
+      return setFirebaseUserDisabled(uid, disabled);
     },
   };
 }

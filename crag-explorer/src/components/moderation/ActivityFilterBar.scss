@@ -1,0 +1,90 @@
+.activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.activity-filters__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 9rem;
+  margin: 0;
+}
+
+.activity-filters__email {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+.activity-filters__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.activity-filters__input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  color: #333;
+  background: #fff;
+
+  &:focus {
+    outline: 2px solid #1976d2;
+    outline-offset: 1px;
+  }
+}
+
+.activity-filters__email-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  .activity-filters__input {
+    padding-right: 2rem;
+
+    // Chrome, Edge, and Safari add their own clear button to a search field.
+    &::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+  }
+}
+
+.activity-filters__clear-email {
+  position: absolute;
+  right: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6c757d;
+  cursor: pointer;
+
+  &:hover {
+    color: #333;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #1976d2;
+    outline-offset: 1px;
+  }
+}
+
+@media (max-width: 768px) {
+  .activity-filters__field,
+  .activity-filters__email {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}

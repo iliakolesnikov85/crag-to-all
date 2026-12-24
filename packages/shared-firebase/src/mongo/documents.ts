@@ -128,6 +128,13 @@ export interface AscentDocument {
 export interface UserProfileDocument {
   _id: string;
   name: string | null;
+  /**
+   * When a superadmin blocked the user, who then writes nothing. Absent when
+   * the user is not blocked.
+   */
+  blockedAt?: Date;
+  /** The uid of the superadmin who blocked the user. Set with `blockedAt`. */
+  blockedBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -142,4 +149,15 @@ export interface RouteCommentDocument {
   comment: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * Mongo `rate_limits` document: how many writes of one kind one user made in
+ * one fixed window. `_id` is `<action>:<uid>:<window ms>:<window start ms>`.
+ * A TTL index removes it once `expiresAt`, the window's end, has passed.
+ */
+export interface RateLimitDocument {
+  _id: string;
+  count: number;
+  expiresAt: Date;
 }

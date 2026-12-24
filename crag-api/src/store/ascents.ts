@@ -8,9 +8,9 @@ import type {
   WithId,
 } from '@crag-to-all/shared-firebase';
 import { alreadyExists, badRequest, notFound } from '../http/errors';
-import { ascentsCol, cragsCol, now } from './collections';
+import { ascentsCol, now } from './collections';
 import { toAscentView } from './convertors';
-import { resolveRoutes, type ReadableRoute } from './routeRefs';
+import { findCragNames, resolveRoutes, type ReadableRoute } from './routeRefs';
 
 /** The explorer's "no grade". Given as a grade opinion, it is none. */
 const UNKNOWN_GRADE = '?';
@@ -107,14 +107,6 @@ async function requireFreeDay(
   if (taken) throw alreadyExists(`You already logged this route on ${date}.`);
 }
 
-async function cragNames(db: Db, cragIds: readonly string[]): Promise<Map<string, string>> {
-  if (cragIds.length === 0) return new Map();
-  const docs = await cragsCol(db)
-    .find({ _id: { $in: [...new Set(cragIds)] } }, { projection: { name: 1 } })
-    .toArray();
-  return new Map(docs.map((doc) => [doc._id, doc.name]));
-}
-
 /** Views with each route and crag name as they are now. */
 export async function toAscentViews(
   db: Db,
@@ -122,7 +114,7 @@ export async function toAscentViews(
 ): Promise<AscentView[]> {
   const routes = await resolveRoutes(db, docs);
   const cragIdOf = (doc: AscentDocument) => routes.get(doc.routeId)?.cragId ?? doc.cragId;
-  const names = await cragNames(db, docs.map(cragIdOf));
+  const names = await findCragNames(db, docs.map(cragIdOf));
   return docs.map((doc) => toAscentView(doc, routes.get(doc.routeId), names.get(cragIdOf(doc))));
 }
 
@@ -164,7 +156,7 @@ export async function replaceAscent(
   const live = (await resolveRoutes(db, [existing])).get(existing.routeId);
   let route = storedRouteFields(existing);
   if (live) {
-    const cragName = (await cragNames(db, [live.cragId])).get(live.cragId) ?? existing.route.cragName;
+    const cragName = (await findCragNames(db, [live.cragId])).get(live.cragId) ?? existing.route.cragName;
     route = liveRouteFields({ ...live, cragName });
   }
   const climb = climbFields(input, route.route);

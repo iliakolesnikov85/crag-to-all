@@ -25,6 +25,8 @@ export interface AuthAccountProfile {
   email: string | null;
   emailVerified: boolean;
   name: string | null;
+  /** True when the account cannot sign in. */
+  disabled: boolean;
 }
 
 /**
@@ -38,4 +40,6 @@ export interface AuthDirectory {
   getByUids(uids: readonly string[]): Promise<AuthAccountProfile[]>;
   /** Sets the account's display name. Null removes it. */
   setName(uid: string, name: string | null): Promise<void>;
+  /** Disables or enables the account in Firebase Auth. */
+  setDisabled(uid: string, disabled: boolean): Promise<void>;
 }

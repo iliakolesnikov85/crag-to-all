@@ -82,6 +82,7 @@ describe('HeaderOptions', () => {
       'My Ascents',
       'Manage Crags',
       'Audit Log',
+      'Activity',
       'Sign out',
     ]);
     // Under the name header, above the admin tools, and above Sign out.
@@ -89,6 +90,16 @@ describe('HeaderOptions', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Audit Log' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/audit');
+  });
+
+  it('opens the moderation activity for a superadmin', () => {
+    signInTestUser();
+    renderHeader();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Activity' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin/activity');
   });
 
   it.each(['owner', 'admin'] as const)('shows the audit log, not crag management, to a crag %s', (role) => {

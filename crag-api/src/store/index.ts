@@ -1,5 +1,15 @@
 export { hasWriteMembership } from './access';
 export {
+  ACTIVITY_CURSOR_PATTERN,
+  countUserWrites,
+  deleteUserWrites,
+  listActivity,
+  type ActivityDocument,
+  type ActivityQuery,
+  type StoredActivityPage,
+  type UserWriteCounts,
+} from './activity';
+export {
   deleteAscent,
   findAscent,
   insertAscent,
@@ -49,7 +59,9 @@ export {
   type RouteFeedQuery,
   type StoredRouteFeedPage,
 } from './routeFeed';
+export { incrementWindow, type WindowCount } from './rateLimits';
 export {
+  findCragNames,
   findRoute,
   requireReadableRoute,
   resolveRoutes,
@@ -58,4 +70,13 @@ export {
   type RouteRef,
 } from './routeRefs';
 export { addSector, deleteSector, patchSector, replaceSector } from './sectors';
-export { ensureUserProfile, findUserNames, saveUserName } from './userProfiles';
+export {
+  blockUserProfile,
+  ensureUserProfile,
+  findModerationProfiles,
+  findUserNames,
+  isUserBlocked,
+  saveUserName,
+  unblockUserProfile,
+  type ModerationProfile,
+} from './userProfiles';

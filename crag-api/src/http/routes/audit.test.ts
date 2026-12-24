@@ -28,9 +28,10 @@ const directory: AuthDirectory = {
   async getByUids(uids) {
     return uids
       .filter((uid) => uid === 'owner')
-      .map((uid) => ({ uid, email: 'owner@new.example.com', emailVerified: true, name: 'Olga Owner' }));
+      .map((uid) => ({ uid, email: 'owner@new.example.com', emailVerified: true, name: 'Olga Owner', disabled: false }));
   },
   async setName() {},
+  async setDisabled() {},
 };
 
 describe('GET /api/audit', () => {

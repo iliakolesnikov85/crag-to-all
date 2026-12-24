@@ -54,6 +54,12 @@
 
   .audit-filters__input {
     padding-right: 2rem;
+
+    // Chrome, Edge, and Safari add their own clear button to a search field.
+    &::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
   }
 }
 

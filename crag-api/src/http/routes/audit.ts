@@ -1,10 +1,9 @@
 import type { AuditEntry, AuditEntryView, AuditPage } from '@crag-to-all/shared-crag';
 import type { Db, WithId } from '@crag-to-all/shared-firebase';
 import { Router } from 'express';
-import { logWarn } from '../../log/logger';
 import { listAuditEntries, listCallerMemberships, type AuditQuery, type AuditScope } from '../../store';
 import type { AuthAccountProfile, AuthCaller, AuthDirectory, IdTokenVerifier } from '../../types';
-import { profileByUid } from '../accounts';
+import { readAccountProfilesOrNone } from '../accounts';
 import { asyncHandler, forbidden } from '../errors';
 import { bearerAuth, loadedCaller } from '../middleware';
 import { parseAuditQuery } from '../validate';
@@ -31,14 +30,8 @@ async function actorProfiles(
   entries: ReadonlyArray<WithId<AuditEntry>>,
   directory: AuthDirectory | undefined,
 ): Promise<Map<string, AuthAccountProfile>> {
-  const uids = [...new Set(entries.flatMap(({ actor }) => (actor.type === 'user' ? [actor.uid] : [])))];
-  if (uids.length === 0 || !directory) return new Map();
-  try {
-    return profileByUid(await directory.getByUids(uids));
-  } catch (error) {
-    logWarn('Failed to read Auth profiles for audit entries', { uids: uids.length }, error);
-    return new Map();
-  }
+  const uids = entries.flatMap(({ actor }) => (actor.type === 'user' ? [actor.uid] : []));
+  return readAccountProfilesOrNone(directory, uids, 'audit entries');
 }
 
 function toEntryView(

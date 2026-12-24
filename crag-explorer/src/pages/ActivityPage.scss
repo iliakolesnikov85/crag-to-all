@@ -1,0 +1,174 @@
+.activity-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.activity-page__title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.activity-page__refresh {
+  margin-left: auto;
+}
+
+.activity-page__status {
+  margin: 0 0 1rem;
+  color: #5c636a;
+}
+
+.activity-page__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  color: #b42318;
+}
+
+.activity-page__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-page__more {
+  display: block;
+  margin: 0 auto;
+}
+
+.activity-author {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background: #fafafa;
+
+  p {
+    margin: 0;
+  }
+}
+
+.activity-author__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.activity-author__name {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.activity-author__email,
+.activity-author__uid,
+.activity-author__counts {
+  color: #5c636a;
+  font-size: 0.9rem;
+}
+
+.activity-author__uid {
+  font-family: monospace;
+}
+
+.activity-author__status {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.activity-author__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.activity-author__notice {
+  color: #8a5a00;
+}
+
+.activity-author__error {
+  color: #b42318;
+}
+
+.activity-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eee;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.activity-entry__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 32px;
+}
+
+.activity-entry__author {
+  font-weight: 600;
+}
+
+.activity-entry__email,
+.activity-entry__date,
+.activity-entry__kind,
+.activity-entry__meta {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.activity-entry__badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fde8e8;
+  color: #b42318;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.activity-entry__menu {
+  margin-left: auto;
+}
+
+.activity-entry__where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.activity-entry__gone {
+  color: #666;
+  font-style: italic;
+}
+
+.activity-entry__ascent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.activity-entry__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.activity-entry__error {
+  margin: 0;
+  color: #c82333;
+}

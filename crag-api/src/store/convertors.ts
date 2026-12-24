@@ -1,5 +1,8 @@
 import {
   findTitleImage,
+  type ActivityItem,
+  type ActivityRouteView,
+  type ActivityUser,
   type AscentRouteView,
   type AscentView,
   type Crag,
@@ -18,6 +21,7 @@ import type {
   WithId,
 } from '@crag-to-all/shared-firebase';
 import type { CragResponse, SectorWriteInput } from '../types';
+import type { ActivityDocument } from './activity';
 import type { RouteFeedDocument } from './routeFeed';
 import type { ResolvedRoute } from './routeRefs';
 
@@ -84,6 +88,34 @@ function ascentRouteView(
     cragId: live.cragId,
     cragName: cragName ?? doc.route.cragName,
     ...(topoImageFile ? { topoImageFile } : {}),
+  };
+}
+
+/**
+ * The route as it is now. When it is gone, an ascent's snapshot of it, or for
+ * a comment, which keeps none, only its crag.
+ */
+function activityRouteView(
+  doc: ActivityDocument,
+  live: ResolvedRoute | undefined,
+  cragName: string | undefined,
+): ActivityRouteView {
+  if (live) {
+    return {
+      id: live.route.id,
+      name: live.route.name,
+      sectorName: live.sectorName,
+      cragId: live.cragId,
+      cragName: cragName ?? (doc.kind === 'ascent' ? doc.route.cragName : null),
+    };
+  }
+  const snapshot = doc.kind === 'ascent' ? doc.route : undefined;
+  return {
+    id: null,
+    name: snapshot?.name ?? null,
+    sectorName: snapshot?.sectorName ?? null,
+    cragId: doc.cragId,
+    cragName: cragName ?? snapshot?.cragName ?? null,
   };
 }
 
@@ -222,6 +254,35 @@ export function toRouteFeedItem(
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
     author: { uid: doc.uid, name: authorName },
+  };
+}
+
+/** `live` is the route found now, and `cragName` the name of the crag it is in now. */
+export function toActivityItem(
+  doc: ActivityDocument,
+  live: ResolvedRoute | undefined,
+  cragName: string | undefined,
+  author: ActivityUser,
+): ActivityItem {
+  const base = {
+    id: doc._id.toHexString(),
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+    author,
+    route: activityRouteView(doc, live, cragName),
+  };
+  if (doc.kind === 'comment') {
+    return { kind: 'comment', ...base, comment: doc.comment };
+  }
+  return {
+    kind: 'ascent',
+    ...base,
+    date: doc.date,
+    type: doc.type,
+    ...(doc.tries !== undefined ? { tries: doc.tries } : {}),
+    ...(doc.gradeOpinion !== undefined ? { gradeOpinion: doc.gradeOpinion } : {}),
+    ...(doc.rating !== undefined ? { rating: doc.rating } : {}),
+    ...(doc.comment !== undefined ? { comment: doc.comment } : {}),
   };
 }
 

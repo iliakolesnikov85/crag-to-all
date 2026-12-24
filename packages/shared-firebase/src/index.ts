@@ -1,6 +1,7 @@
 export {
   findFirebaseUserByEmail,
   getFirebaseUsersByUid,
+  setFirebaseUserDisabled,
   setFirebaseUserName,
   setSuperadminClaim,
   verifyFirebaseIdToken,
@@ -29,6 +30,7 @@ export type {
   AscentRouteSnapshot,
   CragDocument,
   CragMemberDocument,
+  RateLimitDocument,
   RouteCommentDocument,
   SectorDocument,
   StoredRoute,

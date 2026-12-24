@@ -1,3 +1,5 @@
+const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
@@ -5,6 +7,20 @@ function pad(value: number): string {
 /** The local calendar day of `date`, `YYYY-MM-DD`. */
 export function localDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * Midnight that starts, or the last millisecond that ends, the local day
+ * `YYYY-MM-DD`, as an ISO date-time. Null for anything else.
+ */
+export function localDayBound(value: string, edge: 'start' | 'end'): string | null {
+  const match = DAY_PATTERN.exec(value);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const date = edge === 'start'
+    ? new Date(year, month, day)
+    : new Date(new Date(year, month, day + 1).getTime() - 1);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /**

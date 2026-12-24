@@ -2,6 +2,7 @@ import type { RouteFeedFilter } from '@crag-to-all/shared-crag';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import type { AuditFilters } from './audit';
 import { reportError } from './errorReporter';
+import type { ActivityFilters } from './moderation';
 
 const queryDefaults = {
   queries: {
@@ -51,6 +52,12 @@ export const queryKeys = {
   /** Matches both filters of a route's feed. */
   routeFeedAll: (routeId: string) => ['route-feed', routeId] as const,
   routeFeed: (routeId: string, filter: RouteFeedFilter) => ['route-feed', routeId, filter] as const,
+  /** Matches every route's feed. */
+  routeFeeds: ['route-feed'] as const,
+  /** Matches every page of the moderation activity, whatever the filters. */
+  activityAll: ['activity'] as const,
+  /** The activity the filters keep. */
+  activity: (filters: ActivityFilters) => ['activity', filters] as const,
   /** Matches every page of the audit log, whatever the filters. */
   auditAll: ['audit'] as const,
   audit: (filters: AuditFilters, cursor: string | null, limit: number) => (

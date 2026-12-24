@@ -1,6 +1,7 @@
 import type { RouteFeedAscent, RouteFeedItem } from '@crag-to-all/shared-crag';
 import { useState } from 'react';
 import { MdMoreVert } from 'react-icons/md';
+import { useNavigate } from 'react-router';
 import { useDeleteRouteAscent } from '../../api/useAscents';
 import { useDeleteRouteComment, useUpdateRouteComment } from '../../api/useRouteFeed';
 import { confirm } from '../../context/ConfirmContext';
@@ -31,6 +32,8 @@ interface RouteFeedEntryProps {
    * comment or ascent. Climbers edit their own ascents from the checkmark and the logbook.
    */
   canModerate: boolean;
+  /** A superadmin gets Author's activity, the moderation list of the author's posts. */
+  showAuthorActivity: boolean;
   /** Edits and deletes need the network. */
   online: boolean;
 }
@@ -39,7 +42,8 @@ interface EntryMenuProps {
   label: string;
   disabled: boolean;
   onEdit?: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
+  onAuthorActivity?: () => void;
 }
 
 function errorText(error: unknown, fallback: string): string {
@@ -59,7 +63,7 @@ function AscentDetails({ item }: { item: RouteFeedAscent }) {
   );
 }
 
-function EntryMenu({ label, disabled, onEdit, onDelete }: EntryMenuProps) {
+function EntryMenu({ label, disabled, onEdit, onDelete, onAuthorActivity }: EntryMenuProps) {
   return (
     <OptionsMenu
       label={label}
@@ -68,7 +72,8 @@ function EntryMenu({ label, disabled, onEdit, onDelete }: EntryMenuProps) {
       className="route-feed-entry__menu"
       items={[
         ...(onEdit ? [{ label: 'Edit', onSelect: onEdit }] : []),
-        { label: 'Delete', onSelect: onDelete },
+        ...(onDelete ? [{ label: 'Delete', onSelect: onDelete }] : []),
+        ...(onAuthorActivity ? [{ label: 'Author\'s activity', onSelect: onAuthorActivity }] : []),
       ]}
       renderButton={({ open, ...buttonProps }) => (
         <Button type="button" iconOnly size="sm" variant="ghost" active={open} {...buttonProps}>
@@ -80,7 +85,16 @@ function EntryMenu({ label, disabled, onEdit, onDelete }: EntryMenuProps) {
 }
 
 /** One comment or ascent of a route's feed. */
-function RouteFeedEntry({ item, routeId, cragId, viewerUid, canModerate, online }: RouteFeedEntryProps) {
+function RouteFeedEntry({
+  item,
+  routeId,
+  cragId,
+  viewerUid,
+  canModerate,
+  showAuthorActivity,
+  online,
+}: RouteFeedEntryProps) {
+  const navigate = useNavigate();
   const update = useUpdateRouteComment(routeId);
   const removeComment = useDeleteRouteComment(routeId);
   const removeAscent = useDeleteRouteAscent({ id: routeId, cragId });
@@ -93,7 +107,8 @@ function RouteFeedEntry({ item, routeId, cragId, viewerUid, canModerate, online 
   const day = item.kind === 'ascent' ? item.date : item.createdAt.slice(0, 10);
   const own = viewerUid !== null && viewerUid === item.author.uid;
   const editable = item.kind === 'comment' && own;
-  const showMenu = online && (editable || canModerate) && !editing;
+  const deletable = editable || canModerate;
+  const showMenu = online && (deletable || showAuthorActivity) && !editing;
   const busy = update.isPending || remove.isPending;
 
   const save = async (comment: string): Promise<boolean> => {
@@ -144,7 +159,10 @@ function RouteFeedEntry({ item, routeId, cragId, viewerUid, canModerate, online 
             label={own ? `Options for your ${noun} of ${day}` : `Options for the ${noun} by ${author}`}
             disabled={busy}
             onEdit={editable ? startEdit : undefined}
-            onDelete={() => void handleDelete()}
+            onDelete={deletable ? () => void handleDelete() : undefined}
+            onAuthorActivity={showAuthorActivity
+              ? () => navigate(`/admin/activity?uid=${encodeURIComponent(item.author.uid)}`)
+              : undefined}
           />
         ) : null}
       </div>

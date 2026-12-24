@@ -104,6 +104,15 @@ export function routeRefFilter<T extends RouteRef>(found: ResolvedRoute): Filter
   } as Filter<T>;
 }
 
+/** Current names of these crags by id. A crag that is gone is left out. */
+export async function findCragNames(db: Db, cragIds: readonly string[]): Promise<Map<string, string>> {
+  if (cragIds.length === 0) return new Map();
+  const docs = await cragsCol(db)
+    .find({ _id: { $in: [...new Set(cragIds)] } }, { projection: { name: 1 } })
+    .toArray();
+  return new Map(docs.map((doc) => [doc._id, doc.name]));
+}
+
 /** The route with this id now, or null. */
 export async function findRoute(db: Db, routeId: string): Promise<ResolvedRoute | null> {
   return (await resolveRoutes(db, [{ routeId }])).get(routeId) ?? null;

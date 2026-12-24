@@ -7,6 +7,7 @@ export * from './model/countries';
 export * from './model/descriptionHtml';
 export * from './model/audit';
 export * from './model/ascents';
+export * from './model/moderation';
 export * from './model/clientError';
 export * from './storage/storagePath';
 export * from './storage/storageUrl';

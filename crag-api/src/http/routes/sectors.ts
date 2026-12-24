@@ -4,7 +4,7 @@ import { recordAudit } from '../../audit/record';
 import { addSector, deleteSector, patchSector, replaceSector, requireWritableCrag } from '../../store';
 import type { IdTokenVerifier } from '../../types';
 import { asyncHandler } from '../errors';
-import { bearerAuth, requireCragAccess } from '../middleware';
+import { bearerAuth, requireCragAccess, requireNotBlocked } from '../middleware';
 import {
   parseCragId,
   parseReplaceSector,
@@ -17,12 +17,14 @@ import {
 /** Sector add, replace, patch, and delete on a crag the caller may change. */
 export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   const authenticate = bearerAuth(auth, false);
+  const notBlocked = requireNotBlocked(db);
   const writableCrag = requireCragAccess(db, requireWritableCrag);
   const router = Router();
 
   router.post(
     '/api/crags/:cragId/sectors',
     authenticate,
+    notBlocked,
     writableCrag,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
@@ -40,6 +42,7 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
   router.put(
     '/api/crags/:cragId/sectors/:sectorId',
     authenticate,
+    notBlocked,
     writableCrag,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
@@ -60,6 +63,7 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
   router.patch(
     '/api/crags/:cragId/sectors/:sectorId',
     authenticate,
+    notBlocked,
     writableCrag,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
@@ -80,6 +84,7 @@ export function sectorRoutes(db: Db, auth: IdTokenVerifier | undefined): Router 
   router.delete(
     '/api/crags/:cragId/sectors/:sectorId',
     authenticate,
+    notBlocked,
     writableCrag,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);

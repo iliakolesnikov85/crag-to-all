@@ -11,7 +11,7 @@ import {
 import type { AuthDirectory, IdTokenVerifier } from '../../types';
 import { attachAccountProfiles, lookupVerifiedAccount } from '../accounts';
 import { asyncHandler } from '../errors';
-import { bearerAuth, loadedCaller } from '../middleware';
+import { bearerAuth, loadedCaller, requireNotBlocked } from '../middleware';
 import { parseAccountEmail, parseCragId, parseMemberRole, parseMemberUserId } from '../validate';
 
 /** The caller's memberships, account lookup, and a crag's owner and admin rows. */
@@ -21,6 +21,7 @@ export function memberRoutes(
   accounts: AuthDirectory | undefined,
 ): Router {
   const authenticate = bearerAuth(auth, false);
+  const notBlocked = requireNotBlocked(db);
   const router = Router();
 
   router.get(
@@ -55,6 +56,7 @@ export function memberRoutes(
   router.put(
     '/api/crags/:cragId/members/:userId',
     authenticate,
+    notBlocked,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
       const userId = parseMemberUserId(req.params.userId);
@@ -74,6 +76,7 @@ export function memberRoutes(
   router.delete(
     '/api/crags/:cragId/members/:userId',
     authenticate,
+    notBlocked,
     asyncHandler(async (req, res) => {
       const cragId = parseCragId(req.params.cragId);
       const userId = parseMemberUserId(req.params.userId);

@@ -4,11 +4,13 @@ import { Router } from 'express';
 import { recordAudit } from '../../audit/record';
 import {
   deleteRouteComment,
+  deleteUserWrites,
   ensureUserProfile,
   findRouteComment,
   findUserNames,
   hasWriteMembership,
   insertRouteComment,
+  isUserBlocked,
   listRouteComments,
   requireReadableRoute,
   resolveRoutes,
@@ -16,9 +18,10 @@ import {
 } from '../../store';
 import { toRouteCommentView } from '../../store/convertors';
 import type { IdTokenVerifier } from '../../types';
-import { asyncHandler, forbidden } from '../errors';
-import { bearerAuth, loadedCaller } from '../middleware';
+import { asyncHandler, blocked, forbidden } from '../errors';
+import { bearerAuth, loadedCaller, requireNotBlocked } from '../middleware';
 import { parseObjectId, parseRouteCommentWrite, parseRouteId } from '../validate';
+import type { WriteQuota } from '../writeQuota';
 
 /** The comment's route id now. The stored one when the route is gone. */
 async function currentRouteId(db: Db, doc: RouteCommentDocument): Promise<string> {
@@ -33,10 +36,12 @@ async function currentRouteId(db: Db, doc: RouteCommentDocument): Promise<string
  * which the crag's owners and admins can read. Authors' names come from
  * `user_profiles`, so a page of comments never calls Firebase Auth. Writing a
  * comment creates the author's profile. An author with no profile shows
- * without a name.
+ * without a name. A blocked user writes, edits, and deletes nothing but
+ * their own comments, and `quota` limits how many comments each user writes.
  */
-export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
+export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined, quota: WriteQuota): Router {
   const authenticate = bearerAuth(auth, false);
+  const notBlocked = requireNotBlocked(db);
   const readCaller = bearerAuth(auth, true);
   const router = Router();
 
@@ -63,6 +68,8 @@ export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined): R
   router.post(
     '/api/routes/:routeId/comments',
     authenticate,
+    notBlocked,
+    quota('comment.create'),
     asyncHandler(async (req, res) => {
       const caller = loadedCaller(req);
       const routeId = parseRouteId(req.params.routeId);
@@ -70,6 +77,11 @@ export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined): R
       const found = await requireReadableRoute(db, routeId, caller);
       await ensureUserProfile(db, caller.uid, caller.name ?? null);
       const created = await insertRouteComment(db, caller.uid, found, comment);
+      // A block that landed after `notBlocked` may have deleted the user's posts before this one was saved.
+      if (await isUserBlocked(db, caller.uid)) {
+        await deleteUserWrites(db, caller.uid);
+        throw blocked();
+      }
       const body = await view(created, found.route.id);
       res.locals.auditExempt = true;
       res.status(201).location(`/api/comments/${body.id}`).json(body);
@@ -79,6 +91,7 @@ export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined): R
   router.put(
     '/api/comments/:commentId',
     authenticate,
+    notBlocked,
     asyncHandler(async (req, res) => {
       const caller = loadedCaller(req);
       const commentId = parseObjectId(req.params.commentId);
@@ -108,6 +121,7 @@ export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined): R
       if (!caller.superadmin && !(await hasWriteMembership(db, existing.cragId, caller.uid))) {
         throw forbidden();
       }
+      if (await isUserBlocked(db, caller.uid)) throw blocked();
       const live = (await resolveRoutes(db, [existing])).get(existing.routeId);
       const before = await view(existing, live?.route.id ?? existing.routeId);
       await deleteRouteComment(db, commentId);

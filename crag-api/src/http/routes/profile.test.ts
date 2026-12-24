@@ -33,6 +33,7 @@ function recordingDirectory(): RecordingDirectory {
     async setName(uid, name) {
       names.set(uid, name);
     },
+    async setDisabled() {},
   };
 }
 

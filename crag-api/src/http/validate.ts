@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ACTIVITY_PAGE_MAX,
+  ACTIVITY_PAGE_SIZE,
   ASCENT_COMMENT_MAX_LENGTH,
   ASCENT_RATING_MAX,
   ASCENT_TRIES_MAX,
@@ -43,8 +45,10 @@ import {
 import { BSON } from '@crag-to-all/shared-firebase';
 import { z, ZodError } from 'zod';
 import {
+  ACTIVITY_CURSOR_PATTERN,
   AUDIT_CURSOR_PATTERN,
   ROUTE_FEED_CURSOR_PATTERN,
+  type ActivityQuery,
   type AuditQuery,
   type RouteFeedQuery,
 } from '../store';
@@ -349,6 +353,27 @@ const routeFeedQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(ROUTE_FEED_PAGE_MAX).default(ROUTE_FEED_PAGE_SIZE),
 });
 
+/** A Firebase Auth uid in a path or a query. */
+const uidSchema = nonemptyString(128);
+
+/**
+ * Query string of `GET /api/admin/activity`. Unknown parameters are rejected.
+ * `uid` and `email` both name the author, so only one may be given.
+ */
+const activityQuerySchema = z
+  .strictObject({
+    uid: uidSchema.optional(),
+    email: nonemptyString(320).transform((value) => value.toLowerCase()).optional(),
+    from: auditDateSchema.transform((value) => new Date(value)).optional(),
+    to: auditDateSchema.transform(auditEndDate).optional(),
+    cursor: z.string().regex(ACTIVITY_CURSOR_PATTERN, 'is not a cursor from a previous page').optional(),
+    limit: z.coerce.number().int().min(1).max(ACTIVITY_PAGE_MAX).default(ACTIVITY_PAGE_SIZE),
+  })
+  .refine((query) => query.uid === undefined || query.email === undefined, {
+    message: 'give uid or email, not both',
+    path: ['email'],
+  });
+
 /**
  * A calendar day, from 1900 to tomorrow in UTC: east of Greenwich the
  * climber's today can already be tomorrow there.
@@ -597,6 +622,15 @@ function parseAuditQuery(query: unknown): AuditQuery {
   return parseWith(auditQuerySchema, query);
 }
 
+/** `email` is for the route to look up: the store filters by `uid` only. */
+function parseActivityQuery(query: unknown): ActivityQuery & { email?: string } {
+  return parseWith(activityQuerySchema, query);
+}
+
+function parseUserId(value: unknown): string {
+  return parseWith(uidSchema, value);
+}
+
 function parseRouteFeedQuery(query: unknown): RouteFeedQuery {
   return parseWith(routeFeedQuerySchema, query);
 }
@@ -624,6 +658,7 @@ function parseProfileWrite(body: unknown): MyProfile {
 }
 
 export {
+  parseActivityQuery,
   parseAscentWrite,
   parseAuditQuery,
   parseClientErrorReport,
@@ -644,4 +679,5 @@ export {
   parseSectorPatch,
   parseSectorId,
   parseSectorWrite,
+  parseUserId,
 };

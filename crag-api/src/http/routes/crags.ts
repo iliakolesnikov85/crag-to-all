@@ -15,7 +15,7 @@ import { cragContentHash } from '../../store/contentHash';
 import { toCragResponse } from '../../store/convertors';
 import type { CragContentPatchInput, IdTokenVerifier } from '../../types';
 import { asyncHandler, readOnly } from '../errors';
-import { bearerAuth, loadedCrag, requireCragAccess, requireSuperadmin } from '../middleware';
+import { bearerAuth, loadedCrag, requireCragAccess, requireNotBlocked, requireSuperadmin } from '../middleware';
 import { parseCragContentPatch, parseCragId, parseCragSettingsPatch, parseCreateCrag } from '../validate';
 
 /** Content patch fields the app may send for an extracted crag. */
@@ -35,6 +35,7 @@ function assertContentPatchAllowed(crag: CragDocument, patch: CragContentPatchIn
 /** Catalog, crag reads, GPX, and crag create, patch, settings, and delete. */
 export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   const authenticate = bearerAuth(auth, false);
+  const notBlocked = requireNotBlocked(db);
   const readCaller = bearerAuth(auth, true);
   const managedCrag = requireCragAccess(db, requireManagedCrag);
   const router = Router();
@@ -91,6 +92,7 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   router.post(
     '/api/crags',
     authenticate,
+    notBlocked,
     requireSuperadmin(),
     asyncHandler(async (req, res) => {
       const created = await createCrag(db, parseCreateCrag(req.body));
@@ -108,6 +110,7 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   router.patch(
     '/api/crags/:cragId',
     authenticate,
+    notBlocked,
     managedCrag,
     asyncHandler(async (req, res) => {
       const patch = parseCragContentPatch(req.body);
@@ -129,6 +132,7 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   router.patch(
     '/api/crags/:cragId/settings',
     authenticate,
+    notBlocked,
     requireSuperadmin(),
     asyncHandler(async (req, res) => {
       const patch = parseCragSettingsPatch(req.body);
@@ -151,6 +155,7 @@ export function cragRoutes(db: Db, auth: IdTokenVerifier | undefined): Router {
   router.delete(
     '/api/crags/:cragId',
     authenticate,
+    notBlocked,
     requireSuperadmin(),
     asyncHandler(async (req, res) => {
       const { crag, members } = await deleteCrag(db, parseCragId(req.params.cragId));

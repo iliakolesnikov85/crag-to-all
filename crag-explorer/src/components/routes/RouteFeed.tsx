@@ -61,7 +61,9 @@ function RouteFeed({ routeId, cragId }: RouteFeedProps) {
   const headingId = useId();
   const [filter, setFilter] = useState<RouteFeedFilter>('comments');
   const online = useOnlineStatus();
-  const viewerUid = useAuthSession()?.uid ?? null;
+  const account = useAuthSession();
+  const viewerUid = account?.uid ?? null;
+  const superadmin = account?.superadmin === true;
   const canModerate = useCanManageCrag(cragId);
   const feed = useRouteFeed(routeId, filter);
   const create = useCreateRouteComment(routeId);
@@ -129,6 +131,7 @@ function RouteFeed({ routeId, cragId }: RouteFeedProps) {
               cragId={cragId}
               viewerUid={viewerUid}
               canModerate={canModerate}
+              showAuthorActivity={superadmin}
               online={online}
             />
           ))}

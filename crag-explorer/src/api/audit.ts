@@ -8,11 +8,11 @@ import {
   type AuditSubAction,
   type AuditSubChange,
 } from '@crag-to-all/shared-crag';
+import { localDayBound } from '../utils/common/formatDate';
 import { apiFetch, readApiError } from './client';
 
 const AUDIT_PATH = '/api/audit';
 const UNEXPECTED_RESPONSE = 'Audit log returned an unexpected response';
-const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** The server's limits for a filter value. A longer one is dropped here, not sent to fail. */
 const MAX_FILTER_LENGTH = 500;
 const MAX_FILTER_LENGTHS: Readonly<Partial<Record<AuditFilterKey, number>>> = {
@@ -22,7 +22,7 @@ const MAX_FILTER_LENGTHS: Readonly<Partial<Record<AuditFilterKey, number>>> = {
   routeId: 128,
 };
 const ACTOR_TYPES = new Set(['user', 'system']);
-const TARGET_TYPES = new Set(['crag', 'sector', 'member', 'image', 'ascent', 'comment']);
+const TARGET_TYPES = new Set(['crag', 'sector', 'member', 'image', 'ascent', 'comment', 'user']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -41,17 +41,6 @@ function isSubChange(value: unknown): value is AuditSubChange {
     && isAuditSubAction(value.action)
     && typeof value.id === 'string'
     && (value.label === undefined || typeof value.label === 'string');
-}
-
-/** Midnight that starts or the last millisecond that ends a local day, as an ISO date-time. */
-function localDayBound(value: string, edge: 'start' | 'end'): string | null {
-  const match = DATE_ONLY_PATTERN.exec(value);
-  if (!match) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
-  const date = edge === 'start'
-    ? new Date(year, month, day)
-    : new Date(new Date(year, month, day + 1).getTime() - 1);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function readEntry(value: unknown): AuditEntryView {

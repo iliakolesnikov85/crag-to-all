@@ -116,6 +116,21 @@ describe('listAuditEntries', () => {
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer token-1');
   });
 
+  it('reads a user block, which names no crag', async () => {
+    const block = {
+      ...entry,
+      action: 'user.block',
+      actor: { type: 'user', uid: 'boss', email: 'boss@example.com', superadmin: true },
+      target: { type: 'user', id: 'spammer', label: 'Spam Bot' },
+      meta: { deletedComments: 3, deletedAscents: 0, accountDisabled: true },
+    };
+    delete (block as { cragId?: string }).cragId;
+    delete (block as { changes?: unknown }).changes;
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ entries: [block], nextCursor: null }));
+
+    await expect(listAuditEntries({}, null, 50)).resolves.toEqual({ entries: [block], nextCursor: null });
+  });
+
   it('keeps the known route sub-changes of an entry and drops the rest', async () => {
     const known = { action: 'route.delete', id: 'r1', label: 'Classic' };
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({

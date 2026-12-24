@@ -11,16 +11,19 @@ import { clientErrorRoutes, type ClientErrorRouteOptions } from './routes/client
 import { cragRoutes } from './routes/crags';
 import { imageRoutes } from './routes/images';
 import { memberRoutes } from './routes/members';
+import { moderationRoutes } from './routes/moderation';
 import { profileRoutes } from './routes/profile';
 import { routeCommentRoutes } from './routes/routeComments';
 import { routeFeedRoutes } from './routes/routeFeed';
 import { sectorRoutes } from './routes/sectors';
+import { createWriteQuota, type WriteQuotaOptions } from './writeQuota';
 
 export interface AppOptions {
   storage?: ImageStorage;
   auth?: IdTokenVerifier;
   accounts?: AuthDirectory;
   clientErrors?: ClientErrorRouteOptions;
+  writeQuotas?: WriteQuotaOptions;
 }
 
 export function createApp(db: Db, options: AppOptions = {}): Express {
@@ -57,10 +60,12 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
   app.use(imageRoutes(db, options.auth, options.storage));
   app.use(sectorRoutes(db, options.auth));
   app.use(auditRoutes(db, options.auth, options.accounts));
-  app.use(ascentRoutes(db, options.auth));
-  app.use(routeCommentRoutes(db, options.auth));
+  const quota = createWriteQuota(db, options.writeQuotas);
+  app.use(ascentRoutes(db, options.auth, quota));
+  app.use(routeCommentRoutes(db, options.auth, quota));
   app.use(routeFeedRoutes(db, options.auth));
-  app.use(profileRoutes(db, options.auth, options.accounts));
+  app.use(profileRoutes(db, options.auth, options.accounts, quota));
+  app.use(moderationRoutes(db, options.auth, options.accounts));
 
   app.use('/api', (_req, _res, next) => {
     next(new HttpError(404, { error: 'not_found' }));

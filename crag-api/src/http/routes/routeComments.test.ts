@@ -36,6 +36,9 @@ const directory: AuthDirectory = {
   async setName() {
     throw new Error('Comments set no Auth name');
   },
+  async setDisabled() {
+    throw new Error('Comments disable no account');
+  },
 };
 
 function route(id: string, fields: Partial<StoredRoute> = {}): StoredRoute {

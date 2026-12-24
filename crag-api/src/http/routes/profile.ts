@@ -5,20 +5,23 @@ import { logError } from '../../log/logger';
 import { saveUserName } from '../../store';
 import type { AuthDirectory, IdTokenVerifier } from '../../types';
 import { accountsFailed, accountsUnavailable, asyncHandler } from '../errors';
-import { bearerAuth, loadedCaller } from '../middleware';
+import { bearerAuth, loadedCaller, requireNotBlocked } from '../middleware';
 import { parseProfileWrite } from '../validate';
+import type { WriteQuota } from '../writeQuota';
 
 /**
  * The caller's public profile. A name change goes to Firebase Auth first and
  * then to `user_profiles`, which comments read names from. When Auth fails,
  * neither changes. When the profile write fails, the request fails and
  * saving again puts both in step. A profile is the user's own data, so no
- * audit entry is written.
+ * audit entry is written. A blocked user changes nothing, and `quota`
+ * limits how often a user changes their name.
  */
 export function profileRoutes(
   db: Db,
   auth: IdTokenVerifier | undefined,
   accounts: AuthDirectory | undefined,
+  quota: WriteQuota,
 ): Router {
   const authenticate = bearerAuth(auth, false);
   const router = Router();
@@ -26,6 +29,8 @@ export function profileRoutes(
   router.put(
     '/api/me/profile',
     authenticate,
+    requireNotBlocked(db),
+    quota('profile.update'),
     asyncHandler(async (req, res) => {
       const caller = loadedCaller(req);
       const { name } = parseProfileWrite(req.body);

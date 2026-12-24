@@ -10,7 +10,7 @@ declare global {
        * Set by the crag access middleware after the caller is allowed to change
        * this crag: its content, or on gallery routes only what the app manages.
        */
-      writableCrag?: CragDocument;
+      crag?: CragDocument;
     }
 
     interface Locals {

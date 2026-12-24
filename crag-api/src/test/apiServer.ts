@@ -3,7 +3,7 @@ import type { Express } from 'express';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
-import { createApp } from '../http/app';
+import { createApp, type AppOptions } from '../http/app';
 import { ensureIndexes } from '../store';
 import type { AuthCaller, AuthDirectory, IdTokenVerifier, ImageStorage } from '../types';
 
@@ -74,7 +74,8 @@ export function useApiServer() {
     };
   }
 
-  function appFor(caller: AuthCaller, accounts?: AuthDirectory) {
+  /** An app whose every token is `caller`. `options` adds to or replaces the defaults, such as `writeQuotas`. */
+  function appFor(caller: AuthCaller, accounts?: AuthDirectory, options: AppOptions = {}) {
     return createApp(db, {
       auth: {
         async verifyIdToken() {
@@ -82,6 +83,7 @@ export function useApiServer() {
         },
       },
       accounts,
+      ...options,
     });
   }
 
@@ -123,6 +125,7 @@ export function useApiServer() {
     await db.collection('ascents').deleteMany({});
     await db.collection('route_comments').deleteMany({});
     await db.collection('user_profiles').deleteMany({});
+    await db.collection('rate_limits').deleteMany({});
     uploaded.clear();
   });
 

@@ -8,6 +8,9 @@ import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 import './ProfileDialog.scss';
 
+/** crag-api codes whose message tells the user what to do, such as when to try again. */
+const SHOWN_API_CODES: ReadonlySet<unknown> = new Set(['rate_limited', 'blocked']);
+
 interface ProfileDialogProps {
   onClose: () => void;
 }
@@ -16,6 +19,9 @@ function actionError(error: unknown, fallback: string): string {
   const code = error && typeof error === 'object' && 'code' in error
     ? (error as { code: unknown }).code
     : '';
+  if (SHOWN_API_CODES.has(code) && error instanceof Error) {
+    return error.message;
+  }
   if (code === 'auth/too-many-requests') {
     return 'Too many emails were sent. Wait a few minutes and try again.';
   }
