@@ -60,13 +60,24 @@
   gap: 0.45rem;
 }
 
+// A line keeps the one action that cannot be undone apart from the rest.
+.profile-dialog__action--delete {
+  padding-top: 0.85rem;
+  border-top: 1px solid #dee2e6;
+}
+
 .profile-dialog__notice,
+.profile-dialog__hint,
 .profile-dialog__error {
   margin: 0;
 }
 
 .profile-dialog__notice {
   color: #1b5e20;
+}
+
+.profile-dialog__hint {
+  color: #666;
 }
 
 .profile-dialog__error {

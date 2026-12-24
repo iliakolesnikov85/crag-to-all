@@ -104,6 +104,17 @@ export async function setFirebaseUserDisabled(uid: string, disabled: boolean): P
   }
 }
 
+/** Deletes one user's account. An account that is already gone counts as deleted. */
+export async function deleteFirebaseUser(uid: string): Promise<void> {
+  try {
+    await getAuth().deleteUser(uid);
+  } catch (error) {
+    if (authErrorCode(error) === USER_NOT_FOUND) return;
+    console.error('Failed to delete a Firebase user:', error);
+    throw error;
+  }
+}
+
 /**
  * Sets the custom claim `superadmin` to the boolean `true` for one user.
  * Other custom claims are kept. Call `initializeFirebase(false)` first.

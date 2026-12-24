@@ -5,6 +5,7 @@ import { logError } from '../log/logger';
 import type { AuthDirectory, IdTokenVerifier, ImageStorage } from '../types';
 import { asyncHandler, errorHandler, HttpError } from './errors';
 import { REQUEST_ID_HEADER, requestLog } from './requestLog';
+import { accountRoutes } from './routes/account';
 import { ascentRoutes } from './routes/ascents';
 import { auditRoutes } from './routes/audit';
 import { clientErrorRoutes, type ClientErrorRouteOptions } from './routes/clientErrors';
@@ -12,7 +13,6 @@ import { cragRoutes } from './routes/crags';
 import { imageRoutes } from './routes/images';
 import { memberRoutes } from './routes/members';
 import { moderationRoutes } from './routes/moderation';
-import { profileRoutes } from './routes/profile';
 import { routeCommentRoutes } from './routes/routeComments';
 import { routeFeedRoutes } from './routes/routeFeed';
 import { sectorRoutes } from './routes/sectors';
@@ -64,7 +64,7 @@ export function createApp(db: Db, options: AppOptions = {}): Express {
   app.use(ascentRoutes(db, options.auth, quota));
   app.use(routeCommentRoutes(db, options.auth, quota));
   app.use(routeFeedRoutes(db, options.auth));
-  app.use(profileRoutes(db, options.auth, options.accounts, quota));
+  app.use(accountRoutes(db, options.auth, options.accounts, quota));
   app.use(moderationRoutes(db, options.auth, options.accounts));
 
   app.use('/api', (_req, _res, next) => {

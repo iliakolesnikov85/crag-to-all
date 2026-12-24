@@ -1,9 +1,9 @@
 import type { Request, RequestHandler } from 'express';
 import type { CragDocument, Db } from '@crag-to-all/shared-firebase';
 import { currentRequestContext, logError, logWarn } from '../log/logger';
-import { isUserBlocked } from '../store';
+import { isAccountDeleted, isUserBlocked } from '../store';
 import type { AuthCaller, IdTokenVerifier } from '../types';
-import { asyncHandler, blocked, emailNotVerified, forbidden, unauthorized } from './errors';
+import { accountDeleted, asyncHandler, blocked, emailNotVerified, forbidden, unauthorized } from './errors';
 import { parseCragId } from './validate';
 
 /** Firebase Auth codes for a token the client must replace: expired, revoked, or of a disabled or deleted account. */
@@ -130,16 +130,18 @@ export function requireCragAccess(
 
 /**
  * Refuses a user a superadmin blocked with 403 `blocked`, at once: a
- * disabled Firebase account keeps a valid ID token for up to an hour. Put it
+ * disabled Firebase account keeps a valid ID token for up to an hour. So does
+ * a deleted one, which is refused with 403 `account_deleted`. Put it
  * after `bearerAuth` on every route that writes. Only a delete of the caller's
  * own comment or ascent goes without it, so those routes check the block
  * themselves when the post is someone else's.
  */
 export function requireNotBlocked(db: Db): RequestHandler {
   return asyncHandler(async (req, _res, next) => {
-    if (await isUserBlocked(db, loadedCaller(req).uid)) {
-      throw blocked();
-    }
+    const { uid } = loadedCaller(req);
+    const [userBlocked, deleted] = await Promise.all([isUserBlocked(db, uid), isAccountDeleted(db, uid)]);
+    if (userBlocked) throw blocked();
+    if (deleted) throw accountDeleted();
     next();
   });
 }

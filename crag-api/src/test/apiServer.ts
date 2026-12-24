@@ -126,6 +126,7 @@ export function useApiServer() {
     await db.collection('route_comments').deleteMany({});
     await db.collection('user_profiles').deleteMany({});
     await db.collection('rate_limits').deleteMany({});
+    await db.collection('deleted_accounts').deleteMany({});
     uploaded.clear();
   });
 

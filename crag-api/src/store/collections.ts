@@ -4,6 +4,7 @@ import type {
   CragDocument,
   CragMemberDocument,
   Db,
+  DeletedAccountDocument,
   RateLimitDocument,
   RouteCommentDocument,
   SectorDocument,
@@ -19,6 +20,7 @@ const ASCENTS = 'ascents';
 const ROUTE_COMMENTS = 'route_comments';
 const USER_PROFILES = 'user_profiles';
 const RATE_LIMITS = 'rate_limits';
+const DELETED_ACCOUNTS = 'deleted_accounts';
 const DUPLICATE_SECTOR_NAMES =
   'Sector names must be unique within a crag, ignoring case. Resolve duplicate sector names and retry.';
 const DUPLICATE_ROUTE_IDS =
@@ -54,6 +56,10 @@ export function userProfilesCol(db: Db) {
 
 export function rateLimitsCol(db: Db) {
   return db.collection<RateLimitDocument>(RATE_LIMITS);
+}
+
+export function deletedAccountsCol(db: Db) {
+  return db.collection<DeletedAccountDocument>(DELETED_ACCOUNTS);
 }
 
 export function now(): Date {
@@ -135,4 +141,6 @@ export async function ensureIndexes(db: Db): Promise<void> {
   ]);
   // A window's counter goes once the window is over.
   await rateLimitsCol(db).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined);
+  // A deleted account's mark goes once its last ID token has expired.
+  await deletedAccountsCol(db).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined);
 }

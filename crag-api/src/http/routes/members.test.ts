@@ -66,6 +66,7 @@ describe('member routes', () => {
       },
       async setName() {},
       async setDisabled() {},
+      async deleteUser() {},
     };
   }
 
@@ -443,6 +444,9 @@ describe('member routes', () => {
         throw new Error('auth down');
       },
       async setDisabled() {
+        throw new Error('auth down');
+      },
+      async deleteUser() {
         throw new Error('auth down');
       },
     };

@@ -42,6 +42,7 @@ function recordingDirectory(switched: Array<[string, boolean]>): AuthDirectory {
     async setDisabled(uid, disabled) {
       switched.push([uid, disabled]);
     },
+    async deleteUser() {},
   };
 }
 
@@ -57,6 +58,9 @@ function failingDirectory(): AuthDirectory {
       throw new Error('Auth is down');
     },
     async setDisabled() {
+      throw new Error('Auth is down');
+    },
+    async deleteUser() {
       throw new Error('Auth is down');
     },
   };

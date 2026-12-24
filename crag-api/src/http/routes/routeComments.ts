@@ -14,6 +14,7 @@ import {
   listRouteComments,
   requireReadableRoute,
   resolveRoutes,
+  undoWriteOfDeletedAccount,
   updateRouteComment,
 } from '../../store';
 import { toRouteCommentView } from '../../store/convertors';
@@ -77,6 +78,7 @@ export function routeCommentRoutes(db: Db, auth: IdTokenVerifier | undefined, qu
       const found = await requireReadableRoute(db, routeId, caller);
       await ensureUserProfile(db, caller.uid, caller.name ?? null);
       const created = await insertRouteComment(db, caller.uid, found, comment);
+      await undoWriteOfDeletedAccount(db, caller.uid);
       // A block that landed after `notBlocked` may have deleted the user's posts before this one was saved.
       if (await isUserBlocked(db, caller.uid)) {
         await deleteUserWrites(db, caller.uid);

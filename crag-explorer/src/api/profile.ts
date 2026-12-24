@@ -1,6 +1,7 @@
 import type { MyProfile } from '@crag-to-all/shared-crag';
 import { apiFetch, readApiError } from './client';
 
+const ACCOUNT_PATH = '/api/me';
 const PROFILE_PATH = '/api/me/profile';
 
 function readProfile(body: unknown): MyProfile {
@@ -25,4 +26,12 @@ export async function updateMyProfile(name: string): Promise<MyProfile> {
     throw await readApiError(response, `Failed to save the name (${response.status})`);
   }
   return readProfile(await response.json());
+}
+
+/** Deletes the signed-in user's account with their ascents, comments, and crag roles. */
+export async function deleteMyAccount(): Promise<void> {
+  const response = await apiFetch(ACCOUNT_PATH, { method: 'DELETE' });
+  if (!response.ok) {
+    throw await readApiError(response, `Failed to delete the account (${response.status})`);
+  }
 }

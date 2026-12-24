@@ -4,12 +4,25 @@ import { useMutation } from '@tanstack/react-query';
 import { sendPasswordReset } from '../../auth/firebaseAuth';
 import { saveDisplayName } from '../../auth/profileName';
 import { useAuthSession } from '../../auth/useAuthSession';
+import { useDeleteAccount } from '../../auth/useDeleteAccount';
+import { confirm } from '../../context/ConfirmContext';
+import { useOnlineStatus } from '../../utils/browser/useOnlineStatus';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
 import './ProfileDialog.scss';
 
-/** crag-api codes whose message tells the user what to do, such as when to try again. */
-const SHOWN_API_CODES: ReadonlySet<unknown> = new Set(['rate_limited', 'blocked']);
+/** Codes whose message tells the user what to do, such as when to try again. */
+const SHOWN_CODES: ReadonlySet<unknown> = new Set([
+  // From crag-api.
+  'rate_limited',
+  'blocked',
+  'superadmin_account',
+  'account_deleted',
+  'account_not_deleted',
+  // From useDeleteAccount.
+  'account_changed',
+  'sign_out_failed',
+]);
 
 interface ProfileDialogProps {
   onClose: () => void;
@@ -19,7 +32,7 @@ function actionError(error: unknown, fallback: string): string {
   const code = error && typeof error === 'object' && 'code' in error
     ? (error as { code: unknown }).code
     : '';
-  if (SHOWN_API_CODES.has(code) && error instanceof Error) {
+  if (SHOWN_CODES.has(code) && error instanceof Error) {
     return error.message;
   }
   if (code === 'auth/too-many-requests') {
@@ -36,6 +49,7 @@ function actionError(error: unknown, fallback: string): string {
 
 function ProfileDialog({ onClose }: ProfileDialogProps) {
   const account = useAuthSession();
+  const online = useOnlineStatus();
   const nameId = useId();
   const [name, setName] = useState(account?.displayName ?? '');
   const saveName = useMutation({
@@ -51,7 +65,9 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
     },
   });
 
-  const busy = saveName.isPending || sendReset.isPending;
+  const deleteAccount = useDeleteAccount();
+
+  const busy = saveName.isPending || sendReset.isPending || deleteAccount.isPending;
   const email = account?.email?.trim() ?? '';
   // Saving the name it already has is allowed: when crag-api saved it to
   // Firebase Auth but not to the profile, saving again puts both in step.
@@ -72,6 +88,17 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
   const requestReset = () => {
     if (busy || !email) return;
     sendReset.mutate(email);
+  };
+
+  const requestDelete = async () => {
+    if (busy || !online || !account) return;
+    const confirmed = await confirm({
+      title: 'Delete account',
+      message: 'Delete your account, with your ascents, comments, and crag roles? This cannot be undone.',
+      confirmLabel: 'Delete account',
+      destructive: true,
+    });
+    if (confirmed) deleteAccount.mutate(account.uid, { onSuccess: onClose });
   };
 
   return (
@@ -140,6 +167,24 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
           {sendReset.isError ? (
             <p className="profile-dialog__error" role="alert">
               {actionError(sendReset.error, 'Could not send the password reset. Try again.')}
+            </p>
+          ) : null}
+        </div>
+        <div className="profile-dialog__action profile-dialog__action--delete">
+          <Button
+            type="button"
+            variant="danger"
+            disabled={busy || !online}
+            onClick={() => void requestDelete()}
+          >
+            {deleteAccount.isPending ? 'Deleting...' : 'Delete account'}
+          </Button>
+          {!online ? (
+            <p className="profile-dialog__hint">Connect to the internet to delete your account.</p>
+          ) : null}
+          {deleteAccount.isError ? (
+            <p className="profile-dialog__error" role="alert">
+              {actionError(deleteAccount.error, 'Could not delete the account. Try again.')}
             </p>
           ) : null}
         </div>

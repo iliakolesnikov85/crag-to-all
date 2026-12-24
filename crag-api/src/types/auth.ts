@@ -30,7 +30,7 @@ export interface AuthAccountProfile {
 }
 
 /**
- * Account reads and name changes against Firebase Auth.
+ * Account reads and changes against Firebase Auth.
  * Tests pass a stub. The server passes the Admin SDK implementation.
  */
 export interface AuthDirectory {
@@ -42,4 +42,6 @@ export interface AuthDirectory {
   setName(uid: string, name: string | null): Promise<void>;
   /** Disables or enables the account in Firebase Auth. */
   setDisabled(uid: string, disabled: boolean): Promise<void>;
+  /** Deletes the account. One that is already gone is not an error. */
+  deleteUser(uid: string): Promise<void>;
 }

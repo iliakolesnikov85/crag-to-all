@@ -1,4 +1,5 @@
 export {
+  deleteFirebaseUser,
   findFirebaseUserByEmail,
   getFirebaseUsersByUid,
   setFirebaseUserDisabled,
@@ -30,6 +31,7 @@ export type {
   AscentRouteSnapshot,
   CragDocument,
   CragMemberDocument,
+  DeletedAccountDocument,
   RateLimitDocument,
   RouteCommentDocument,
   SectorDocument,

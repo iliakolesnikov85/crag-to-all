@@ -103,6 +103,11 @@ export function blocked(): HttpError {
   return new HttpError(403, { error: 'blocked', message: 'This account is blocked' });
 }
 
+/** The user deleted the account, but still holds a valid ID token. */
+export function accountDeleted(): HttpError {
+  return new HttpError(403, { error: 'account_deleted', message: 'This account was deleted' });
+}
+
 /** Too many writes of one kind. `retryAfterSeconds` goes in the `Retry-After` header. */
 export function rateLimited(message: string, retryAfterSeconds: number): HttpError {
   return new HttpError(429, { error: 'rate_limited', message, retryAfterSeconds });

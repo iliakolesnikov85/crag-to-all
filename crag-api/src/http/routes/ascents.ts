@@ -14,6 +14,7 @@ import {
   replaceAscent,
   requireReadableRoute,
   toAscentViews,
+  undoWriteOfDeletedAccount,
 } from '../../store';
 import { toAscentView } from '../../store/convertors';
 import type { IdTokenVerifier } from '../../types';
@@ -59,6 +60,7 @@ export function ascentRoutes(db: Db, auth: IdTokenVerifier | undefined, quota: W
       const found = await requireReadableRoute(db, routeId, caller);
       await ensureUserProfile(db, caller.uid, caller.name ?? null);
       const created = await insertAscent(db, caller.uid, found, input);
+      await undoWriteOfDeletedAccount(db, caller.uid);
       // A block that landed after `notBlocked` may have deleted the user's posts before this one was saved.
       if (await isUserBlocked(db, caller.uid)) {
         await deleteUserWrites(db, caller.uid);

@@ -39,6 +39,9 @@ const directory: AuthDirectory = {
   async setDisabled() {
     throw new Error('Comments disable no account');
   },
+  async deleteUser() {
+    throw new Error('Comments delete no account');
+  },
 };
 
 function route(id: string, fields: Partial<StoredRoute> = {}): StoredRoute {

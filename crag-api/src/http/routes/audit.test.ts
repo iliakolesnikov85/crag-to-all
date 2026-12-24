@@ -32,6 +32,7 @@ const directory: AuthDirectory = {
   },
   async setName() {},
   async setDisabled() {},
+  async deleteUser() {},
 };
 
 describe('GET /api/audit', () => {

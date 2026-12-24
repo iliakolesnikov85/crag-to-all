@@ -1,5 +1,13 @@
 export { hasWriteMembership } from './access';
 export {
+  deleteUserAccountData,
+  isAccountDeleted,
+  markAccountDeleted,
+  undoWriteOfDeletedAccount,
+  unmarkAccountDeleted,
+  type DeletedAccountCounts,
+} from './account';
+export {
   ACTIVITY_CURSOR_PATTERN,
   countUserWrites,
   deleteUserWrites,

@@ -161,3 +161,13 @@ export interface RateLimitDocument {
   count: number;
   expiresAt: Date;
 }
+
+/**
+ * Mongo `deleted_accounts` document: the user deleted their account, so an ID
+ * token they still hold writes nothing. `_id` is the Firebase Auth uid. A TTL
+ * index removes it once `expiresAt` has passed and no such token is valid.
+ */
+export interface DeletedAccountDocument {
+  _id: string;
+  expiresAt: Date;
+}

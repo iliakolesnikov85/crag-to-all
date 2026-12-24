@@ -324,6 +324,14 @@ export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(getFirebaseAuth(), email);
 }
 
+/**
+ * True when requests carry this user's token now. The session can lag behind
+ * it: another tab's sign-in changes the token first.
+ */
+export function isCurrentUser(uid: string): boolean {
+  return isAuthEnabled() && getFirebaseAuth().currentUser?.uid === uid;
+}
+
 export async function signOutCurrentUser(): Promise<void> {
   await signOut(getFirebaseAuth());
 }

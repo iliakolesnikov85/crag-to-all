@@ -24,6 +24,7 @@ const directory: AuthDirectory = {
   },
   async setName() {},
   async setDisabled() {},
+  async deleteUser() {},
 };
 
 function route(id: string): StoredRoute {

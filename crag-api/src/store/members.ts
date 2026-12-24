@@ -60,14 +60,6 @@ function assertCanSetRole(
   }
 }
 
-/** An owner may remove an admin only. A superadmin may remove either role. */
-function assertCanRemove(caller: AuthCaller, existingRole: CragMemberRole): void {
-  if (caller.superadmin) return;
-  if (existingRole !== 'admin') {
-    throw forbidden();
-  }
-}
-
 async function saveMemberRole(
   db: Db,
   cragId: string,
@@ -159,15 +151,14 @@ export async function deleteMember(
   caller: AuthCaller,
 ): Promise<CragMemberRole> {
   await requireMemberManager(db, cragId, caller);
-  const existing = await membersCol(db).findOne(
-    { cragId, userId },
-    { projection: { role: 1 } },
-  );
-  if (!existing) throw notFound('member');
-  assertCanRemove(caller, existing.role);
-  const deleted = await membersCol(db).deleteOne({ cragId, userId });
-  if (deleted.deletedCount === 0) throw notFound('member');
-  return existing.role;
+  // The role is part of the delete, so a promotion to owner during the request is not undone.
+  const removable: Filter<CragMemberDocument> = caller.superadmin
+    ? { cragId, userId }
+    : { cragId, userId, role: 'admin' };
+  const deleted = await membersCol(db).findOneAndDelete(removable, { projection: { role: 1 } });
+  if (deleted) return deleted.role;
+  const kept = await membersCol(db).findOne({ cragId, userId }, { projection: { _id: 1 } });
+  throw kept ? forbidden() : notFound('member');
 }
 
 export { requireMemberManager };
