@@ -5,14 +5,6 @@
     padding: 1.5rem;
     background-color: #f8f9fa;
     border-radius: 8px;
-    border-left: 4px solid #4c63d2;
-  }
-  .overview-description h3 {
-    color: #4c63d2;
-    margin-top: 0;
-    margin-bottom: 1rem;
-    font-size: 1.4rem;
-    font-weight: 600;
   }
   .description-section {
     margin-bottom: 1.5rem;
@@ -20,21 +12,30 @@
   .description-section:last-child {
     margin-bottom: 0;
   }
-  .description-section h4 {
-    color: #495057;
+  .description-section h3 {
+    color: #333;
+    margin-top: 0;
     margin-bottom: 0.75rem;
-    font-size: 1.1rem;
+    font-size: 1.25rem;
     font-weight: 600;
   }
   .description-paragraph {
+    // Cut after a whole line with an ellipsis, not at a fixed height.
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
     margin-bottom: 0.75rem;
-    max-height: 7.5rem;
     overflow: hidden;
     line-height: 1.6;
     color: #333;
     font-size: 1rem;
   }
-  .description-paragraph:last-child {
+  .description-paragraph > * {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+  }
+  .description-paragraph > :last-child {
     margin-bottom: 0;
   }
   .read-more-inline {

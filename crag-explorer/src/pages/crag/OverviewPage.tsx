@@ -92,10 +92,9 @@ const OverviewPage: React.FC<OverviewPageProps> = ({ description, sectors }) => 
       
       {shortDescription && (
         <div className="overview-description">
-          <h3>About {crag?.cragName || 'Crag'}</h3>
           {shortDescription.map((section, index) => (
             <div key={index} className="description-section">
-              <h4>{section.subheader}</h4>
+              <h3>{section.subheader}</h3>
               {section.paragraphs.map((paragraph, pIndex) => (
                 <div 
                   key={pIndex} 

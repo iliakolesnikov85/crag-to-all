@@ -66,8 +66,7 @@ describe('OverviewPage', () => {
   it('shows only the first description paragraph and a read-more link', () => {
     renderOverview();
 
-    expect(screen.getByRole('heading', { name: 'About Test Crag' })).toBeInTheDocument();
-    expect(screen.getByText('Access')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Access' })).toBeInTheDocument();
     expect(screen.getByText('Park at the lot.')).toBeInTheDocument();
     expect(
       screen.queryByText('This second paragraph stays on Description.'),
@@ -79,9 +78,9 @@ describe('OverviewPage', () => {
     );
   });
 
-  it('hides the about block when description is empty', () => {
+  it('hides the description block when description is empty', () => {
     renderOverview(sampleCragData.sectors, []);
-    expect(screen.queryByText(/About /)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Read more...' })).not.toBeInTheDocument();
   });
 
   it('features sectors that have routes and an image, and skips empty ones', () => {
