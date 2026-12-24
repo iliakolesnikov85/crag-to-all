@@ -522,6 +522,7 @@ const SectorPage: React.FC<SectorPageProps> = ({ sectors }) => {
           key={`${routeDraw.index}-${routeDraw.imageFile}`}
           open
           route={routeDraw.route}
+          sectorRoutes={sector.routes}
           imageFile={routeDraw.imageFile}
           imageUrl={getCragImageUrl(crag.id, routeDraw.imageFile)}
           saving={saving}

@@ -26,6 +26,8 @@ type ZoomLimit = 'min' | 'max' | 'between';
 interface ZoomPanViewportProps {
   /** Width over height of the picture, known once it loads. Zoom stays off until then. */
   aspectRatio: number | null;
+  /** Off where a click on the picture does something, such as adding a point. Default on. */
+  doubleClickZoom?: boolean;
   children: React.ReactNode;
 }
 
@@ -79,11 +81,13 @@ function ZoomControls() {
 }
 
 /**
- * Wheel, pinch, drag and double-click zoom for one picture. The children fill a
- * box with the picture's aspect ratio, fitted to the viewport. `--zoom-scale`
- * on that box lets children keep lines and labels the same size on screen.
+ * Wheel, pinch, drag and, unless turned off, double-click zoom for one picture.
+ * The children fill a box with the picture's aspect ratio, fitted to the
+ * viewport. `--zoom-scale` on that box lets children keep lines and labels the
+ * same size on screen. The click that ends a mouse drag is swallowed, so a pan
+ * never counts as a click on the content.
  */
-function ZoomPanViewport({ aspectRatio, children }: ZoomPanViewportProps) {
+function ZoomPanViewport({ aspectRatio, doubleClickZoom = true, children }: ZoomPanViewportProps) {
   const controlsRef = useRef<ReactZoomPanPinchContentRef>(null);
   const figureRef = useRef<HTMLDivElement>(null);
   const sized = aspectRatio !== null;
@@ -111,7 +115,7 @@ function ZoomPanViewport({ aspectRatio, children }: ZoomPanViewportProps) {
         centerOnInit
         centerZoomedOut
         limitToBounds
-        doubleClick={{ mode: 'toggle', step: DOUBLE_CLICK_STEP }}
+        doubleClick={{ disabled: !doubleClickZoom, mode: 'toggle', step: DOUBLE_CLICK_STEP }}
         onTransform={handleTransform}
       >
         {sized ? <ZoomControls /> : null}

@@ -3,16 +3,14 @@
   color: #c82333;
 }
 
+/* The zoom viewport sizes the stage and its image to the photo's box. */
 .draw-route-stage {
   position: relative;
-  width: 100%;
   cursor: crosshair;
 }
 
 .draw-route-image {
   display: block;
-  width: 100%;
-  height: auto;
   user-select: none;
 }
 
@@ -27,8 +25,15 @@
 
 .draw-route-line {
   fill: none;
-  stroke-width: 3;
+  /* non-scaling-stroke ignores the zoom viewport's CSS transform, so divide by it. */
+  stroke-width: calc(3px / var(--zoom-scale, 1));
   vector-effect: non-scaling-stroke;
+}
+
+/* Other routes on this topo: red as on the page, but faded behind the drawing. */
+.draw-route-line--other {
+  stroke: red;
+  stroke-opacity: 0.5;
 }
 
 .draw-route-line--previous {
@@ -39,12 +44,12 @@
   stroke: yellow;
 }
 
+/* Stays 10px on screen at any zoom. */
 .draw-route-point {
   position: absolute;
   width: 10px;
   height: 10px;
-  margin-left: -5px;
-  margin-top: -5px;
+  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom-scale, 1)));
   background: yellow;
   pointer-events: none;
 }
@@ -60,4 +65,12 @@
 .draw-route-footer__actions {
   display: flex;
   gap: 0.75rem;
+}
+
+@media (max-width: 768px) {
+  /* The flush modal body has no padding on a phone. */
+  .draw-route-error {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+  }
 }

@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { pointsToBezierPath, type LinePoint } from '@crag-to-all/shared-crag';
 import type { Route } from '../../types';
 import { confirm } from '../../context/ConfirmContext';
+import { imageAspectRatio } from '../../utils/media/imageAspectRatio';
 import Button from '../ui/Button';
 import Modal from '../ui/Modal';
+import ZoomPanViewport from '../zoom/ZoomPanViewport';
 import './DrawRouteModal.scss';
 
 const LEAVE_CONFIRM = 'Leave this drawing? Your unsaved line will be lost.';
@@ -11,6 +13,8 @@ const LEAVE_CONFIRM = 'Leave this drawing? Your unsaved line will be lost.';
 interface DrawRouteModalProps {
   open: boolean;
   route: Route;
+  /** The sector's routes. Those already on this topo show as faded lines to draw by. */
+  sectorRoutes: readonly Route[];
   imageFile: string;
   imageUrl: string;
   saving: boolean;
@@ -23,6 +27,17 @@ function storedLine(route: Route, imageFile: string): LinePoint[] | undefined {
   const line = route.images.find((image) => image.imageFile === imageFile)?.line;
   if (!line || line.length < 2) return undefined;
   return line;
+}
+
+function otherRouteLines(
+  routes: readonly Route[],
+  drawnRouteId: string,
+  imageFile: string,
+): LinePoint[][] {
+  return routes.flatMap((route) => {
+    const line = route.id === drawnRouteId ? undefined : storedLine(route, imageFile);
+    return line ? [line] : [];
+  });
 }
 
 function linePointFromClient(
@@ -40,6 +55,7 @@ function linePointFromClient(
 function DrawRouteModal({
   open,
   route,
+  sectorRoutes,
   imageFile,
   imageUrl,
   saving,
@@ -48,8 +64,10 @@ function DrawRouteModal({
   onSave,
 }: DrawRouteModalProps) {
   const [points, setPoints] = useState<LinePoint[]>([]);
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
   const previous = storedLine(route, imageFile);
   const previousPath = previous ? pointsToBezierPath(previous) : '';
+  const otherLines = otherRouteLines(sectorRoutes, route.id, imageFile);
   const draftPath = pointsToBezierPath(points);
   const lastPoint = points[points.length - 1];
 
@@ -94,6 +112,7 @@ function DrawRouteModal({
       open={open}
       wide
       title={`Draw "${route.name}" on the topo`}
+      flush
       closeOnBackdrop={false}
       onClose={requestClose}
       footer={
@@ -122,28 +141,47 @@ function DrawRouteModal({
           {error}
         </p>
       ) : null}
-      <div className="draw-route-stage" onClick={addPoint}>
-        <img className="draw-route-image" src={imageUrl} alt="" draggable={false} />
-        <svg
-          className="draw-route-overlay"
-          viewBox="0 0 1 1"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          {previousPath ? (
-            <path className="draw-route-line draw-route-line--previous" d={previousPath} />
-          ) : null}
-          {draftPath ? (
-            <path className="draw-route-line draw-route-line--draft" d={draftPath} />
-          ) : null}
-        </svg>
-        {lastPoint ? (
-          <span
-            className="draw-route-point"
-            style={{ left: `${lastPoint.x * 100}%`, top: `${lastPoint.y * 100}%` }}
+      {/* A double click would add two points, so it does not zoom here. */}
+      <ZoomPanViewport aspectRatio={aspectRatio} doubleClickZoom={false}>
+        <div className="draw-route-stage" onClick={addPoint}>
+          <img
+            className="draw-route-image"
+            src={imageUrl}
+            alt=""
+            draggable={false}
+            onLoad={(event) => {
+              const ratio = imageAspectRatio(event.currentTarget);
+              if (ratio !== null) setAspectRatio(ratio);
+            }}
           />
-        ) : null}
-      </div>
+          <svg
+            className="draw-route-overlay"
+            viewBox="0 0 1 1"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {otherLines.map((line, index) => (
+              <path
+                key={`other-${index}`}
+                className="draw-route-line draw-route-line--other"
+                d={pointsToBezierPath(line)}
+              />
+            ))}
+            {previousPath ? (
+              <path className="draw-route-line draw-route-line--previous" d={previousPath} />
+            ) : null}
+            {draftPath ? (
+              <path className="draw-route-line draw-route-line--draft" d={draftPath} />
+            ) : null}
+          </svg>
+          {lastPoint ? (
+            <span
+              className="draw-route-point"
+              style={{ left: `${lastPoint.x * 100}%`, top: `${lastPoint.y * 100}%` }}
+            />
+          ) : null}
+        </div>
+      </ZoomPanViewport>
     </Modal>
   );
 }

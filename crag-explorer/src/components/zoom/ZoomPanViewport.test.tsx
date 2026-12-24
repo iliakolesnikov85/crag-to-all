@@ -2,12 +2,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import ZoomPanViewport from './ZoomPanViewport';
 
-function renderViewport(aspectRatio: number | null) {
+function renderViewport(aspectRatio: number | null, doubleClickZoom?: boolean) {
   return render(
-    <ZoomPanViewport aspectRatio={aspectRatio}>
+    <ZoomPanViewport aspectRatio={aspectRatio} doubleClickZoom={doubleClickZoom}>
       <img alt="Main wall" src="wall.webp" />
     </ZoomPanViewport>,
   );
+}
+
+/** Longer than the library's 200 ms double-click zoom animation. */
+function waitPastZoomAnimation(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 300));
 }
 
 describe('ZoomPanViewport', () => {
@@ -41,5 +46,22 @@ describe('ZoomPanViewport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fit to screen' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled());
     expect(screen.getByRole('button', { name: 'Fit to screen' })).toBeDisabled();
+  });
+
+  it('zooms in on a double click by default', async () => {
+    renderViewport(1.5);
+
+    fireEvent.dblClick(screen.getByRole('img', { name: 'Main wall' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Zoom out' })).toBeEnabled());
+  });
+
+  it('ignores a double click when double-click zoom is off', async () => {
+    renderViewport(1.5, false);
+
+    fireEvent.dblClick(screen.getByRole('img', { name: 'Main wall' }));
+    await waitPastZoomAnimation();
+
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
   });
 });
