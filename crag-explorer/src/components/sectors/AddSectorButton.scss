@@ -1,9 +1,9 @@
-/* Same height as the Filters button next to it. */
+/* A square as high as the Filters button and the search field beside it. */
 .btn.btn--icon-only.add-sector-btn {
-  width: 2rem;
-  height: 2rem;
-  min-width: 2rem;
-  min-height: 2rem;
+  width: var(--control-height);
+  height: var(--control-height);
+  min-width: var(--control-height);
+  min-height: var(--control-height);
 
   svg {
     width: 1.5em;

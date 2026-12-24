@@ -27,8 +27,9 @@
   color: #333;
 
   select {
+    height: var(--control-height);
     font: inherit;
-    padding: 0.3rem 0.4rem;
+    padding: 0 0.4rem;
     border: 1px solid #ced4da;
     border-radius: 6px;
     background: #fff;

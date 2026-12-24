@@ -75,4 +75,79 @@
   .crag-members h3 {
     font-size: 1.4rem;
   }
+
+  // Each member becomes a card: name and role, then email and uid beside the buttons.
+  .crag-members__table {
+    display: block;
+
+    // Hidden from sight only: screen readers keep the column names.
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "name  role"
+        "email actions"
+        "uid   actions";
+      gap: 2px 12px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+
+      &:empty {
+        display: none;
+      }
+    }
+  }
+
+  .crag-members__name {
+    grid-area: name;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .crag-members__role {
+    grid-area: role;
+    color: #555;
+  }
+
+  .crag-members__email {
+    grid-area: email;
+    font-size: 0.9rem;
+    color: #555;
+    overflow-wrap: anywhere;
+  }
+
+  .crag-members__uid {
+    grid-area: uid;
+    font-size: 0.8rem;
+    color: #6c757d;
+  }
+
+  .crag-members__actions-cell {
+    grid-area: actions;
+    align-self: center;
+  }
+
+  .crag-members__actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
 }

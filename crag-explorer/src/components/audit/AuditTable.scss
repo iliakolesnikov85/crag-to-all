@@ -111,3 +111,81 @@
   white-space: nowrap;
   border: 0;
 }
+
+@media (max-width: 768px) {
+  // Each entry becomes a card: when and where, who, the action, its target, the changes.
+  .audit-table {
+    display: block;
+
+    // Hidden from sight only: screen readers keep the column names.
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "when    crag    details"
+        "who     who     details"
+        "action  action  action"
+        "target  target  target"
+        "changes changes changes";
+      gap: 4px 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+  }
+
+  .audit-table__when {
+    grid-area: when;
+    font-size: 0.85rem;
+  }
+
+  .audit-table__crag {
+    grid-area: crag;
+    font-size: 0.85rem;
+  }
+
+  .audit-table__who {
+    grid-area: who;
+  }
+
+  .audit-table__action {
+    grid-area: action;
+  }
+
+  .audit-table__target {
+    grid-area: target;
+  }
+
+  .audit-table__summary {
+    grid-area: changes;
+    font-size: 0.9rem;
+  }
+
+  .audit-table td.audit-table__summary--empty {
+    display: none;
+  }
+
+  .audit-table__details {
+    grid-area: details;
+    width: auto;
+    align-self: start;
+  }
+}

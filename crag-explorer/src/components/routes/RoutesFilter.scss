@@ -44,3 +44,10 @@
     }
   }
 }
+
+@media (max-width: 768px) {
+  .filter-panel.routes-filter .filter-content.expanded {
+    // The sort row, and checkboxes that wrap onto more lines.
+    max-height: 480px;
+  }
+}

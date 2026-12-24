@@ -6,6 +6,8 @@
   }
 
   .routes-grid {
+    --topo-thumb-size: 40px;
+
     width: 100%;
     border-collapse: collapse;
     background: white;
@@ -19,6 +21,12 @@
     padding: 12px 16px;
     text-align: left;
     border-bottom: 1px solid #e0e0e0;
+  }
+
+  /* Less than the header's, as the topo thumbnail already makes each row tall. */
+  .routes-grid td {
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 
   .routes-grid th {
@@ -71,7 +79,15 @@
     text-align: center;
   }
 
+  /* The topo thumbnail, on wide screens, then the name. */
+  .route-name-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
   .route-name-row {
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -88,10 +104,6 @@
       flex-shrink: 0;
       vertical-align: middle;
     }
-  }
-
-  .route-rating--inline {
-    display: none;
   }
 
   .options-header,
@@ -135,36 +147,77 @@
     font-style: italic;
   }
 
-  /* Responsive design */
+  /*
+   * Each route becomes a card: its name, its sector under it, the grade with
+   * the stars under it, and the buttons on the right. The column headers go:
+   * Filters offers the sort.
+   */
   @media (max-width: 768px) {
-    .routes-grid th,
-    .routes-grid td {
-      padding: 8px 12px;
-      font-size: 14px;
+    .routes-grid {
+      display: block;
+
+      thead {
+        display: none;
+      }
+
+      tbody {
+        display: block;
+      }
+
+      tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+          "name   grade  actions"
+          "sector rating actions";
+        align-items: center;
+        gap: 2px 12px;
+        padding: 10px 12px;
+        border-bottom: 1px solid #e0e0e0;
+      }
+
+      td {
+        display: block;
+        padding: 0;
+        border: 0;
+        font-size: 14px;
+      }
+
+      td.sector-cell {
+        font-size: 13px;
+      }
+
+      .ascents-cell {
+        display: none;
+      }
     }
 
-    .rating-header,
-    .rating-cell,
-    .ascents-header,
-    .ascents-cell {
-      display: none;
+    .name-cell {
+      grid-area: name;
     }
 
-    .route-rating--inline {
-      display: inline-flex;
+    .grade-cell {
+      grid-area: grade;
+      text-align: right;
     }
-    
+
+    .rating-cell {
+      grid-area: rating;
+      width: auto;
+      text-align: right;
+    }
+
+    .sector-cell {
+      grid-area: sector;
+    }
+
+    .options-cell {
+      grid-area: actions;
+      width: auto;
+    }
+
     .routes-grid-container {
       margin-top: 10px;
-    }
-  }
-
-  @media (max-width: 480px) {
-
-    .routes-grid th,
-    .routes-grid td {
-      padding: 6px 8px;
-      font-size: 12px;
     }
   }
 }

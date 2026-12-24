@@ -1,3 +1,8 @@
+:root {
+  // The height of every one-line field and menu, on pages and in dialogs: the medium button's, to be easy to tap.
+  --control-height: 2.25rem;
+}
+
 *,
 *::before,
 *::after {

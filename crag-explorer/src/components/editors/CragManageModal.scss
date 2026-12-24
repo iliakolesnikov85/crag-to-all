@@ -32,7 +32,8 @@
   width: 100%;
   box-sizing: border-box;
   font: inherit;
-  padding: 0.55rem 0.7rem;
+  height: var(--control-height);
+  padding: 0 0.7rem;
   border: 1px solid #ced4da;
   border-radius: 6px;
   color: #333;

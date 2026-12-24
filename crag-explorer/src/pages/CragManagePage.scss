@@ -7,6 +7,11 @@
   margin-bottom: 1rem;
 }
 
+.crag-manage__title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
 .crag-manage__status,
 .crag-manage__error {
   margin: 0 0 1rem;
@@ -62,4 +67,97 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  // Each crag becomes a card: the name, then its details in pairs, the buttons on the right.
+  .crag-manage__table {
+    display: block;
+
+    // Hidden from sight only: screen readers keep the column names.
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      grid-template-areas:
+        "name    name      actions"
+        "id      source    actions"
+        "sectors published actions"
+        "updated updated   actions";
+      gap: 2px 12px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      border: 0;
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    td[data-label]::before {
+      content: attr(data-label) ': ';
+      color: #6c757d;
+    }
+  }
+
+  .crag-manage__name {
+    grid-area: name;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .crag-manage__id {
+    grid-area: id;
+    color: #6c757d;
+  }
+
+  .crag-manage__source,
+  .crag-manage__sectors,
+  .crag-manage__published,
+  .crag-manage__updated {
+    font-size: 0.9rem;
+  }
+
+  .crag-manage__source {
+    grid-area: source;
+  }
+
+  .crag-manage__sectors {
+    grid-area: sectors;
+  }
+
+  .crag-manage__published {
+    grid-area: published;
+  }
+
+  .crag-manage__updated {
+    grid-area: updated;
+  }
+
+  .crag-manage__actions {
+    grid-area: actions;
+    width: auto;
+  }
+
+  .crag-manage__action-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }

@@ -5,11 +5,14 @@ import { useAuthSession, useCanEditCrag } from '../../auth/useAuthSession';
 import { AddSectorButton, Pager, RoutesFilter } from '../../components';
 import SendRouteButton from '../../components/ascents/SendRouteButton';
 import RouteRating from '../../components/routes/RouteRating';
+import TopoThumb from '../../components/routes/TopoThumb';
 import { useCrag } from '../../context/CragContext';
 import { useFilter } from '../../context/FilterContext';
 import { Sector, Route } from '../../types';
 import { hasAscentCounts } from '../../utils/ascents/ascentCount';
+import { useIsMobileLayout } from '../../utils/browser/useIsMobileLayout';
 import {
+  ROUTE_SORT_LABELS,
   sortRouteRows,
   type RouteListRow,
   type SortField,
@@ -21,6 +24,7 @@ import './RoutesPage.scss';
 
 const MISSING_SECTOR_MESSAGE = 'This sector could not be found.';
 const MISSING_ROUTE_MESSAGE = 'This route could not be found.';
+const SORT_FIELDS = Object.keys(ROUTE_SORT_LABELS) as SortField[];
 
 interface RoutesPageProps {
   sectors: Sector[];
@@ -39,6 +43,8 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
   const showActions = canEdit || signedIn;
   // A pack saved before counts existed gets no empty column.
   const showAscents = hasAscentCounts(sectors);
+  // Not rendered at all on a phone, whose cards have no room for them, so it downloads none.
+  const showThumbs = !useIsMobileLayout();
   const navigate = useNavigate();
   const [actionError, setActionError] = React.useState<string | null>(null);
   const editors = useDetailsEditors({
@@ -66,6 +72,11 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
     setSortField(field);
     setSortDirection(newDirection);
   };
+
+  // The fields of the visible columns, for the sort that Filters offers on narrow screens.
+  const sortOptions = SORT_FIELDS
+    .filter((field) => showAscents || field !== 'ascentCount')
+    .map((field) => ({ value: field, label: ROUTE_SORT_LABELS[field] }));
 
   const getSortIcon = (field: SortField) => {
     if (sortField !== field) return null;
@@ -107,6 +118,7 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
         actions={canEdit ? (
           <AddSectorButton onClick={() => navigate(mapAddSectorPath(getUrl))} />
         ) : null}
+        sort={{ options: sortOptions, field: sortField, direction: sortDirection, onSort: handleSort }}
       />
 
       {actionError ? (
@@ -121,33 +133,33 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
                 className="sortable-header"
                 onClick={() => handleSort('name')}
               >
-                Name {getSortIcon('name')}
+                {ROUTE_SORT_LABELS.name} {getSortIcon('name')}
               </th>
               <th
                 className="sortable-header"
                 onClick={() => handleSort('grade')}
               >
-                Grade {getSortIcon('grade')}
+                {ROUTE_SORT_LABELS.grade} {getSortIcon('grade')}
               </th>
               <th
                 className="sortable-header rating-header"
                 onClick={() => handleSort('rating')}
               >
-                Rating {getSortIcon('rating')}
+                {ROUTE_SORT_LABELS.rating} {getSortIcon('rating')}
               </th>
               {showAscents ? (
                 <th
                   className="sortable-header ascents-header"
                   onClick={() => handleSort('ascentCount')}
                 >
-                  Ascents {getSortIcon('ascentCount')}
+                  {ROUTE_SORT_LABELS.ascentCount} {getSortIcon('ascentCount')}
                 </th>
               ) : null}
               <th
                 className="sortable-header"
                 onClick={() => handleSort('sectorName')}
               >
-                Sector {getSortIcon('sectorName')}
+                {ROUTE_SORT_LABELS.sectorName} {getSortIcon('sectorName')}
               </th>
               {showActions ? <th className="options-header" aria-label="Actions" /> : null}
             </tr>
@@ -164,31 +176,34 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
                   }
                 >
                   <td className="name-cell">
-                    <div className="route-name-row">
-                      <Link
-                        className={isEmptySectorRow ? 'link empty-sector-label' : 'link'}
-                        to={
-                          isEmptySectorRow
-                            ? getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}`)
-                            : getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}/${encodeURIComponent(route.name.toLowerCase())}`)
-                        }
-                      >
-                        {isEmptySectorRow ? `(no routes)` : route.name}
-                      </Link>
-                      {(route.videos?.length ?? 0) > 0 && (
+                    <div className="route-name-cell">
+                      {showThumbs ? (
+                        <TopoThumb
+                          cragId={crag.id}
+                          imageFile={isEmptySectorRow ? route.sectorTopoFile : route.images[0]?.imageFile}
+                        />
+                      ) : null}
+                      <div className="route-name-row">
                         <Link
-                          className="link"
-                          to={getUrl(`beta-videos/${encodeURIComponent(route.sectorName.toLowerCase())}/${encodeURIComponent(route.name.toLowerCase())}`)}
-                          title="Watch beta videos"
+                          className={isEmptySectorRow ? 'link empty-sector-label' : 'link'}
+                          to={
+                            isEmptySectorRow
+                              ? getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}`)
+                              : getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}/${encodeURIComponent(route.name.toLowerCase())}`)
+                          }
                         >
-                          <MdVideocam className="beta-video-icon" aria-hidden="true" />
+                          {isEmptySectorRow ? `(no routes)` : route.name}
                         </Link>
-                      )}
-                      <RouteRating
-                        className="route-rating--inline"
-                        rating={route.rating}
-                        ratingVotes={route.ratingVotes}
-                      />
+                        {(route.videos?.length ?? 0) > 0 && (
+                          <Link
+                            className="link"
+                            to={getUrl(`beta-videos/${encodeURIComponent(route.sectorName.toLowerCase())}/${encodeURIComponent(route.name.toLowerCase())}`)}
+                            title="Watch beta videos"
+                          >
+                            <MdVideocam className="beta-video-icon" aria-hidden="true" />
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="grade-cell">
@@ -202,9 +217,9 @@ const RoutesPage: React.FC<RoutesPageProps> = ({ sectors }) => {
                       {isEmptySectorRow ? null : route.ascentCount ?? '-'}
                     </td>
                   ) : null}
-                  <td>{
-                    <Link className='link' to={getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}`)}>{route.sectorName}</Link>
-                  }</td>
+                  <td className="sector-cell">
+                    <Link className="link" to={getUrl(`sector/${encodeURIComponent(route.sectorName.toLowerCase())}`)}>{route.sectorName}</Link>
+                  </td>
                   {showActions ? (
                     <td className="options-cell">
                       <div className="routes-page__row-actions">

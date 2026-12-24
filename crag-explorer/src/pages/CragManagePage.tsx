@@ -177,6 +177,7 @@ const CragManagePage: React.FC = () => {
   return (
     <div className="page crag-manage">
       <div className="crag-manage__header">
+        <h1 className="crag-manage__title">Manage crags</h1>
         <Button type="button" onClick={() => openEditor({ mode: 'create' })} disabled={busy}>
           Add crag
         </Button>
@@ -209,11 +210,17 @@ const CragManagePage: React.FC = () => {
             {crags.map((crag) => (
               <tr key={crag.id}>
                 <td className="crag-manage__id">{crag.id}</td>
-                <td>{crag.cragName}</td>
-                <td>{crag.source ?? ''}</td>
-                <td>{typeof crag.sectorCount === 'number' ? crag.sectorCount : ''}</td>
-                <td>{crag.published === false ? 'No' : 'Yes'}</td>
-                <td title={crag.updatedAt}>{formatUpdatedAt(crag.updatedAt)}</td>
+                <td className="crag-manage__name">{crag.cragName}</td>
+                <td className="crag-manage__source" data-label="Source">{crag.source ?? ''}</td>
+                <td className="crag-manage__sectors" data-label="Sectors">
+                  {typeof crag.sectorCount === 'number' ? crag.sectorCount : ''}
+                </td>
+                <td className="crag-manage__published" data-label="Published">
+                  {crag.published === false ? 'No' : 'Yes'}
+                </td>
+                <td className="crag-manage__updated" data-label="Updated" title={crag.updatedAt}>
+                  {formatUpdatedAt(crag.updatedAt)}
+                </td>
                 <td className="crag-manage__actions">
                   <div className="crag-manage__action-buttons">
                     <Button

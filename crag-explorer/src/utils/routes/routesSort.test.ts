@@ -103,4 +103,17 @@ describe('sortRouteRows', () => {
       isEmptySector: true,
     });
   });
+
+  it("gives an empty-sector placeholder its sector's first topo", () => {
+    const emptySector: Sector = {
+      name: 'Empty Sector',
+      geo: null,
+      routes: [],
+      images: [{ imageFile: 'first.webp' }, { imageFile: 'second.webp' }],
+    };
+    const [placeholder] = sortRouteRows([], [emptySector], 'name', 'asc');
+
+    expect(placeholder.sectorTopoFile).toBe('first.webp');
+    expect(placeholder.images).toEqual([]);
+  });
 });

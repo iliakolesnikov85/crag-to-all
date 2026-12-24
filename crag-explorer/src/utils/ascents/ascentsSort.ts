@@ -36,6 +36,16 @@ function hasNoValue(ascent: AscentView, field: AscentSortField): boolean {
 
 export const DEFAULT_ASCENT_SORT: AscentSort = { field: 'date', direction: 'desc' };
 
+/** Each field's name, as the table's column headers and the Sort by menu show it, in that menu's order. */
+export const ASCENT_SORT_LABELS: Readonly<Record<AscentSortField, string>> = {
+  route: 'Route',
+  grade: 'Grade',
+  crag: 'Crag',
+  routeType: 'Type',
+  date: 'Ascent date',
+  ascentType: 'Ascent type',
+};
+
 export type { AscentSort, AscentSortDirection, AscentSortField };
 
 /** A sorted copy. Ties keep the API's order: newest day first, then the latest saved. */

@@ -167,7 +167,7 @@ const AuditPage: React.FC = () => {
               ))}
             </select>
           </label>
-          <Button variant="secondary" size="sm" onClick={refresh} disabled={auditQuery.isFetching}>
+          <Button variant="secondary" onClick={refresh} disabled={auditQuery.isFetching}>
             Refresh
           </Button>
         </div>

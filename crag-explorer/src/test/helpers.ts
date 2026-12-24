@@ -2,6 +2,7 @@ import { MANAGED_HEAD_SELECTOR, renderHeadTags, type PageHeadTags } from '@crag-
 import { fireEvent, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
+import { vi } from 'vitest';
 import { createAppQueryClient } from '../api/queryClient';
 import { ConfirmProvider } from '../context/ConfirmContext';
 
@@ -18,6 +19,21 @@ export function withQueryClient(children: ReactNode, client: QueryClient = creat
     { client },
     createElement(ConfirmProvider, null, children),
   );
+}
+
+/** Makes the page as narrow as a phone. Returns a cleanup that restores the width. */
+export function mockMobileLayout(): () => void {
+  const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: query === '(max-width: 768px)',
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }));
+  return () => matchMedia.mockRestore();
 }
 
 export function chooseConfirm(title: string, action: string): void {

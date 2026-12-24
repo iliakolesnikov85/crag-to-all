@@ -12,6 +12,23 @@
   gap: 0.75rem 1rem;
 }
 
+// Wide screens show every field in one row: these two only group them for narrow screens.
+.audit-filters__main,
+.audit-filters__more {
+  display: contents;
+}
+
+// Two classes, to win over the button's display. Wide screens offer Clear filters instead of Reset.
+.audit-filters .audit-filters__toggle,
+.audit-filters .audit-filters__reset {
+  display: none;
+}
+
+// The crag leads the row, though the action leads the markup for narrow screens.
+.audit-filters__crag {
+  order: -1;
+}
+
 .audit-filters__field {
   display: flex;
   flex-direction: column;
@@ -34,8 +51,9 @@
 .audit-filters__input {
   width: 100%;
   box-sizing: border-box;
+  height: var(--control-height);
   font: inherit;
-  padding: 0.45rem 0.6rem;
+  padding: 0 0.6rem;
   border: 1px solid #ced4da;
   border-radius: 6px;
   color: #333;
@@ -110,10 +128,54 @@
   overflow-wrap: anywhere;
 }
 
+// The action beside Filters, and the other fields under it while Filters is open.
 @media (max-width: 768px) {
+  .audit-filters__main {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .audit-filters .audit-filters__toggle {
+    display: inline-flex;
+  }
+
+  // On its own line at the end of the panel, on the right, as on the other pages.
+  .audit-filters .audit-filters__reset {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  .audit-filters__more {
+    display: none;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+
+    &.is-open {
+      display: flex;
+    }
+  }
+
   .audit-filters__field,
   .audit-filters__email {
     flex: 1 1 100%;
     max-width: none;
+  }
+
+  // "All actions" says what the menu is: the label stays for screen readers only.
+  .audit-filters__action {
+    flex: 1 1 auto;
+    min-width: 0;
+
+    .audit-filters__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
   }
 }

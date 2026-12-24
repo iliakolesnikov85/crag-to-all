@@ -1,0 +1,20 @@
+// The img itself, or GalleryPhoto's placeholder, or an empty square.
+.topo-thumb {
+  display: block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: var(--topo-thumb-size, 48px);
+  height: var(--topo-thumb-size, 48px);
+  border-radius: 4px;
+  object-fit: cover;
+  background: #eceff1;
+
+  // Too small for the "could not be loaded" text: the grey square says enough.
+  &.gallery-photo--missing {
+    padding: 0;
+
+    span {
+      display: none;
+    }
+  }
+}

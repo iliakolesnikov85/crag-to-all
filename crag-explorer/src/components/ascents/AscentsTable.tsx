@@ -1,23 +1,23 @@
 import { cragPagePath, type AscentRouteView, type AscentView } from '@crag-to-all/shared-crag';
 import { MdArrowDownward, MdArrowUpward, MdMoreVert } from 'react-icons/md';
 import { Link } from 'react-router';
-import type { AscentSort, AscentSortField } from '../../utils/ascents/ascentsSort';
+import { ASCENT_SORT_LABELS, type AscentSort, type AscentSortField } from '../../utils/ascents/ascentsSort';
+import { useIsMobileLayout } from '../../utils/browser/useIsMobileLayout';
 import { routePath, sectorPath } from '../../utils/routes/routePaths';
-import { getCragImageUrl, getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
-import GalleryPhoto from '../gallery/GalleryPhoto';
 import RouteRating from '../routes/RouteRating';
+import TopoThumb from '../routes/TopoThumb';
 import Button from '../ui/Button';
 import OptionsMenu from '../ui/OptionsMenu';
 import AscentTypeBadge from './AscentTypeBadge';
 import './AscentsTable.scss';
 
-const COLUMNS: ReadonlyArray<{ field: AscentSortField; label: string; className: string }> = [
-  { field: 'route', label: 'Route', className: 'ascents-table__route' },
-  { field: 'grade', label: 'Grade', className: 'ascents-table__grade' },
-  { field: 'crag', label: 'Crag', className: 'ascents-table__crag' },
-  { field: 'routeType', label: 'Type', className: 'ascents-table__type' },
-  { field: 'date', label: 'Ascent date', className: 'ascents-table__date' },
-  { field: 'ascentType', label: 'Ascent type', className: 'ascents-table__ascent-type' },
+const COLUMNS: ReadonlyArray<{ field: AscentSortField; className: string }> = [
+  { field: 'route', className: 'ascents-table__route' },
+  { field: 'grade', className: 'ascents-table__grade' },
+  { field: 'crag', className: 'ascents-table__crag' },
+  { field: 'routeType', className: 'ascents-table__type' },
+  { field: 'date', className: 'ascents-table__date' },
+  { field: 'ascentType', className: 'ascents-table__ascent-type' },
 ];
 
 interface AscentsTableProps {
@@ -43,29 +43,12 @@ interface AscentRowMenuProps {
 interface AscentRowProps extends Omit<AscentRowMenuProps, 'disabled'> {
   showActions: boolean;
   busy: boolean;
+  /** A card, with the stars under the grade, instead of a row with them next to the name. */
+  asCard: boolean;
 }
 
 function routeHref(route: AscentRouteView): string {
   return `${cragPagePath(route.cragId)}${routePath(route.sectorName, route.name)}`;
-}
-
-/** The route's first topo, else the full topo, else an empty square. */
-function RouteThumb({ route }: { route: AscentRouteView }) {
-  if (!route.topoImageFile) {
-    return <span className="ascents-table__thumb" aria-hidden="true" />;
-  }
-  return (
-    <GalleryPhoto
-      key={`${route.cragId}/${route.topoImageFile}`}
-      className="ascents-table__thumb"
-      sources={[
-        getCragTopoThumbUrl(route.cragId, route.topoImageFile),
-        getCragImageUrl(route.cragId, route.topoImageFile),
-      ]}
-      alt=""
-      loading="lazy"
-    />
-  );
 }
 
 function AscentRowMenu({ ascent, disabled, onEdit, onDelete }: AscentRowMenuProps) {
@@ -88,19 +71,20 @@ function AscentRowMenu({ ascent, disabled, onEdit, onDelete }: AscentRowMenuProp
   );
 }
 
-function AscentRow({ ascent, showActions, busy, onEdit, onDelete }: AscentRowProps) {
+function AscentRow({ ascent, showActions, busy, asCard, onEdit, onDelete }: AscentRowProps) {
   const { route } = ascent;
   const gone = route.id === null;
   const cragPath = cragPagePath(route.cragId);
+  const rating = <RouteRating rating={ascent.rating} />;
   return (
     <tr>
       <td className="ascents-table__route">
         <div className="ascents-table__route-cell">
-          <RouteThumb route={route} />
+          <TopoThumb cragId={route.cragId} imageFile={route.topoImageFile} />
           <div className="ascents-table__route-text">
             <div className="ascents-table__route-name">
               {gone ? <span>{route.name}</span> : <Link className="link" to={routeHref(route)}>{route.name}</Link>}
-              <RouteRating rating={ascent.rating} />
+              {asCard ? null : rating}
             </div>
             <div className="ascents-table__route-meta">
               {gone ? (
@@ -115,6 +99,7 @@ function AscentRow({ ascent, showActions, busy, onEdit, onDelete }: AscentRowPro
         </div>
       </td>
       <td className="ascents-table__grade">{route.grade || '?'}</td>
+      {asCard ? <td className="ascents-table__rating">{rating}</td> : null}
       <td className="ascents-table__crag">
         <Link className="link" to={cragPath}>{route.cragName}</Link>
       </td>
@@ -134,11 +119,12 @@ function AscentRow({ ascent, showActions, busy, onEdit, onDelete }: AscentRowPro
 
 /** The logbook as a table with sortable columns. */
 function AscentsTable({ ascents, sort, onSort, showActions, busy = false, onEdit, onDelete }: AscentsTableProps) {
+  const asCard = useIsMobileLayout();
   return (
     <table className="ascents-table">
       <thead>
         <tr>
-          {COLUMNS.map(({ field, label, className }) => {
+          {COLUMNS.map(({ field, className }) => {
             const active = sort.field === field;
             const ascending = sort.direction === 'asc';
             return (
@@ -148,7 +134,7 @@ function AscentsTable({ ascents, sort, onSort, showActions, busy = false, onEdit
                 aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}
               >
                 <button type="button" className="ascents-table__sort" onClick={() => onSort(field)}>
-                  {label}
+                  {ASCENT_SORT_LABELS[field]}
                   {active ? (
                     ascending
                       ? <MdArrowUpward className="ascents-table__sort-icon" aria-hidden="true" />
@@ -168,6 +154,7 @@ function AscentsTable({ ascents, sort, onSort, showActions, busy = false, onEdit
             ascent={ascent}
             showActions={showActions}
             busy={busy}
+            asCard={asCard}
             onEdit={onEdit}
             onDelete={onDelete}
           />

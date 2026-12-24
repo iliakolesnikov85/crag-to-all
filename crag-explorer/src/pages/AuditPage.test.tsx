@@ -251,6 +251,27 @@ describe('AuditPage', () => {
     });
     expect(screen.getByLabelText('Crag')).toHaveValue('other');
     expect(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+    // The panel starts closed, and its button counts the filters set in it.
+    expect(screen.getByRole('button', { name: 'Filters (2)' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('resets every filter, and an email not applied yet, from the panel', async () => {
+    signInTestUser();
+    renderPage('/admin/audit?cragId=other&action=sector.delete');
+    await waitFor(() => {
+      expect(lastRequest().filters).toEqual({ cragId: 'other', action: 'sector.delete' });
+    });
+    fireEvent.change(screen.getByLabelText('Changed by email'), { target: { value: 'olga' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('search')).toBeEmptyDOMElement();
+    });
+    expect(screen.getByLabelText('Crag')).toHaveValue('');
+    expect(screen.getByLabelText('Action')).toHaveValue('');
+    expect(screen.getByLabelText('Changed by email')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
   });
 
   it('filters by the actor a row names, shown as a removable chip', async () => {

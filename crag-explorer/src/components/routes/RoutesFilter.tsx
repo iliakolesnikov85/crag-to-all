@@ -3,8 +3,10 @@ import './RoutesFilter.scss';
 import { Route, Sector } from '../../types';
 import { useFilter } from '../../context/FilterContext';
 import { applyRouteFilters } from '../../utils/routes/routesFilter';
+import type { SortField } from '../../utils/routes/routesSort';
 import Button from '../ui/Button';
 import FilterPanel from '../ui/FilterPanel';
+import SortControl, { type SortControlProps } from '../ui/SortControl';
 import GradeRangeSlider from './GradeRangeSlider';
 
 interface RoutesFilterProps {
@@ -13,6 +15,8 @@ interface RoutesFilterProps {
   onFilteredSectorsChange?: (filteredSectors: Sector[]) => void;
   /** Buttons shown right of Filters, such as Add sector. */
   actions?: React.ReactNode;
+  /** The routes table's sort, offered on narrow screens, where the table hides its headers. None on the map. */
+  sort?: SortControlProps<SortField>;
 }
 
 const RoutesFilter: React.FC<RoutesFilterProps> = ({
@@ -20,6 +24,7 @@ const RoutesFilter: React.FC<RoutesFilterProps> = ({
   onFilteredRoutesChange,
   onFilteredSectorsChange,
   actions,
+  sort,
 }) => {
   // Use shared filter state from context
   const {
@@ -94,6 +99,8 @@ const RoutesFilter: React.FC<RoutesFilterProps> = ({
       onExpandedChange={setIsExpanded}
       actions={actions}
     >
+      {sort ? <SortControl {...sort} /> : null}
+
       {showGradeSlider && (
         <GradeRangeSlider grades={availableGrades} value={gradeRange} onChange={setGradeRange} />
       )}

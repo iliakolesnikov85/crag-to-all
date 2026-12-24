@@ -28,8 +28,9 @@
 .activity-filters__input {
   width: 100%;
   box-sizing: border-box;
+  height: var(--control-height);
   font: inherit;
-  padding: 0.45rem 0.6rem;
+  padding: 0 0.6rem;
   border: 1px solid #ced4da;
   border-radius: 6px;
   color: #333;

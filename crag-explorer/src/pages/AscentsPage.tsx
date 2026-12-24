@@ -151,6 +151,8 @@ function Logbook() {
       <AscentsFilter
         filters={filters}
         onChange={setFilters}
+        sort={sort}
+        onSort={handleSort}
         grades={filtered.grades}
         gradeRange={filtered.gradeRange}
         routeTypes={filtered.routeTypes}

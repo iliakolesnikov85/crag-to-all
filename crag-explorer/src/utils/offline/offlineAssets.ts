@@ -20,7 +20,9 @@ export function collectCragImageFiles(data: CragData): string[] {
 /**
  * Topo thumbnails an offline pack saves: one for each sector topo. The
  * Overview and map cards show them, and the two may pick different topos of a
- * sector. Route topos show only at full size, so they get none.
+ * sector. On wide screens the Routes tab shows each route's first topo, one of
+ * its sector's, or the saved full-size topo when no thumbnail was saved for it.
+ * Route pages show topos only at full size.
  */
 export function collectCragTopoThumbFiles(data: Pick<CragData, 'sectors'>): string[] {
   const files = new Set<string>();

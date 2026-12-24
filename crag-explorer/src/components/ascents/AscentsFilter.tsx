@@ -2,17 +2,24 @@ import { ASCENT_TYPES, type RouteType } from '@crag-to-all/shared-crag';
 import { useId } from 'react';
 import { ASCENT_TYPE_LABELS } from '../../utils/ascents/ascentDraft';
 import { EMPTY_ASCENT_FILTERS, type AscentFilters } from '../../utils/ascents/ascentsFilter';
+import { ASCENT_SORT_LABELS, type AscentSort, type AscentSortField } from '../../utils/ascents/ascentsSort';
 import GradeRangeSlider from '../routes/GradeRangeSlider';
 import Button from '../ui/Button';
 import ChoiceGroup from '../ui/ChoiceGroup';
 import FilterPanel from '../ui/FilterPanel';
+import SortControl from '../ui/SortControl';
 import './AscentsFilter.scss';
 
 const ASCENT_TYPE_OPTIONS = ASCENT_TYPES.map((type) => ({ value: type, label: ASCENT_TYPE_LABELS[type] }));
+const SORT_OPTIONS = (Object.keys(ASCENT_SORT_LABELS) as AscentSortField[])
+  .map((field) => ({ value: field, label: ASCENT_SORT_LABELS[field] }));
 
 interface AscentsFilterProps {
   filters: AscentFilters;
   onChange: (filters: AscentFilters) => void;
+  sort: AscentSort;
+  /** Sorts as a click on that column's header does: the field's first way, or the other way on the same field. */
+  onSort: (field: AscentSortField) => void;
   /** Base grades of the logbook, easiest first. The slider shows for two or more. */
   grades: readonly string[];
   /** The slider's handles, within `grades`. */
@@ -28,10 +35,16 @@ function toggled<T>(list: readonly T[], value: T): T[] {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 }
 
-/** Search and filters of the logbook: grade, route type, ascent type, and a range of days. */
+/**
+ * Search and filters of the logbook: grade, route type, ascent type, and a
+ * range of days. On narrow screens, where the table hides its column headers,
+ * it offers their sort too.
+ */
 function AscentsFilter({
   filters,
   onChange,
+  sort,
+  onSort,
   grades,
   gradeRange,
   routeTypes,
@@ -61,6 +74,8 @@ function AscentsFilter({
       expanded={expanded}
       onExpandedChange={onExpandedChange}
     >
+      <SortControl options={SORT_OPTIONS} field={sort.field} direction={sort.direction} onSort={onSort} />
+
       {grades.length > 1 ? (
         <GradeRangeSlider grades={grades} value={gradeRange} onChange={chooseGrades} />
       ) : null}

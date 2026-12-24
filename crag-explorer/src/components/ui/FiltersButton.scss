@@ -1,0 +1,28 @@
+// Two classes, to win over the medium button's size. As high as the search field beside it.
+.btn.filters-button {
+  flex-shrink: 0;
+  min-height: var(--control-height);
+  padding: 0 1rem;
+  gap: 6px;
+}
+
+.filters-button__icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  color: inherit;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+  svg {
+    width: 1.2em;
+    height: 1.2em;
+  }
+
+  &.is-expanded {
+    transform: rotate(90deg);
+  }
+}
+
+.filters-button__label {
+  font-weight: 600;
+}

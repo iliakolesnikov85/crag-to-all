@@ -30,12 +30,14 @@
   gap: 0.5rem;
 }
 
+// A basis of auto, not 0: on narrow screens the row is a column, and a 0 basis would drop the height.
 .profile-dialog__input {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   box-sizing: border-box;
   font: inherit;
-  padding: 0.55rem 0.7rem;
+  height: var(--control-height);
+  padding: 0 0.7rem;
   border: 1px solid #ced4da;
   border-radius: 6px;
   color: #333;
@@ -51,6 +53,7 @@
   flex-shrink: 0;
 }
 
+// The column stretches Reset password across the dialog at the medium size, as high as Save name.
 .profile-dialog__action {
   display: flex;
   flex-direction: column;

@@ -141,12 +141,12 @@ const CragMembersPanel: React.FC = () => {
                 const changeable = canChangeRow(member, superadmin);
                 return (
                   <tr key={member.userId}>
-                    <td>{displayValue(member.name)}</td>
-                    <td>{displayValue(member.email)}</td>
-                    <td>{roleLabel(member.role)}</td>
+                    <td className="crag-members__name">{displayValue(member.name)}</td>
+                    <td className="crag-members__email">{displayValue(member.email)}</td>
+                    <td className="crag-members__role">{roleLabel(member.role)}</td>
                     <td className="crag-members__uid">{member.userId}</td>
                     {canManage ? (
-                      <td>
+                      <td className="crag-members__actions-cell">
                         {changeable ? (
                           <div className="crag-members__actions">
                             <Button

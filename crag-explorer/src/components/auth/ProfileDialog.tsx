@@ -127,7 +127,6 @@ function ProfileDialog({ onClose }: ProfileDialogProps) {
           <Button
             type="button"
             variant="secondary"
-            fullWidth
             disabled={busy || !email}
             onClick={requestReset}
           >

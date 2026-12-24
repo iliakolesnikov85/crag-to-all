@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
-import { MdClose, MdPlayArrow } from 'react-icons/md';
+import { MdClose } from 'react-icons/md';
 import Button from './Button';
+import FiltersButton from './FiltersButton';
 import './FilterPanel.scss';
 
 interface FilterPanelProps {
@@ -65,21 +66,12 @@ function FilterPanel({
             </Button>
           )}
         </div>
-        <Button
-          variant={activeCount > 0 ? 'danger' : 'primary'}
-          size="md"
-          className={`expand-control ${expanded ? 'expanded' : 'collapsed'}`}
-          onClick={() => onExpandedChange(!expanded)}
-          aria-expanded={expanded}
-          aria-controls={contentId}
-        >
-          <span className={`expand-icon ${expanded ? 'expanded' : ''}`}>
-            <MdPlayArrow aria-hidden="true" />
-          </span>
-          <span className="filter-label">
-            Filters{activeCount > 0 ? ` (${activeCount})` : ''}
-          </span>
-        </Button>
+        <FiltersButton
+          activeCount={activeCount}
+          expanded={expanded}
+          onExpandedChange={onExpandedChange}
+          controls={contentId}
+        />
         {actions ? <div className="filter-actions">{actions}</div> : null}
       </div>
 

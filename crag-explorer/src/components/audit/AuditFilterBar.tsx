@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { MdClose } from 'react-icons/md';
 import type { AuditFilterKey, AuditFilters } from '../../api/audit';
 import Button from '../ui/Button';
+import FiltersButton from '../ui/FiltersButton';
 import { ACTION_OPTIONS, actionOptionValue, filtersWithActionOption } from './auditFormat';
 import './AuditFilterBar.scss';
 
@@ -38,8 +39,20 @@ function FilterChip({ label, onRemove, removeLabel }: { label: string; onRemove:
   );
 }
 
+/** The filters that narrow screens put behind Filters, counted on it. */
+function moreFilterCount({ cragId, from, to, email }: AuditFilters): number {
+  return [cragId, from, to, email].filter(Boolean).length;
+}
+
+/**
+ * The crag, the action, the days, and the email who made the change, in one
+ * row. Narrow screens show the action and put the rest behind Filters. The
+ * filters a row click sets show as chips.
+ */
 function AuditFilterBar({ filters, cragOptions, chipLabels, onChange }: AuditFilterBarProps) {
   const idPrefix = useId();
+  const moreId = `${idPrefix}-more`;
+  const [expanded, setExpanded] = useState(false);
   const [emailDraft, setEmailDraft] = useState(filters.email ?? '');
   const [syncedEmail, setSyncedEmail] = useState(filters.email);
   if (filters.email !== syncedEmail) {
@@ -62,94 +75,122 @@ function AuditFilterBar({ filters, cragOptions, chipLabels, onChange }: AuditFil
 
   const hasFilters = Object.values(filters).some(Boolean);
 
+  // Also drops an email typed but not applied yet.
+  const reset = () => {
+    setEmailDraft('');
+    onChange({});
+  };
+
   return (
     <div className="audit-filters">
       <div className="audit-filters__fields">
-        <label className="audit-filters__field" htmlFor={`${idPrefix}-crag`}>
-          <span className="audit-filters__label">Crag</span>
-          <select
-            id={`${idPrefix}-crag`}
-            className="audit-filters__input"
-            value={filters.cragId ?? ''}
-            onChange={(event) => set('cragId', event.target.value || undefined)}
-          >
-            <option value="">All crags</option>
-            {cragOptions.map((crag) => (
-              <option key={crag.id} value={crag.id}>{crag.name}</option>
-            ))}
-          </select>
-        </label>
-
-        <label className="audit-filters__field" htmlFor={`${idPrefix}-action`}>
-          <span className="audit-filters__label">Action</span>
-          <select
-            id={`${idPrefix}-action`}
-            className="audit-filters__input"
-            value={actionOptionValue(filters)}
-            onChange={(event) => onChange(filtersWithActionOption(filters, event.target.value))}
-          >
-            <option value="">All actions</option>
-            {ACTION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.depth > 0 ? `${OPTION_INDENT}${option.label}` : option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="audit-filters__field" htmlFor={`${idPrefix}-from`}>
-          <span className="audit-filters__label">From</span>
-          <input
-            id={`${idPrefix}-from`}
-            type="date"
-            className="audit-filters__input"
-            value={filters.from ?? ''}
-            max={filters.to}
-            onChange={(event) => set('from', event.target.value || undefined)}
-          />
-        </label>
-
-        <label className="audit-filters__field" htmlFor={`${idPrefix}-to`}>
-          <span className="audit-filters__label">To</span>
-          <input
-            id={`${idPrefix}-to`}
-            type="date"
-            className="audit-filters__input"
-            value={filters.to ?? ''}
-            min={filters.from}
-            onChange={(event) => set('to', event.target.value || undefined)}
-          />
-        </label>
-
-        <form className="audit-filters__field audit-filters__email" role="search" onSubmit={onEmailSubmit}>
-          <label className="audit-filters__label" htmlFor={`${idPrefix}-email`}>Changed by email</label>
-          <div className="audit-filters__email-row">
-            <input
-              id={`${idPrefix}-email`}
-              type="search"
-              inputMode="email"
-              autoComplete="off"
+        <div className="audit-filters__main">
+          <label className="audit-filters__field audit-filters__action" htmlFor={`${idPrefix}-action`}>
+            <span className="audit-filters__label">Action</span>
+            <select
+              id={`${idPrefix}-action`}
               className="audit-filters__input"
-              placeholder="name@example.com"
-              value={emailDraft}
-              onChange={(event) => setEmailDraft(event.target.value)}
-              onBlur={commitEmail}
+              value={actionOptionValue(filters)}
+              onChange={(event) => onChange(filtersWithActionOption(filters, event.target.value))}
+            >
+              <option value="">All actions</option>
+              {ACTION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.depth > 0 ? `${OPTION_INDENT}${option.label}` : option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <FiltersButton
+            className="audit-filters__toggle"
+            activeCount={moreFilterCount(filters)}
+            expanded={expanded}
+            onExpandedChange={setExpanded}
+            controls={moreId}
+          />
+        </div>
+
+        <div id={moreId} className={`audit-filters__more${expanded ? ' is-open' : ''}`}>
+          <label className="audit-filters__field audit-filters__crag" htmlFor={`${idPrefix}-crag`}>
+            <span className="audit-filters__label">Crag</span>
+            <select
+              id={`${idPrefix}-crag`}
+              className="audit-filters__input"
+              value={filters.cragId ?? ''}
+              onChange={(event) => set('cragId', event.target.value || undefined)}
+            >
+              <option value="">All crags</option>
+              {cragOptions.map((crag) => (
+                <option key={crag.id} value={crag.id}>{crag.name}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="audit-filters__field" htmlFor={`${idPrefix}-from`}>
+            <span className="audit-filters__label">From</span>
+            <input
+              id={`${idPrefix}-from`}
+              type="date"
+              className="audit-filters__input"
+              value={filters.from ?? ''}
+              max={filters.to}
+              onChange={(event) => set('from', event.target.value || undefined)}
             />
-            {emailDraft ? (
-              <button
-                type="button"
-                className="audit-filters__clear-email"
-                aria-label="Clear email"
-                onClick={() => {
-                  setEmailDraft('');
-                  set('email', undefined);
-                }}
-              >
-                <MdClose aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </form>
+          </label>
+
+          <label className="audit-filters__field" htmlFor={`${idPrefix}-to`}>
+            <span className="audit-filters__label">To</span>
+            <input
+              id={`${idPrefix}-to`}
+              type="date"
+              className="audit-filters__input"
+              value={filters.to ?? ''}
+              min={filters.from}
+              onChange={(event) => set('to', event.target.value || undefined)}
+            />
+          </label>
+
+          <form className="audit-filters__field audit-filters__email" role="search" onSubmit={onEmailSubmit}>
+            <label className="audit-filters__label" htmlFor={`${idPrefix}-email`}>Changed by email</label>
+            <div className="audit-filters__email-row">
+              <input
+                id={`${idPrefix}-email`}
+                type="search"
+                inputMode="email"
+                autoComplete="off"
+                className="audit-filters__input"
+                placeholder="name@example.com"
+                value={emailDraft}
+                onChange={(event) => setEmailDraft(event.target.value)}
+                onBlur={commitEmail}
+              />
+              {emailDraft ? (
+                <button
+                  type="button"
+                  className="audit-filters__clear-email"
+                  aria-label="Clear email"
+                  onClick={() => {
+                    setEmailDraft('');
+                    set('email', undefined);
+                  }}
+                >
+                  <MdClose aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </form>
+
+          <Button
+            variant="danger"
+            size="sm"
+            className="audit-filters__reset"
+            onClick={reset}
+            disabled={!hasFilters && !emailDraft.trim()}
+            title="Reset filters"
+          >
+            Reset
+          </Button>
+        </div>
       </div>
 
       {hasFilters ? (

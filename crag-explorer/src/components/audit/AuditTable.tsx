@@ -109,12 +109,13 @@ function AuditTable({ entries, cragNames, onFilter, onOpen }: AuditTableProps) {
           const target = targetLabel(entry);
           const action = ACTION_LABELS[entry.action];
           const when = formatAuditTime(entry.ts);
+          const summary = summarizeChanges(entry);
           return (
             <tr key={entry.id}>
               <td className="audit-table__when">
                 <time dateTime={entry.ts} title={entry.ts}>{when}</time>
               </td>
-              <td>
+              <td className="audit-table__crag">
                 {cragId ? (
                   <button
                     type="button"
@@ -126,13 +127,13 @@ function AuditTable({ entries, cragNames, onFilter, onOpen }: AuditTableProps) {
                   </button>
                 ) : '—'}
               </td>
-              <td>
+              <td className="audit-table__who">
                 <ActorCell entry={entry} onFilter={onFilter} />
               </td>
-              <td>
+              <td className="audit-table__action">
                 <ActionCell entry={entry} onFilter={onFilter} />
               </td>
-              <td>
+              <td className="audit-table__target">
                 <span className="audit-table__target-type">{TARGET_TYPE_LABELS[entry.target.type]}</span>{' '}
                 <button
                   type="button"
@@ -143,7 +144,9 @@ function AuditTable({ entries, cragNames, onFilter, onOpen }: AuditTableProps) {
                   {target}
                 </button>
               </td>
-              <td className="audit-table__summary">{summarizeChanges(entry) || '—'}</td>
+              <td className={`audit-table__summary${summary ? '' : ' audit-table__summary--empty'}`}>
+                {summary || '—'}
+              </td>
               <td className="audit-table__details">
                 <Button
                   variant="secondary"

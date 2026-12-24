@@ -63,3 +63,16 @@
 .send-route__button--lg {
   --send-route-size: 2.5rem;
 }
+
+/* The routes table shrinks its text at these widths: its checkmark follows. */
+@media (max-width: 768px) {
+  .send-route__button--md {
+    --send-route-size: 1.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .send-route__button--md {
+    --send-route-size: 1.5rem;
+  }
+}

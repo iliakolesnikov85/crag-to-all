@@ -5,26 +5,40 @@ function isNullOrEmpty(value: unknown): value is null | undefined | '' {
   return value === null || value === undefined || value === '';
 }
 
-function createEmptySectorRoute(sectorName: string): RouteListRow {
+function createEmptySectorRoute(sector: Sector): RouteListRow {
   return {
-    id: `empty:${sectorName}`,
+    id: `empty:${sector.name}`,
     name: '',
     grade: '',
-    sectorName,
+    sectorName: sector.name,
     description: '',
     tags: [],
     images: [],
     isEmptySector: true,
+    sectorTopoFile: sector.images[0]?.imageFile,
   };
 }
+
+/** Each field's name, as the routes table's column headers and the Sort by menu show it, in that menu's order. */
+export const ROUTE_SORT_LABELS: Readonly<Record<SortField, string>> = {
+  name: 'Name',
+  grade: 'Grade',
+  rating: 'Rating',
+  ascentCount: 'Ascents',
+  sectorName: 'Sector',
+};
 
 /** A route field the routes table sorts by. A route without an `ascentCount` sinks like an empty value. */
 export type SortField = 'name' | 'grade' | 'rating' | 'ascentCount' | 'sectorName';
 
 export type SortDirection = 'asc' | 'desc';
 
-/** Routes list row: real routes, or UI placeholders for empty sectors. */
-export type RouteListRow = Route & { isEmptySector?: boolean };
+/**
+ * Routes list row: real routes, or UI placeholders for empty sectors. A
+ * placeholder has no route topo, so it carries its sector's first topo for the
+ * thumbnail.
+ */
+export type RouteListRow = Route & { isEmptySector?: boolean; sectorTopoFile?: string };
 
 export function compareRouteValues(
   a: RouteListRow,
@@ -72,7 +86,7 @@ export function sortRouteRows(
 ): RouteListRow[] {
   const artificialRoutes = filteredSectors
     .filter((sector) => sector.routes.length === 0)
-    .map((sector) => createEmptySectorRoute(sector.name));
+    .map(createEmptySectorRoute);
 
   return [...filteredRoutes, ...artificialRoutes].sort((a, b) =>
     compareRouteValues(a, b, field, direction),

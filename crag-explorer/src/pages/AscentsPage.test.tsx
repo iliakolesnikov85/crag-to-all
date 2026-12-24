@@ -6,7 +6,7 @@ import { deleteAscent, listMyAscents } from '../api/ascents';
 import { setAuthPending } from '../auth/session';
 import { AppOnlineProvider } from '../context/AppOnlineContext';
 import { signInTestUser } from '../test/authAccount';
-import { chooseConfirm, setNavigatorOnLine, withQueryClient } from '../test/helpers';
+import { chooseConfirm, mockMobileLayout, setNavigatorOnLine, withQueryClient } from '../test/helpers';
 import { getCragTopoThumbUrl } from '../utils/storage/firebaseStorage';
 import AscentsPage from './AscentsPage';
 
@@ -137,6 +137,20 @@ describe('AscentsPage', () => {
     expect(within(first).getByText('Red point')).toBeInTheDocument();
   });
 
+  it('shows the stars in their own cell on a phone, not next to the name', async () => {
+    const restoreLayout = mockMobileLayout();
+    try {
+      const table = await renderLogbook();
+      const [first] = within(table).getAllByRole('row').slice(1);
+      const stars = within(first).getByRole('img', { name: 'Rating 1 out of 3' });
+
+      expect(stars.closest('td')).toHaveClass('ascents-table__rating');
+      expect(within(first).getByText('Boulder')).toBeInTheDocument();
+    } finally {
+      restoreLayout();
+    }
+  });
+
   it('searches route, sector, and crag names', async () => {
     const table = await renderLogbook();
     const search = screen.getByRole('textbox', { name: 'Search routes, sectors or crags' });
@@ -199,6 +213,25 @@ describe('AscentsPage', () => {
     // One crag: the newer ascent first.
     fireEvent.click(screen.getByRole('button', { name: 'Crag' }));
     expect(routeNames(table)).toEqual(['Classic', 'Ocelot', 'Gray Fox']);
+  });
+
+  it('sorts from Filters as the column headers do, for narrow screens', async () => {
+    const table = await renderLogbook();
+    const sortBy = screen.getByLabelText('Sort by');
+    expect(sortBy).toHaveValue('date');
+    expect(screen.getByRole('button', { name: 'Descending' })).toBeInTheDocument();
+
+    fireEvent.change(sortBy, { target: { value: 'grade' } });
+    expect(routeNames(table)).toEqual(['Classic', 'Ocelot', 'Gray Fox']);
+    expect(screen.getByRole('columnheader', { name: 'Grade' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ascending' }));
+    expect(routeNames(table)).toEqual(['Gray Fox', 'Ocelot', 'Classic']);
+    expect(screen.getByRole('button', { name: 'Descending' })).toBeInTheDocument();
+
+    // A click on a header shows in the menu.
+    fireEvent.click(screen.getByRole('button', { name: 'Route' }));
+    expect(sortBy).toHaveValue('route');
   });
 
   it('opens Edit ascent from a row menu', async () => {

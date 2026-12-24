@@ -7,9 +7,10 @@ import { setAuthAccount } from '../../auth/session';
 import { signInTestUser } from '../../test/authAccount';
 import { CragContext } from '../../context/CragContext';
 import { FilterContext, useFilterState } from '../../context/FilterContext';
-import { SAMPLE_CRAG_ID, sampleCragData } from '../../test/fixtures/cragData';
-import { setNavigatorOnLine, withQueryClient } from '../../test/helpers';
+import { SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE, sampleCragData } from '../../test/fixtures/cragData';
+import { mockMobileLayout, setNavigatorOnLine, withQueryClient } from '../../test/helpers';
 import type { Sector } from '../../types';
+import { getCragTopoThumbUrl } from '../../utils/storage/firebaseStorage';
 import RoutesPage from './RoutesPage';
 
 vi.mock('../../api/client', () => ({
@@ -108,6 +109,44 @@ describe('RoutesPage', () => {
     );
   });
 
+  it("shows each route's first topo as a thumbnail on wide screens only", () => {
+    const rowOf = (name: string) => screen.getByRole('link', { name }).closest('tr');
+    const { unmount } = renderRoutes();
+
+    expect(rowOf('Classic')?.querySelector('img')).toHaveAttribute(
+      'src',
+      getCragTopoThumbUrl(SAMPLE_CRAG_ID, SAMPLE_IMAGE_FILE),
+    );
+    // A route on no topo keeps an empty square, so the names stay lined up.
+    expect(rowOf('Mystery')?.querySelector('img')).toBeNull();
+    expect(rowOf('Mystery')?.querySelector('.topo-thumb')).not.toBeNull();
+    // So does a sector with no routes and no topo.
+    expect(rowOf('(no routes)')?.querySelector('img')).toBeNull();
+    expect(rowOf('(no routes)')?.querySelector('.topo-thumb')).not.toBeNull();
+    unmount();
+
+    // A sector with no routes shows its first topo.
+    const { unmount: unmountTopoSector } = renderRoutes(
+      sampleCragData.sectors.map((sector) =>
+        sector.routes.length === 0 ? { ...sector, images: [{ imageFile: 'empty.webp' }] } : sector,
+      ),
+    );
+    expect(rowOf('(no routes)')?.querySelector('img')).toHaveAttribute(
+      'src',
+      getCragTopoThumbUrl(SAMPLE_CRAG_ID, 'empty.webp'),
+    );
+    unmountTopoSector();
+
+    const restoreLayout = mockMobileLayout();
+    try {
+      renderRoutes();
+      expect(rowOf('Classic')?.querySelector('.topo-thumb')).toBeNull();
+      expect(rowOf('Mystery')?.querySelector('.topo-thumb')).toBeNull();
+    } finally {
+      restoreLayout();
+    }
+  });
+
   it('shows no-routes when the search matches nothing', () => {
     renderRoutes();
 
@@ -122,7 +161,7 @@ describe('RoutesPage', () => {
   it('sorts by name when the Name header is clicked', () => {
     renderRoutes();
 
-    fireEvent.click(screen.getByText('Name'));
+    fireEvent.click(screen.getByRole('columnheader', { name: 'Name' }));
 
     const names = screen.getAllByRole('link').map((link) => link.textContent);
     const classic = names.indexOf('Classic');
@@ -130,9 +169,31 @@ describe('RoutesPage', () => {
     expect(classic).toBeGreaterThan(-1);
     expect(mystery).toBeGreaterThan(classic);
 
-    fireEvent.click(screen.getByText('Name'));
+    fireEvent.click(screen.getByRole('columnheader', { name: 'Name' }));
     const reversed = screen.getAllByRole('link').map((link) => link.textContent);
     expect(reversed.indexOf('Mystery')).toBeLessThan(reversed.indexOf('Classic'));
+  });
+
+  it('sorts from Filters as the column headers do, for narrow screens', () => {
+    renderRoutes();
+    const names = () => screen.getAllByRole('link')
+      .map((link) => link.textContent)
+      .filter((name) => name === 'Classic' || name === 'Mystery');
+    const sortBy = screen.getByLabelText('Sort by');
+    expect(sortBy).toHaveValue('grade');
+    expect(within(sortBy).queryByRole('option', { name: 'Ascents' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Descending' })).toBeInTheDocument();
+
+    fireEvent.change(sortBy, { target: { value: 'name' } });
+    expect(names()).toEqual(['Classic', 'Mystery']);
+    expect(screen.getByRole('button', { name: 'Ascending' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ascending' }));
+    expect(names()).toEqual(['Mystery', 'Classic']);
+
+    // A click on a header shows in the menu.
+    fireEvent.click(screen.getByRole('columnheader', { name: 'Sector' }));
+    expect(sortBy).toHaveValue('sectorName');
   });
 
   it('shows and sorts by ascent counts, and has no Ascents column without counts', () => {
@@ -151,9 +212,9 @@ describe('RoutesPage', () => {
     };
     expect(countOf('Classic')).toBe('2');
     expect(countOf('Mystery')).toBe('7');
-    fireEvent.click(screen.getByText('Ascents'));
+    fireEvent.click(screen.getByRole('columnheader', { name: 'Ascents' }));
     expect(routeOrder()).toEqual(['Classic', 'Mystery']);
-    fireEvent.click(screen.getByText('Ascents'));
+    fireEvent.click(screen.getByRole('columnheader', { name: 'Ascents' }));
     expect(routeOrder()).toEqual(['Mystery', 'Classic']);
     unmount();
 

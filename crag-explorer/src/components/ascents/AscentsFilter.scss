@@ -25,6 +25,12 @@
   margin: 0;
 }
 
+// Small labels, as the sort's, so the filters take less room. The dialogs keep the large ones.
+.ascents-filter__label,
+.ascents-filter .choice-group__label {
+  font-size: 0.85rem;
+}
+
 .ascents-filter__label {
   font-weight: 600;
   color: #333;
@@ -32,9 +38,10 @@
 
 .ascents-filter__input {
   box-sizing: border-box;
+  height: var(--control-height);
   font: inherit;
   font-size: 0.9rem;
-  padding: 0.35rem 0.5rem;
+  padding: 0 0.5rem;
   border: 1px solid #ced4da;
   border-radius: 6px;
   color: #333;
@@ -48,4 +55,11 @@
 
 .ascents-filter__reset {
   margin-left: auto;
+}
+
+@media (max-width: 768px) {
+  .filter-panel.ascents-filter .filter-content.expanded {
+    // The sort row, and fields that wrap onto more lines.
+    max-height: 760px;
+  }
 }
